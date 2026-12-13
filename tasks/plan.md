@@ -44,8 +44,8 @@ Work starts on two tracks at once:
 
 ### Phase 0: Hardware session 1 (read-only)
 - [x] Task 1: Hardware session kit (scripts and checklist)
-- [ ] Task 2: Hardware session 1, with the owner
-- [ ] Task 3: Confirm the USB layout and transport decision
+- [x] Task 2: Hardware session 1, with the owner (laptop part moved to Task 15)
+- [x] Task 3: Confirm the USB layout and transport decision (awaiting the owner's review)
 
 ### Checkpoint A
 - [ ] `docs/hardware-findings.md` reviewed with the owner. The spec is updated, or a delta spec is written if a decision changes.
@@ -103,8 +103,8 @@ The owner's time with the synth is limited, so the work needing hardware is batc
 
 | Session | Task | Purpose | Platforms |
 |---|---|---|---|
-| 1 | 2 | Read-only discovery: descriptors, driver binding, identity, backup capture, panel-change capture | Windows 11, WSL 2 (a separate Ubuntu 26.04 distro + usbipd-win), laptop with Zorin OS |
-| 2 | 15 (+ Checkpoint C) | USB-MIDI over WinUSB on Windows, and the `midir` backend over ALSA on Linux | Windows 11, laptop with Zorin OS |
+| 1 (done 2026-12-13) | 2 | Read-only discovery: descriptors, driver binding, identity, backup capture, panel-change capture | Windows 11, WSL 2 (a separate Ubuntu 26.04 distro + usbipd-win). The laptop part moved to session 2 |
+| 2 | 15 (+ Checkpoint C) | USB-MIDI over WinUSB on Windows, and the `midir` backend over ALSA on Linux. Also the native Linux discovery and audio test moved from session 1, plus the CC 83 and Transmit Edit Data checks | Windows 11, laptop with Zorin OS |
 | 3 | 28 | Full V1 acceptance run | Windows 11 (Secure Boot and Memory Integrity on), laptop with Zorin OS |
 
 The owner's Debian WSL distro is never used. All WSL 2 distros share one kernel and one virtual machine, so the sessions never run `wsl --shutdown`: it would also stop the owner's Debian project.

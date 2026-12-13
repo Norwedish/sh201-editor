@@ -38,8 +38,8 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 **Description:** The owner connects the SH-201, first to Windows 11 (without Roland's driver), then to WSL 2 (the Ubuntu 26.04 distro) through usbipd-win, then to the laptop running Zorin OS. The kit from Task 1 runs on each.
 
 **Acceptance criteria:**
-- [ ] Raw outputs are stored in `captures/`, which git ignores. The owner's patch data never leaves that folder.
-- [ ] `docs/hardware-findings.md` records:
+- [x] Raw outputs are stored in `captures/`, which git ignores. The owner's patch data never leaves that folder.
+- [x] `docs/hardware-findings.md` records the following. The laptop part (Zorin OS) moved to Task 15 because the laptop was unavailable on 2026-12-13.
   - the interfaces, classes, endpoints, transfer types, audio formats and sample rates;
   - whether the `06 24 F1 02` MIDI descriptor is present;
   - the Windows status without a driver;
@@ -59,9 +59,9 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 **Description:** Fold the findings into the spec.
 
 **Acceptance criteria:**
-- [ ] Spec assumption 2 and the driver/USB decisions are confirmed or revised. If a decision changes, a delta spec is written.
-- [ ] Open questions 1 and 6 are closed or re-scoped.
-- [ ] The answered PDF ambiguities are recorded.
+- [x] Spec assumption 2 and the driver/USB decisions are confirmed or revised. If a decision changes, a delta spec is written. (All decisions were confirmed, so no delta spec was needed.)
+- [x] Open questions 1 and 6 are closed or re-scoped.
+- [x] The answered PDF ambiguities are recorded.
 
 **Verification:**
 - [ ] The owner reviews the spec diff.
@@ -252,7 +252,11 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 **Scope:** S
 
 ### Task 15: Windows USB spike (hardware session 2)
-**Description:** Compare `rusb` and `nusb` for bulk transfers to the SH-201 under WinUSB on Windows 11, with Secure Boot and Memory Integrity on. In the same session, check the `midir` backend against the real synth on the laptop (Zorin OS).
+**Description:** Compare `rusb` and `nusb` for bulk transfers to the SH-201 under WinUSB on Windows 11, with Secure Boot and Memory Integrity on. MIDI is interface 2: bulk OUT `0x03`, and IN `0x84`, which is bulk in alt 0 and interrupt in alt 1. In the same session, on the laptop (Zorin OS):
+- check the `midir` backend against the real synth;
+- run the session 1 laptop part that was moved here: `sudo bash tools/hw-discovery.sh --audio-test`, for native driver binding plus audio playback and recording;
+- confirm CC 83 by moving only the filter-envelope decay slider;
+- check what "Transmit Edit Data" reports for the waveform buttons.
 
 **Acceptance criteria:**
 - [ ] An identity request and a single-patch RQ1 succeed over USB on Windows.

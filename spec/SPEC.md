@@ -1,6 +1,6 @@
 # Spec: SH-201 Editor — V1
 
-Sources: `reports/SH-201 editor and driver research.md`, `research_notes/` and `docs/legacy-software-analysis.md`.
+Sources: `reports/SH-201 editor and driver research.md`, `research_notes/`, `docs/legacy-software-analysis.md` and `docs/hardware-findings.md`.
 Capability map: `spec/capability-map.md`.
 
 ## Objective
@@ -15,8 +15,8 @@ Success: on both platforms you can connect the synth over USB, control it live, 
 ### Findings
 Details are in `docs/legacy-software-analysis.md`.
 - **Roland's driver is not usable.** The last version (for Windows 8) refuses to install on Windows 8.1 and later. It is not compatible with Memory Integrity, and it falls under Microsoft's 2026 withdrawal of trust for cross-signed kernel drivers.
-- **The SH-201 is almost certainly not USB class-compliant.** Its audio and MIDI interfaces are vendor-specific, but they carry standard USB-audio streaming data and standard USB-MIDI 1.0 event packets.
-- **Linux should already support it.** Linux has handled the device through generic Roland support in `snd-usb-audio` since kernel 3.11. This still has to be confirmed on hardware.
+- **The SH-201 is not USB class-compliant** (confirmed in hardware session 1). Its device and interface classes are vendor-specific, and it has no AudioControl interface. Inside those interfaces it uses standard USB Audio Class 1 format descriptors and standard USB-MIDI 1.0 event packets. Windows 11 shows it as one unknown device with no driver.
+- **Linux supports it.** Since kernel 3.11, generic Roland support in `snd-usb-audio` binds all three interfaces and creates the MIDI port and the playback and capture devices. Confirmed on kernel 6.18 in WSL 2; the native test is in session 2.
 
 ### Decisions
 1. **Linux:** no driver. The app uses ALSA MIDI through `midir`, and audio works natively through ALSA/PipeWire. The deliverable is documentation, plus a udev rule only if one turns out to be needed.
@@ -28,8 +28,10 @@ Details are in `docs/legacy-software-analysis.md`.
 All git-facing material is written in English: code, comments, docs, specs, commit messages, issues and pull requests. Conversation with the project owner may be in Dutch.
 
 ## Assumptions
-1. **Roland protocol:** as documented in `SH-201_MI.pdf` v1.00. Manufacturer 0x41, model ID `00 00 16`, RQ1 `11` and DT1 `12`, device ID 0x10. To be verified on hardware.
-2. **USB layout:** taken from Linux kernel history. Interfaces 0 and 1 are audio streaming and interface 2 is MIDI (1 input cable, 1 output cable), all with a vendor-specific class. To be verified with a descriptor dump.
+1. **Roland protocol:** as documented in `SH-201_MI.pdf` v1.00. Manufacturer 0x41, model ID `00 00 16`, RQ1 `11` and DT1 `12`, device ID 0x10. The identity reply and whole-patch RQ1 were confirmed in session 1. DT1 writes are still to be verified.
+2. **USB layout:** confirmed in session 1 (`docs/hardware-findings.md`). The device runs at USB 1.1 full speed.
+   - Interfaces 0 and 1 are audio streaming: 24-bit stereo at 44.1 kHz, isochronous OUT `0x01` (adaptive) and IN `0x82` (asynchronous).
+   - Interface 2 is MIDI, with Roland's `F1 02` descriptor (1 input, 1 output port), bulk OUT `0x03` and IN `0x84`.
 3. **MIDI path:** on Linux, ALSA through `midir`. On Windows, libusb/WinUSB, or `midir` for DIN interfaces. Not Web MIDI.
 4. **Clean-room sources:** the only protocol sources are Roland's public MIDI Implementation PDF and the public USB-MIDI and USB Audio specifications. We take no code or data from:
    - Roland's driver or editor, including the editor's XML definition file;
@@ -100,7 +102,7 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
    - USB on Windows (WinUSB);
    - DIN MIDI on both platforms.
 2. **WinUSB setup (Windows):** a guided, one-time installation of Microsoft's WinUSB driver for the SH-201, with a documented way to undo it. It gets a design and a security review before it is implemented.
-3. **Live knobs:** edit all patch parameters via DT1, including EXT IN. That covers the two tones (upper/lower), Common, Delay and Reverb. Panel changes are mirrored when the hardware reports them.
+3. **Live knobs:** edit all patch parameters via DT1, including EXT IN. That covers the two tones (upper/lower), Common, Delay and Reverb. Panel changes are mirrored when the hardware reports them. With default settings the SH-201 reports only parameters that have a CC number, so the editor can also refresh everything by reading the temporary patch again (RQ1).
 4. **Backup/restore:** fetch all 32 user patches (one RQ1 per patch) and restore them as `.syx`, with progress and checksum verification.
 5. **Patch library:** save, rename (12 characters), tag, import/export (`.syx`, own JSON), and send a patch to a user slot.
 6. **UI:** layout modelled on the SH-201 front panel.
@@ -135,7 +137,7 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
 - [ ] On Windows 11 with Secure Boot and Memory Integrity on, the app connects to the SH-201 over USB through WinUSB.
 - [ ] On Linux (Ubuntu LTS and derivatives such as Zorin OS first), the SH-201 appears without extra drivers and the app connects over USB.
 - [ ] DIN MIDI through a USB-MIDI interface is covered by automated tests on both platforms. The hardware test is pending until an interface is available.
-- [ ] `docs/hardware-findings.md` contains the descriptor dump, the driver status and the measurements from the first hardware session.
+- [x] `docs/hardware-findings.md` contains the descriptor dump, the driver status and the measurements from the first hardware session.
 - [ ] CI builds the installers and the AppImage.
 
 ## Out of Scope (Deferred)
@@ -153,13 +155,14 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
   - macOS.
 
 ## Open Questions
-1. **Descriptor dump:** confirm the vendor-specific class, the `F1 02` MIDI descriptor, the endpoint addresses and transfer types, and the audio formats and sample rates.
-2. **Hardware behaviour:** the reply structure of a whole-patch RQ1, how DT1 to user slots is committed, and the receive timing.
-3. **PDF inconsistencies:** Bank Select, CC#88, the delay feedback range and the LFO sync polarity.
+1. **Descriptor dump:** answered in session 1 (`docs/hardware-findings.md`).
+2. **Hardware behaviour:** the reply structure of a whole-patch RQ1 is answered: 22 DT1 messages, one per block. Still open: how DT1 to user slots is committed, and the receive timing for a restore.
+3. **PDF inconsistencies:** Bank Select, the delay feedback range and the LFO sync polarity. On CC#88, session 1 points to CC 83 for the upper filter envelope decay; still to be confirmed.
 4. **WinUSB installation:** how to install it for a device without Microsoft OS descriptors, for example with a locally signed INF in the style of Zadig/libwdi. Needs a design, a look at the user experience and a security review.
 5. **Shared access:** whether several processes can use the device over WinUSB at once. If not, the shared device service becomes a V3 prerequisite.
-6. **Initialisation:** whether the device needs a vendor-specific start-up sequence. Linux suggests it does not.
+6. **Initialisation:** answered. Linux needed no vendor-specific start-up sequence for MIDI.
 7. **USB crate:** `rusb` (libusb) or `nusb`, including isochronous support on Windows for V3.
 8. **ASIO SDK licence:** GPLv3 for the ASIO component, or Steinberg's proprietary licence.
 9. **Frontend:** which framework, and how knobs perform in WebKitGTK (prototype).
 10. **Installer signing:** cost and options for signing the user-mode installer against SmartScreen warnings, for an open-source project.
+11. **Panel mirroring:** whether "Transmit Edit Data" reports panel edits without a CC number (for example the waveform buttons) as DT1, and whether the editor should recommend turning it on.
