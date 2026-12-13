@@ -211,13 +211,16 @@ list_interfaces() {
   done
 }
 
+# Finds the ALSA card number through sysfs, because /proc/asound is not
+# available on every kernel (the WSL 2 kernel has no ALSA procfs).
 find_alsa_card() {
-  local file
-  for file in /proc/asound/card*/usbid; do
-    [[ -r $file ]] || continue
-    if [[ $(<"$file") == "$VID:$PID" ]]; then
-      file=${file%/usbid}
-      echo "${file##*card}"
+  local card dev
+  for card in /sys/class/sound/card*; do
+    [[ -e $card/device ]] || continue
+    # The card's device is a USB interface; its parent is the USB device.
+    dev=$(readlink -f "$card/device")
+    if [[ $(read_attr "$dev/../idVendor") == "$VID" && $(read_attr "$dev/../idProduct") == "$PID" ]]; then
+      echo "${card##*card}"
       return 0
     fi
   done
@@ -339,7 +342,7 @@ main() {
   fi
 
   section "ALSA"
-  cat /proc/asound/cards 2>/dev/null || echo "(no sound cards)"
+  cat /proc/asound/cards 2>/dev/null || echo "(/proc/asound is not available on this kernel)"
   echo "--- amidi -l"
   amidi -l 2>&1 || true
   echo "--- aplay -l"
@@ -355,7 +358,7 @@ main() {
       echo "--- $stream"
       cat "$stream"
     done
-    if [[ -z $port && -e /proc/asound/card$card/midi0 ]]; then port="hw:$card,0,0"; fi
+    if [[ -z $port && -e /dev/snd/midiC${card}D0 ]]; then port="hw:$card,0,0"; fi
   else
     card=""
     echo "No ALSA card for the SH-201: snd-usb-audio did not bind (in WSL, try --load-module as root)."
