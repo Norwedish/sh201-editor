@@ -1,0 +1,438 @@
+//! A software SH-201 for tests. It answers the SysEx messages the real synth
+//! answers, as the MIDI Implementation documents them and as hardware
+//! session 1 confirmed:
+//!
+//! - an Identity Request gets the identity the hardware reported;
+//! - an RQ1 gets one DT1 per block inside the requested range, about 20 ms
+//!   apart, but only when the range starts and ends on block boundaries;
+//!   otherwise nothing is sent, as the MIDI Implementation describes;
+//! - a DT1 is stored, whether it covers a whole block or one parameter.
+//!
+//! No SH-201 block is larger than 256 bytes, so every block fits in one DT1
+//! and the packet split of the MIDI Implementation never applies.
+
+use std::time::Duration;
+
+use sh201_core::Address;
+use sh201_core::map::{
+    PatchBlock, PatchSlot, SYSTEM_COMMON, SYSTEM_COMMON_SIZE, UserPatch, locate,
+};
+use sh201_core::patch::Patch;
+use sh201_core::sysex::{
+    DataRequest, DataSet, DeviceId, IdentityReply, Message, ROLAND_ID, SH201_FAMILY, parse,
+};
+
+/// The software revision the hardware reported in session 1.
+pub const REVISION: [u8; 4] = [0x00, 0x03, 0x00, 0x00];
+
+/// How the emulator behaves in time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Timing {
+    /// Pause before every reply after the first. The MIDI Implementation
+    /// gives about 20 ms between packets.
+    pub reply_gap: Duration,
+    /// When set, a DT1 that arrives sooner than this after the previous
+    /// accepted DT1 is dropped, like an overflowing receive buffer.
+    /// HW-UNVERIFIED: the real limit is unknown.
+    pub min_receive_gap: Option<Duration>,
+}
+
+impl Default for Timing {
+    fn default() -> Self {
+        Self {
+            reply_gap: Duration::from_millis(20),
+            min_receive_gap: None,
+        }
+    }
+}
+
+/// A message the emulator sends, after a pause.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reply {
+    /// Pause before this message.
+    pub delay: Duration,
+    /// The complete SysEx message.
+    pub bytes: Vec<u8>,
+}
+
+/// A software SH-201.
+#[derive(Debug, Clone)]
+pub struct Emulator {
+    device: DeviceId,
+    timing: Timing,
+    system: Vec<u8>,
+    temporary: Patch,
+    user: Vec<Patch>,
+    last_write: Option<Duration>,
+    dropped_writes: usize,
+}
+
+impl Default for Emulator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Emulator {
+    /// An SH-201 with the factory device ID, default timing and blank patches.
+    pub fn new() -> Self {
+        Self::with_timing(Timing::default())
+    }
+
+    /// An SH-201 with the given timing.
+    pub fn with_timing(timing: Timing) -> Self {
+        Self {
+            device: DeviceId::DEFAULT,
+            timing,
+            system: vec![0; SYSTEM_COMMON_SIZE],
+            temporary: Patch::new(),
+            user: UserPatch::all().map(|_| Patch::new()).collect(),
+            last_write: None,
+            dropped_writes: 0,
+        }
+    }
+
+    /// The patch stored in a slot.
+    pub fn patch(&self, slot: PatchSlot) -> &Patch {
+        match slot {
+            PatchSlot::Temporary => &self.temporary,
+            PatchSlot::User(patch) => &self.user[user_index(patch)],
+        }
+    }
+
+    /// Replaces the patch in a slot, to set up a test.
+    pub fn set_patch(&mut self, slot: PatchSlot, patch: Patch) {
+        *self.patch_mut(slot) = patch;
+    }
+
+    /// How many DT1 messages were dropped because they arrived too fast.
+    pub fn dropped_writes(&self) -> usize {
+        self.dropped_writes
+    }
+
+    /// Handles one complete message received at `at` (time since the start
+    /// of the session) and returns the replies.
+    pub fn receive(&mut self, at: Duration, bytes: &[u8]) -> Vec<Reply> {
+        match parse(bytes) {
+            Ok(Message::IdentityRequest(device)) if self.is_addressed(device) => vec![Reply {
+                delay: Duration::ZERO,
+                bytes: self.identity().to_bytes(),
+            }],
+            Ok(Message::DataRequest(request)) if self.is_addressed(request.device()) => {
+                self.answer(&request)
+            }
+            Ok(Message::DataSet(set)) if self.is_addressed(set.device()) => {
+                self.write(at, &set);
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn patch_mut(&mut self, slot: PatchSlot) -> &mut Patch {
+        match slot {
+            PatchSlot::Temporary => &mut self.temporary,
+            PatchSlot::User(patch) => &mut self.user[user_index(patch)],
+        }
+    }
+
+    fn is_addressed(&self, device: DeviceId) -> bool {
+        device == self.device || device == DeviceId::BROADCAST
+    }
+
+    fn identity(&self) -> IdentityReply {
+        IdentityReply {
+            device: self.device,
+            manufacturer: ROLAND_ID,
+            family: SH201_FAMILY,
+            family_number: [0x00, 0x00],
+            revision: REVISION,
+        }
+    }
+
+    /// One DT1 per block inside the requested range, or nothing when the
+    /// range does not start and end on block boundaries.
+    fn answer(&self, request: &DataRequest) -> Vec<Reply> {
+        let start = request.address().linear();
+        let end = start + request.size();
+        let blocks: Vec<(Address, &[u8])> = self
+            .blocks()
+            .filter(|(address, data)| {
+                address.linear() >= start && address.linear() + data.len() as u32 <= end
+            })
+            .collect();
+        let covers_range = match (blocks.first(), blocks.last()) {
+            (Some((first, _)), Some((last, data))) => {
+                first.linear() == start && last.linear() + data.len() as u32 == end
+            }
+            _ => false,
+        };
+        if !covers_range {
+            return Vec::new();
+        }
+        blocks
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, (address, data))| {
+                let message = DataSet::new(self.device, address, data.to_vec()).ok()?;
+                let delay = if index == 0 {
+                    Duration::ZERO
+                } else {
+                    self.timing.reply_gap
+                };
+                Some(Reply {
+                    delay,
+                    bytes: message.to_bytes(),
+                })
+            })
+            .collect()
+    }
+
+    /// Every block the SH-201 can send, with its start address: System
+    /// Common and the 22 blocks of the temporary and the 32 user patches.
+    fn blocks(&self) -> impl Iterator<Item = (Address, &[u8])> {
+        let slots =
+            std::iter::once(PatchSlot::Temporary).chain(UserPatch::all().map(PatchSlot::User));
+        std::iter::once((SYSTEM_COMMON, self.system.as_slice())).chain(slots.flat_map(
+            move |slot| {
+                PatchBlock::all()
+                    .map(move |block| (slot.block_address(block), self.patch(slot).block(block)))
+            },
+        ))
+    }
+
+    fn write(&mut self, at: Duration, set: &DataSet) {
+        if let (Some(gap), Some(last)) = (self.timing.min_receive_gap, self.last_write)
+            && at.saturating_sub(last) < gap
+        {
+            self.dropped_writes += 1;
+            return;
+        }
+        self.last_write = Some(at);
+
+        let data = set.data();
+        if let Some(offset) = set.address().linear().checked_sub(SYSTEM_COMMON.linear()) {
+            let offset = offset as usize;
+            if offset < SYSTEM_COMMON_SIZE {
+                if offset + data.len() <= SYSTEM_COMMON_SIZE {
+                    self.system[offset..offset + data.len()].copy_from_slice(data);
+                }
+                return;
+            }
+        }
+        // HW-UNVERIFIED: the real SH-201 may store a DT1 to a user patch only
+        // after WRITE is pressed; the emulator stores it at once.
+        if let Some(location) = locate(set.address()) {
+            // The SH-201 ignores data it cannot store, such as a write past a block.
+            let _ignored = self.patch_mut(location.slot).apply(location.slot, set);
+        }
+    }
+}
+
+fn user_index(patch: UserPatch) -> usize {
+    usize::from(patch.number() - 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sh201_core::Address;
+    use sh201_core::map::{PATCH_SPAN, PatchBlock, PatchSlot, SYSTEM_COMMON, UserPatch};
+    use sh201_core::params::{effects, find};
+    use sh201_core::patch::Patch;
+    use sh201_core::sysex::{DataRequest, DataSet, DeviceId, Message, identity_request, parse};
+
+    const MS: Duration = Duration::from_millis(1);
+
+    fn hex(text: &str) -> Vec<u8> {
+        text.split_whitespace()
+            .map(|byte| u8::from_str_radix(byte, 16).unwrap())
+            .collect()
+    }
+
+    fn user(number: u8) -> PatchSlot {
+        PatchSlot::User(UserPatch::new(number).unwrap())
+    }
+
+    fn whole_patch_request(slot: PatchSlot) -> Vec<u8> {
+        DataRequest::new(DeviceId::DEFAULT, slot.base(), PATCH_SPAN)
+            .unwrap()
+            .to_bytes()
+    }
+
+    /// Parses replies that must all be DT1 messages.
+    fn data_sets(replies: &[Reply]) -> Vec<DataSet> {
+        replies
+            .iter()
+            .map(|reply| match parse(&reply.bytes) {
+                Ok(Message::DataSet(set)) => set,
+                other => panic!("not a DT1: {other:?}"),
+            })
+            .collect()
+    }
+
+    fn sample_patch() -> Patch {
+        let mut patch = Patch::new();
+        patch.set_name("Emulated").unwrap();
+        let size = find(effects::REVERB, "size").unwrap();
+        patch.set(PatchBlock::Reverb, size, 5).unwrap();
+        patch
+    }
+
+    #[test]
+    fn answers_the_identity_request_like_the_hardware() {
+        let mut synth = Emulator::new();
+        let replies = synth.receive(Duration::ZERO, &identity_request(DeviceId::BROADCAST));
+        assert_eq!(replies.len(), 1);
+        assert_eq!(
+            replies[0].bytes,
+            hex("F0 7E 10 06 02 41 16 02 00 00 00 03 00 00 F7")
+        );
+    }
+
+    #[test]
+    fn ignores_an_identity_request_for_another_device() {
+        let mut synth = Emulator::new();
+        let other = DeviceId::new(0x11).unwrap();
+        assert!(
+            synth
+                .receive(Duration::ZERO, &identity_request(other))
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn answers_a_whole_patch_request_for_every_slot_with_22_dt1_messages() {
+        let mut synth = Emulator::new();
+        let slots =
+            std::iter::once(PatchSlot::Temporary).chain(UserPatch::all().map(PatchSlot::User));
+        for slot in slots {
+            let replies = synth.receive(Duration::ZERO, &whole_patch_request(slot));
+            assert_eq!(replies.len(), 22, "{slot:?}");
+            let sets = data_sets(&replies);
+            assert_eq!(
+                Patch::from_messages(slot, &sets).as_ref(),
+                Ok(synth.patch(slot))
+            );
+        }
+    }
+
+    #[test]
+    fn spaces_replies_like_the_hardware() {
+        let mut synth = Emulator::new();
+        let replies = synth.receive(Duration::ZERO, &whole_patch_request(user(1)));
+        assert_eq!(replies[0].delay, Duration::ZERO);
+        assert!(replies[1..].iter().all(|reply| reply.delay == 20 * MS));
+    }
+
+    #[test]
+    fn answers_a_single_block_request() {
+        let mut synth = Emulator::new();
+        // MIDI Implementation, example 2: PATCH DELAY of USER PATCH:003.
+        let replies = synth.receive(
+            Duration::ZERO,
+            &hex("F0 41 10 00 00 16 11 20 02 03 00 00 00 00 05 56 F7"),
+        );
+        let sets = data_sets(&replies);
+        assert_eq!(sets.len(), 1);
+        assert_eq!(sets[0].address().bytes(), [0x20, 0x02, 0x03, 0x00]);
+        assert_eq!(sets[0].data().len(), 5);
+    }
+
+    #[test]
+    fn answers_a_system_common_request() {
+        let mut synth = Emulator::new();
+        let request = DataRequest::new(DeviceId::DEFAULT, SYSTEM_COMMON, 0x21).unwrap();
+        let sets = data_sets(&synth.receive(Duration::ZERO, &request.to_bytes()));
+        assert_eq!(sets.len(), 1);
+        assert_eq!(sets[0].data().len(), 0x21);
+    }
+
+    #[test]
+    fn ignores_requests_that_do_not_follow_block_boundaries() {
+        let mut synth = Emulator::new();
+        let inside = Address::new([0x10, 0x00, 0x04, 0x02]).unwrap();
+        let request = DataRequest::new(DeviceId::DEFAULT, inside, 1).unwrap();
+        assert!(
+            synth
+                .receive(Duration::ZERO, &request.to_bytes())
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_written_patch_reads_back() {
+        let mut synth = Emulator::new();
+        let written = sample_patch();
+        for (index, message) in written
+            .to_messages(user(5), DeviceId::DEFAULT)
+            .iter()
+            .enumerate()
+        {
+            let at = Duration::from_millis(20 * index as u64);
+            assert!(synth.receive(at, &message.to_bytes()).is_empty());
+        }
+        let replies = synth.receive(Duration::from_secs(1), &whole_patch_request(user(5)));
+        assert_eq!(
+            Patch::from_messages(user(5), &data_sets(&replies)),
+            Ok(written)
+        );
+    }
+
+    #[test]
+    fn a_single_parameter_write_changes_the_temporary_patch() {
+        let mut synth = Emulator::new();
+        // MIDI Implementation, example 1, with value 3: REVERB SIZE of the temporary patch.
+        synth.receive(
+            Duration::ZERO,
+            &hex("F0 41 10 00 00 16 12 10 00 04 02 03 67 F7"),
+        );
+        let size = find(effects::REVERB, "size").unwrap();
+        assert_eq!(
+            synth
+                .patch(PatchSlot::Temporary)
+                .get(PatchBlock::Reverb, size),
+            Some(3)
+        );
+    }
+
+    #[test]
+    fn drops_writes_that_arrive_too_fast() {
+        let mut synth = Emulator::with_timing(Timing {
+            min_receive_gap: Some(10 * MS),
+            ..Timing::default()
+        });
+        let write = |value: u8| {
+            DataSet::new(
+                DeviceId::DEFAULT,
+                Address::new([0x10, 0x00, 0x04, 0x02]).unwrap(),
+                vec![value],
+            )
+            .unwrap()
+            .to_bytes()
+        };
+        synth.receive(Duration::ZERO, &write(1));
+        synth.receive(5 * MS, &write(2));
+        assert_eq!(synth.dropped_writes(), 1);
+        synth.receive(20 * MS, &write(4));
+        let size = find(effects::REVERB, "size").unwrap();
+        assert_eq!(
+            synth
+                .patch(PatchSlot::Temporary)
+                .get(PatchBlock::Reverb, size),
+            Some(4)
+        );
+    }
+
+    #[test]
+    fn ignores_damaged_messages() {
+        let mut synth = Emulator::new();
+        let before = synth.patch(PatchSlot::Temporary).clone();
+        let replies = synth.receive(
+            Duration::ZERO,
+            &hex("F0 41 10 00 00 16 12 10 00 04 02 03 00 F7"),
+        );
+        assert!(replies.is_empty());
+        assert_eq!(synth.patch(PatchSlot::Temporary), &before);
+    }
+}

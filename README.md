@@ -43,7 +43,7 @@ Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN 
 
 | Path | Contents |
 |---|---|
-| `crates/` | Rust crates, starting with `sh201-core` (protocol core) |
+| `crates/` | Rust crates: `sh201-core` (protocol core, parameter tables, patch model, `.syx`) and `sh201-emulator` (a software SH-201 for tests) |
 | `spec/` | V1 specification and capability map |
 | `tasks/` | Implementation plan and task list |
 | `tools/` | Read-only hardware discovery scripts for the hardware sessions |

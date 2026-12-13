@@ -1,0 +1,14 @@
+[package]
+name = "sh201-emulator"
+description = "A software Roland SH-201 that answers SysEx like the hardware, for tests without the synth."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+sh201-core = { path = "../sh201-core" }
+
+[lints]
+workspace = true

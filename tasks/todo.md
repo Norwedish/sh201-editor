@@ -184,17 +184,18 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 ### Task 11: SH-201 emulator
 **Description:** A new `sh201-emulator` crate. It holds a memory map (system, temporary patch, 32 user patches) and handles:
 - the identity reply;
-- RQ1 requests, answered with DT1 and packetized for large blocks, with configurable delays;
+- RQ1 requests, answered with one DT1 per block and configurable delays. No SH-201 block is larger than 256 bytes, so the packet split of the MIDI Implementation never applies;
 - DT1 writes;
 - a simulated receive limit.
 
 **Acceptance criteria:**
-- [ ] RQ1 for all 32 user patches and the temporary patch returns correct data and checksums.
-- [ ] A DT1 write followed by an RQ1 read returns the written data.
-- [ ] The identity reply has the documented layout.
+- [x] RQ1 for all 32 user patches and the temporary patch returns correct data and checksums.
+- [x] A DT1 write followed by an RQ1 read returns the written data.
+- [x] The identity reply has the documented layout.
 
 **Verification:**
-- [ ] `cargo test -p sh201-emulator`
+- [x] `cargo test -p sh201-emulator`
+- [x] Local check, not committed: with each of the 32 patches from the session 1 backup loaded, the emulator's RQ1 replies are byte-identical to what the hardware sent.
 
 **Dependencies:** Task 7 (address map). Runs alongside Tasks 8–10.
 **Files:** `crates/sh201-emulator/Cargo.toml`, `crates/sh201-emulator/src/lib.rs`, tests

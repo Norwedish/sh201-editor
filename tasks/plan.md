@@ -58,7 +58,7 @@ Work starts on two tracks at once:
 - [x] Task 8: Tone parameters (upper/lower), including EXT IN
 - [x] Task 9: Delay, Reverb, Arpeggio Common and the CC map
 - [x] Task 10: Patch model and `.syx` import/export
-- [ ] Task 11: SH-201 emulator
+- [x] Task 11: SH-201 emulator
 
 ### Checkpoint B
 - [ ] Core and emulator tests pass in CI on both platforms.

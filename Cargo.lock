@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "sh201-core"
 version = "0.1.0"
+
+[[package]]
+name = "sh201-emulator"
+version = "0.1.0"
+dependencies = [
+ "sh201-core",
+]

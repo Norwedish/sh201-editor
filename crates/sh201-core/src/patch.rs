@@ -21,6 +21,8 @@ pub enum PatchError {
     },
     /// A message that covers only part of a block.
     PartialBlock(PatchBlock),
+    /// A message whose data runs past the end of its block.
+    PastBlockEnd(PatchBlock),
     /// A block that appears more than once.
     DuplicateBlock(PatchBlock),
     /// A block that is missing.
@@ -39,6 +41,7 @@ impl fmt::Display for PatchError {
                 write!(f, "message for {found:?}, expected {expected:?}")
             }
             Self::PartialBlock(block) => write!(f, "message covers only part of {block:?}"),
+            Self::PastBlockEnd(block) => write!(f, "message runs past the end of {block:?}"),
             Self::DuplicateBlock(block) => write!(f, "{block:?} appears more than once"),
             Self::MissingBlock(block) => write!(f, "{block:?} is missing"),
             Self::OutOfRange { param, value } => write!(f, "{value} is out of range for {param}"),
@@ -159,6 +162,27 @@ impl Patch {
             return Err(PatchError::MissingBlock(missing));
         }
         Ok(Self { data })
+    }
+
+    /// Applies a DT1 message addressed to this patch in `slot`. The message
+    /// may cover a whole block or a single parameter.
+    pub fn apply(&mut self, slot: PatchSlot, message: &DataSet) -> Result<(), PatchError> {
+        let location =
+            locate(message.address()).ok_or(PatchError::NotAPatchBlock(message.address()))?;
+        if location.slot != slot {
+            return Err(PatchError::WrongSlot {
+                expected: slot,
+                found: location.slot,
+            });
+        }
+        let offset = usize::from(location.offset);
+        let length = message.data().len();
+        if offset + length > location.block.size() {
+            return Err(PatchError::PastBlockEnd(location.block));
+        }
+        let start = block_range(location.block).start + offset;
+        self.data[start..start + length].copy_from_slice(message.data());
+        Ok(())
     }
 
     /// The 22 DT1 messages that store this patch in `slot`, in address order.
@@ -372,6 +396,62 @@ mod tests {
         messages[1] = DataSet::new(DeviceId::DEFAULT, messages[1].address(), data).unwrap();
         let patch = Patch::from_messages(user(1), &messages).unwrap();
         assert_eq!(patch.out_of_range(), vec![(UPPER, "osc1_coarse_tune", 0)]);
+    }
+
+    fn reverb_size_dt1(value: u8) -> DataSet {
+        // MIDI Implementation, example 1: REVERB SIZE of the temporary patch is at 10 00 04 02.
+        DataSet::new(
+            DeviceId::DEFAULT,
+            crate::Address::new([0x10, 0x00, 0x04, 0x02]).unwrap(),
+            vec![value],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn applies_a_dt1_for_a_single_parameter() {
+        let mut patch = Patch::new();
+        patch
+            .apply(PatchSlot::Temporary, &reverb_size_dt1(3))
+            .unwrap();
+        let size = find(crate::params::effects::REVERB, "size").unwrap();
+        assert_eq!(patch.get(PatchBlock::Reverb, size), Some(3));
+    }
+
+    #[test]
+    fn applies_a_dt1_for_a_whole_block() {
+        let source = sample_patch();
+        let mut patch = Patch::new();
+        for message in source.to_messages(user(4), DeviceId::DEFAULT) {
+            patch.apply(user(4), &message).unwrap();
+        }
+        assert_eq!(patch, source);
+    }
+
+    #[test]
+    fn rejects_a_dt1_that_runs_past_its_block() {
+        // Three bytes from REVERB offset 08 would run past the 10-byte block.
+        let message = DataSet::new(
+            DeviceId::DEFAULT,
+            crate::Address::new([0x10, 0x00, 0x04, 0x08]).unwrap(),
+            vec![0, 0, 0],
+        )
+        .unwrap();
+        assert_eq!(
+            Patch::new().apply(PatchSlot::Temporary, &message),
+            Err(PatchError::PastBlockEnd(PatchBlock::Reverb))
+        );
+    }
+
+    #[test]
+    fn rejects_a_dt1_for_another_slot() {
+        assert_eq!(
+            Patch::new().apply(user(1), &reverb_size_dt1(3)),
+            Err(PatchError::WrongSlot {
+                expected: user(1),
+                found: PatchSlot::Temporary
+            })
+        );
     }
 
     #[test]
