@@ -1,29 +1,49 @@
 # Spec: SH-201 Editor — V1
 
-Sources: `reports/SH-201 editor and driver research.md` and `research_notes/`.
+Sources: `reports/SH-201 editor and driver research.md`, `research_notes/` and `docs/legacy-software-analysis.md`.
 Capability map: `spec/capability-map.md`.
 
 ## Objective
 An open-source, cross-platform editor (Windows 11 + Linux) for the Roland SH-201 that replaces Roland's outdated editor and driver.
-Users: SH-201 owners, starting with the project owner. Success: you can connect the synth, control it live, fully back it up and restore it, and manage patches, on both platforms.
 
-**Driver:** there will be no custom driver. The deliverable is a detection and documentation path: if the SH-201 is class-compliant USB-MIDI there is nothing to install (a udev rule on Linux if needed). If it is vendor-specific, the fallback is the DIN MIDI ports with a USB-MIDI interface, and a WinUSB/libusb transport is reconsidered only after the hardware session.
+Users: SH-201 owners, starting with the project owner.
+
+Success: on both platforms you can connect the synth over USB, control it live, fully back it up and restore it, and manage patches. This works without Roland's driver and without lowering Windows security settings.
+
+## Driver and USB strategy
+
+### Findings
+Details are in `docs/legacy-software-analysis.md`.
+- **Roland's driver is not usable.** The last version (for Windows 8) refuses to install on Windows 8.1 and later. It is not compatible with Memory Integrity, and it falls under Microsoft's 2026 withdrawal of trust for cross-signed kernel drivers.
+- **The SH-201 is almost certainly not USB class-compliant.** Its audio and MIDI interfaces are vendor-specific, but they carry standard USB-audio streaming data and standard USB-MIDI 1.0 event packets.
+- **Linux should already support it.** Linux has handled the device through generic Roland support in `snd-usb-audio` since kernel 3.11. This still has to be confirmed on hardware.
+
+### Decisions
+1. **Linux:** no driver. The app uses ALSA MIDI through `midir`, and audio works natively through ALSA/PipeWire. The deliverable is documentation, plus a udev rule only if one turns out to be needed.
+2. **Windows MIDI (V1):** a userspace USB transport. Microsoft's own WinUSB driver is bound to the SH-201 once, and the app then talks USB-MIDI to it through libusb. This works with Secure Boot and Memory Integrity on. DIN MIDI through any USB-MIDI interface remains a fallback, through `midir`.
+3. **Windows audio (V3):** a user-mode ASIO driver over WinUSB isochronous transfers, for DAWs. There will be no kernel driver: a system-wide (WASAPI) driver would need WHCP certification with HLK test results and an EV certificate, which the project rules out.
+4. **Verify first:** the hardware session confirms each step before it is built.
 
 ## Language and Git Conventions
 All git-facing material is written in English: code, comments, docs, specs, commit messages, issues and pull requests. Conversation with the project owner may be in Dutch.
 
 ## Assumptions
-1. Roland protocol: manufacturer 0x41, model ID `00 00 16`, RQ1 `11` and DT1 `12`, device ID 0x10, per `SH-201_MI.pdf` v1.00. (To be verified on hardware.)
-2. MIDI runs through the Rust backend (`midir` 0.11.x), not Web MIDI, because WebKitGTK probably lacks it.
-3. Everything is written clean-room from the Roland PDF. No code from KnobKraft Orm (AGPL), the Python script (unlicensed) or Roland binaries.
-4. The Roland driver, installer, editor and the community-modified `.inf` are never bundled or hosted.
-5. Licence: MIT or Apache-2.0 (final choice before the first public release).
-6. Hardware is not always available: tests run against an emulator, verification happens in separate hardware sessions.
+1. **Roland protocol:** as documented in `SH-201_MI.pdf` v1.00. Manufacturer 0x41, model ID `00 00 16`, RQ1 `11` and DT1 `12`, device ID 0x10. To be verified on hardware.
+2. **USB layout:** taken from Linux kernel history. Interfaces 0 and 1 are audio streaming and interface 2 is MIDI (1 input cable, 1 output cable), all with a vendor-specific class. To be verified with a descriptor dump.
+3. **MIDI path:** on Linux, ALSA through `midir`. On Windows, libusb/WinUSB, or `midir` for DIN interfaces. Not Web MIDI.
+4. **Clean-room sources:** the only protocol sources are Roland's public MIDI Implementation PDF and the public USB-MIDI and USB Audio specifications. We take no code or data from:
+   - Roland's driver or editor, including the editor's XML definition file;
+   - KnobKraft Orm (AGPL);
+   - the unlicensed Python script.
+5. **No Roland files in the repo:** they are never bundled, hosted or committed. `vendor-private/` is git-ignored.
+6. **Licence:** MIT or Apache-2.0, with the final choice made before the first public release. The ASIO component may need a different licence (see Open Questions).
+7. **Hardware access:** the hardware is not always available. Tests run against an emulator, and verification happens in separate hardware sessions.
 
 ## Tech Stack
-- Rust (stable), Tauri 2.13.x, `midir` 0.11.x. Own SysEx codec (no `midly`).
-- Frontend: TypeScript + Svelte or Solid, SVG knobs (final choice after prototype, see Open Questions).
-- Tests: `cargo test`, Vitest, WebdriverIO (`tauri-driver`, alpha) for smoke tests.
+- Rust (stable), Tauri 2.13.x, `midir` 0.11.x (ALSA; WinMM for DIN interfaces). Own SysEx codec.
+- USB on Windows: libusb (≥ 1.0.26 for the later isochronous audio work) through a Rust binding (`rusb`), or `nusb`. Chosen after a spike.
+- Frontend: TypeScript + Svelte or Solid, with SVG knobs. Final choice after a prototype.
+- Tests: `cargo test`, Vitest, and WebdriverIO (`tauri-driver`, alpha) for smoke tests.
 - CI: GitHub Actions (windows-latest, ubuntu-latest).
 
 ## Commands
@@ -42,10 +62,11 @@ Hardware tools: pwsh tools/hw-discovery.ps1   |  bash tools/hw-discovery.sh
 crates/sh201-core/        SysEx codec, parameter table, patch model
 crates/sh201-emulator/    virtual SH-201 for tests
 crates/midi-transport/    MidiTransport trait + midir implementation
+crates/usb-transport/     userspace USB-MIDI over WinUSB/libusb (Windows)
 src-tauri/                Tauri backend (commands)
 src/                      frontend (panel UI)
 tools/                    hardware discovery scripts
-docs/                     hardware findings, driver guide, protocol notes
+docs/                     analyses, hardware findings, setup guides
 spec/ tasks/ research_notes/ reports/
 ```
 
@@ -56,46 +77,88 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
 ```
 
 ## Testing Strategy
-- Unit: checksum, address/length arithmetic, parser round trips with fixtures from the Roland PDF.
-- Integration: editor backend against `sh201-emulator` over a virtual MIDI port (loopMIDI on Windows, ALSA virtual on Linux).
-- Hardware sessions: `tools/hw-discovery` plus a manual checklist. Results go into `docs/hardware-findings.md` and become fixtures.
-- Frontend: Vitest for components, WebdriverIO for one smoke path.
+- **Unit:** checksum, address and length arithmetic, and parser round trips with fixtures from the Roland PDF.
+- **Integration:** the editor backend against `sh201-emulator` over a virtual MIDI port (loopMIDI on Windows, an ALSA virtual port on Linux).
+- **Hardware sessions:**
+  - **Windows:** a USBTreeView descriptor dump, and a check of which driver (if any) binds without Roland's driver.
+  - **WSL 2 + usbipd-win:**
+    - `lsusb -v -d 0582:00ad`;
+    - load `snd-usb-audio`;
+    - a MIDI identity request with `amidi`.
+
+    Not used for judging audio quality.
+  - **Native Linux laptop:** a full test without drivers:
+    - `aplay -l`, `arecord -l` and `amidi -l`;
+    - a MIDI round trip;
+    - audio playback and recording.
+  - Results go into `docs/hardware-findings.md` and become test fixtures.
+- **Frontend:** Vitest for components, and WebdriverIO for one smoke path.
 
 ## V1 Scope (capabilities)
-1. **Connection:** port selection, identity request, connection status, clear errors for "no port found" that point to the driver guide.
-2. **Live knobs:** edit all patch parameters (two Tones, Common, Delay, Reverb) via DT1; panel changes are mirrored when the hardware reports them.
-3. **Backup/restore:** fetch all 32 user patches (one RQ1 per patch) and restore them as `.syx`, with progress and checksum verification.
-4. **Patch library:** save, rename (12 characters), tag, import/export (`.syx`, own JSON), send to a user slot.
-5. **UI:** layout modelled on the SH-201 front panel.
-6. **Distribution:** NSIS installer and AppImage/deb. Driver documentation and udev rule.
+1. **Connection:** device and port selection, identity request and connection status. Clear errors point to the setup guide. Transports:
+   - USB on Linux (ALSA);
+   - USB on Windows (WinUSB);
+   - DIN MIDI on both platforms.
+2. **WinUSB setup (Windows):** a guided, one-time installation of Microsoft's WinUSB driver for the SH-201, with a documented way to undo it. It gets a design and a security review before it is implemented.
+3. **Live knobs:** edit all patch parameters via DT1, including EXT IN. That covers the two tones (upper/lower), Common, Delay and Reverb. Panel changes are mirrored when the hardware reports them.
+4. **Backup/restore:** fetch all 32 user patches (one RQ1 per patch) and restore them as `.syx`, with progress and checksum verification.
+5. **Patch library:** save, rename (12 characters), tag, import/export (`.syx`, own JSON), and send a patch to a user slot.
+6. **UI:** layout modelled on the SH-201 front panel.
+7. **Distribution:** NSIS installer and AppImage/deb, with setup documentation for both platforms.
 
 ## Boundaries
-- Always: run tests before commit; parameters only via the table; SysEx timing configurable; every hardware assumption marked until verified.
-- Ask first: new dependencies, changing the licence, writing to user slots outside an explicit restore, changes to the capability map.
-- Never: bundle or host Roland binaries or the modified `.inf`; copy AGPL code; overwrite user patches without confirmation; buy a kernel driver or signing certificate without a new decision.
+- **Always:**
+  - run tests before every commit;
+  - define parameters only through the table;
+  - keep SysEx timing configurable;
+  - mark every hardware assumption until it is verified.
+- **Ask first:**
+  - adding dependencies;
+  - changing the licence;
+  - writing to user slots outside an explicit restore;
+  - changing the capability map;
+  - changing how WinUSB is installed or removed.
+- **Never:**
+  - bundle, host or commit Roland files;
+  - use Roland's binaries or XML definition file as a source;
+  - copy AGPL code;
+  - overwrite user patches without confirmation;
+  - ask users to disable Secure Boot, Memory Integrity, driver signature enforcement or the kernel trust policy;
+  - buy a certificate without a new decision.
 
 ## Success Criteria
 - [ ] Checksum and codec tests pass on all examples from the Roland PDF.
-- [ ] The emulator answers RQ1 for all 32 user patches and the Temporary Patch per the PDF.
-- [ ] Backup of 32 patches followed by restore gives byte-identical data (emulator first, then hardware).
+- [ ] The emulator answers RQ1 for all 32 user patches and the Temporary Patch, as the PDF describes.
+- [ ] Backing up 32 patches and then restoring them gives byte-identical data, first on the emulator and then on hardware.
 - [ ] Turning a knob in the UI sends the correct DT1 message (tested against the emulator).
-- [ ] The app starts, lists MIDI ports and connects on Windows 11 and on a Linux distro (Ubuntu LTS first).
-- [ ] `docs/hardware-findings.md` contains USB descriptors, driver status and measurements from the first hardware session.
-- [ ] CI builds the installers/AppImage.
+- [ ] On Windows 11 with Secure Boot and Memory Integrity on, the app connects to the SH-201 over USB through WinUSB.
+- [ ] On Linux (Ubuntu LTS first), the SH-201 appears without extra drivers and the app connects over USB.
+- [ ] DIN MIDI through a USB-MIDI interface works on both platforms.
+- [ ] `docs/hardware-findings.md` contains the descriptor dump, the driver status and the measurements from the first hardware session.
+- [ ] CI builds the installers and the AppImage.
 
 ## Out of Scope (Deferred)
-- Randomizer, arpeggio/sequencer editor, system parameters, vocoder: V2 (vocoder only if hardware analysis shows reachable parameters).
-- `.she`/`.shl` import: V2 or later, legally and technically unknown.
-- CLAP/VST3 plugin: V3, starting with a spike in two hosts.
-- Flatpak, Windows MIDI Services (`winmidi2`): experiments.
-- Custom kernel/UMDF driver, code-signing certificate: only after a new decision.
-- macOS: not planned.
+- Randomizer, arpeggio pattern editor and system settings: V2.
+- Exposing the SH-201's USB MIDI to other Windows apps, for example through a Windows MIDI Services virtual device: a V2 idea, still to be verified.
+- USB audio on Windows as a user-mode ASIO driver: V3. It includes a shared device service, so the editor and a DAW can use the synth at the same time.
+- System-wide Windows audio through a third-party virtual audio cable as a bridge: an idea for after V3.
+- CLAP/VST3 plugin: V4, starting with a spike in two hosts.
+- `.she`/`.shl` import: V2 or later, because both the legal position and the formats are unknown.
+- Flatpak and a Windows MIDI Services (`winmidi2`) backend: experiments.
+- **Not planned:**
+  - a Windows kernel audio driver, which would need WHCP certification with HLK test results and an EV certificate;
+  - using or patching Roland's driver;
+  - a vocoder, because the SH-201 has none;
+  - macOS.
 
 ## Open Questions
-1. SH-201 USB descriptors and class compliance (hw-discovery, blocks the transport decision).
-2. Reply structure of whole-patch RQ1, commit behaviour of DT1 to user slots, receive timing (hardware).
-3. Inconsistencies in the PDF: Bank Select, CC#88, delay feedback range, LFO sync polarity.
-4. Whether vocoder parameters exist in SysEx or CC.
-5. Frontend framework and knob performance in WebKitGTK (prototype).
-6. Windows code signing: cost and feasibility for an individual developer.
-7. Read the full Roland licence text: what may be quoted or linked.
+1. **Descriptor dump:** confirm the vendor-specific class, the `F1 02` MIDI descriptor, the endpoint addresses and transfer types, and the audio formats and sample rates.
+2. **Hardware behaviour:** the reply structure of a whole-patch RQ1, how DT1 to user slots is committed, and the receive timing.
+3. **PDF inconsistencies:** Bank Select, CC#88, the delay feedback range and the LFO sync polarity.
+4. **WinUSB installation:** how to install it for a device without Microsoft OS descriptors, for example with a locally signed INF in the style of Zadig/libwdi. Needs a design, a look at the user experience and a security review.
+5. **Shared access:** whether several processes can use the device over WinUSB at once. If not, the shared device service becomes a V3 prerequisite.
+6. **Initialisation:** whether the device needs a vendor-specific start-up sequence. Linux suggests it does not.
+7. **USB crate:** `rusb` (libusb) or `nusb`, including isochronous support on Windows for V3.
+8. **ASIO SDK licence:** GPLv3 for the ASIO component, or Steinberg's proprietary licence.
+9. **Frontend:** which framework, and how knobs perform in WebKitGTK (prototype).
+10. **Installer signing:** cost and options for signing the user-mode installer against SmartScreen warnings, for an open-source project.

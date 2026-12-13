@@ -16,3 +16,6 @@ Thumbs.db
 
 # Hardware captures that may contain device-specific data
 captures/
+
+# Third-party vendor files (Roland driver, installer, editor). Never commit or publish these.
+vendor-private/
