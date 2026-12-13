@@ -12,23 +12,23 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 **Description:** Scripts and a checklist that make the first hardware session short and strictly read-only.
 
 **Acceptance criteria:**
-- [ ] `tools/hw-discovery.ps1` (Windows) reports the following for `VID_0582&PID_00AD`: presence, status, problem code, bound driver and any MIDI/audio endpoints. It saves its output to `captures/`.
-- [ ] `tools/hw-discovery.sh` (WSL and Linux) runs the following and saves the output to `captures/`:
+- [x] `tools/hw-discovery.ps1` (Windows) reports the following for `VID_0582&PID_00AD`: presence, status, problem code, bound driver and any MIDI/audio endpoints. It saves its output to `captures/`.
+- [x] `tools/hw-discovery.sh` (WSL and Linux) runs the following and saves the output to `captures/`:
   - `lsusb -v`, the relevant `dmesg` lines, `/proc/asound/cards`, `aplay -l`, `arecord -l` and `amidi -l`;
   - an identity request;
   - optionally, a backup capture of the 32 user patches (RQ1 only);
   - optionally, a 30-second capture of incoming MIDI while the owner turns panel knobs.
-- [ ] The scripts send nothing but the identity request and RQ1 messages: no DT1 and no program changes. A check in the script enforces this.
-- [ ] `docs/hardware-session-1.md` covers:
+- [x] The scripts send nothing but the identity request and RQ1 messages: no DT1 and no program changes. A check in the script enforces this.
+- [x] `docs/hardware-session-1.md` covers:
   - what to gather;
   - how to add a separate Ubuntu 26.04 distro to WSL. The owner's Debian distro is left untouched, and `wsl --shutdown` is never used, because all distros share one kernel;
   - installing usbipd-win (admin), plus how to remove it;
   - the steps per platform, what to send back, and how to undo everything.
 
 **Verification:**
-- [ ] Both scripts run on a machine without the synth and report "device not found" cleanly (Windows: pwsh; WSL: the new Ubuntu 26.04 distro, never the owner's Debian distro).
-- [ ] The RQ1 checksums produced by the script match the community request file noted in the research.
-- [ ] `shellcheck tools/hw-discovery.sh` is clean, if shellcheck is available.
+- [x] Both scripts run on a machine without the synth and report "device not found" cleanly (Windows: pwsh; WSL: the new Ubuntu 26.04 distro, never the owner's Debian distro).
+- [x] The RQ1 checksums produced by the script match the community request file noted in the research.
+- [x] `shellcheck tools/hw-discovery.sh` is clean, if shellcheck is available.
 
 **Dependencies:** None
 **Files:** `tools/hw-discovery.ps1`, `tools/hw-discovery.sh`, `docs/hardware-session-1.md`
@@ -81,13 +81,13 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 **Description:** Create the Cargo workspace with the `sh201-core` crate only, plus the licence files and repository hygiene.
 
 **Acceptance criteria:**
-- [ ] The workspace builds, and `sh201-core` has one passing smoke test.
-- [ ] `LICENSE-MIT` and `LICENSE-APACHE` are added, and `license = "MIT OR Apache-2.0"` is set in the manifests.
-- [ ] `.gitattributes` normalises line endings to LF.
-- [ ] The README's Legal section names the licence.
+- [x] The workspace builds, and `sh201-core` has one passing smoke test.
+- [x] `LICENSE-MIT` and `LICENSE-APACHE` are added, and `license = "MIT OR Apache-2.0"` is set in the manifests.
+- [x] `.gitattributes` normalises line endings to LF.
+- [x] The README's Legal section names the licence.
 
 **Verification:**
-- [ ] `cargo test --workspace`, `cargo fmt --check` and `cargo clippy --workspace -- -D warnings` pass locally.
+- [x] `cargo test --workspace`, `cargo fmt --check` and `cargo clippy --workspace -- -D warnings` pass locally.
 
 **Dependencies:** None
 **Files:** `Cargo.toml`, `crates/sh201-core/Cargo.toml`, `crates/sh201-core/src/lib.rs`, `LICENSE-MIT`, `LICENSE-APACHE`, `.gitattributes`, `README.md` (trivial files)
