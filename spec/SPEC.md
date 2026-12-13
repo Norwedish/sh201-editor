@@ -166,7 +166,14 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
 ## Open Questions
 1. **Descriptor dump:** answered in session 1 (`docs/hardware-findings.md`).
 2. **Hardware behaviour:** the reply structure of a whole-patch RQ1 is answered: 22 DT1 messages, one per block. Still open: how DT1 to user slots is committed, and the receive timing for a restore.
-3. **PDF inconsistencies:** Bank Select, the delay feedback range and the LFO sync polarity. On CC#88, session 1 points to CC 83 for the upper filter envelope decay; still to be confirmed.
+3. **PDF inconsistencies:**
+   - Bank Select;
+   - the delay feedback range, read for now as −98…+98 in steps of 2;
+   - the LFO sync polarity, taken as printed (0 = ON);
+   - the D Beam Assign order;
+   - the lower-tone CC numbers 102–119, which the Owner's Manual uses but the MIDI Implementation chart does not list.
+
+   On CC#88, session 1 points to CC 83 for the upper filter envelope decay; still to be confirmed.
 4. **WinUSB installation:** how to install it for a device without Microsoft OS descriptors, for example with a locally signed INF in the style of Zadig/libwdi. Needs a design, a look at the user experience and a security review.
 5. **Shared access:** whether several processes can use the device over WinUSB at once. If not, the shared device service becomes a V3 prerequisite.
 6. **Initialisation:** answered. Linux needed no vendor-specific start-up sequence for MIDI.

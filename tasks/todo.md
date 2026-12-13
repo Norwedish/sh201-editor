@@ -155,11 +155,11 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 **Description:** The remaining patch blocks, excluding arpeggio pattern data, which is V2. Also the CC-to-parameter map from the Owner's Manual.
 
 **Acceptance criteria:**
-- [ ] Count tests pass for each block.
-- [ ] The CC map has no duplicates other than the documented CC#88 issue, which is marked `HW-UNVERIFIED`.
+- [x] Count tests pass for each block.
+- [x] The CC map has no duplicates other than the documented CC#88 issue, which is marked `HW-UNVERIFIED`. The upper filter envelope decay is mapped to CC 83, as session 1 indicated, so there are no duplicates.
 
 **Verification:**
-- [ ] `cargo test -p sh201-core`
+- [x] `cargo test -p sh201-core`
 
 **Dependencies:** Task 7
 **Files:** `crates/sh201-core/src/params/effects.rs`, `crates/sh201-core/src/params/arp.rs`, `crates/sh201-core/src/cc.rs`

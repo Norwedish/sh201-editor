@@ -85,4 +85,9 @@ In a 30-second capture the owner moved filter cutoff and resonance, filter-envel
 - Native Linux on the laptop (Zorin OS): driver binding, audio playback and recording.
 - The CC 83 confirmation (move only the filter-envelope decay slider) and the behaviour with Transmit Edit Data on.
 - Restore behaviour: DT1 write timing, and whether a DT1 to a user slot is stored without pressing WRITE. This writes to the synth and needs the owner's explicit approval.
-- The remaining PDF ambiguities: Bank Select and Program Change numbering, the delay feedback range and the LFO sync polarity.
+- The remaining PDF ambiguities:
+  - Bank Select and Program Change numbering;
+  - the delay feedback display;
+  - the LFO tempo sync polarity;
+  - the D Beam Assign order;
+  - whether the lower-tone CC numbers 102–119 work, since the MIDI Implementation chart does not list them.

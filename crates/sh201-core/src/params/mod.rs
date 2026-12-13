@@ -3,7 +3,9 @@
 //! Each table describes one block: where every parameter sits, how it is
 //! encoded, its raw range and how the panel shows it.
 
+pub mod arp;
 pub mod common;
+pub mod effects;
 pub mod tone;
 
 use crate::address::Address;
@@ -44,6 +46,8 @@ pub enum Display {
     Choice(&'static [&'static str]),
     /// A MIDI note name, where 60 is C4.
     Note,
+    /// The raw value, except that 0 shows this label.
+    ZeroLabel(&'static str),
 }
 
 /// One parameter of a block.
@@ -92,14 +96,27 @@ impl Param {
         })
     }
 
-    /// Formats a raw value the way the panel shows it.
+    /// Formats a raw value the way the panel shows it. Shifted values carry a
+    /// sign only when the parameter's range goes below zero.
     pub fn format(&self, value: u16) -> String {
-        let raw = i32::from(value);
+        let shift = |raw: u16, offset: i16, step: i16| {
+            (i32::from(raw) - i32::from(offset)) * i32::from(step)
+        };
         match self.display {
             Display::Plain => value.to_string(),
-            Display::Offset(offset) => signed(raw - i32::from(offset)),
-            Display::Stepped { offset, step } => {
-                signed((raw - i32::from(offset)) * i32::from(step))
+            Display::Offset(offset) => {
+                with_sign_if(shift(self.min, offset, 1) < 0, shift(value, offset, 1))
+            }
+            Display::Stepped { offset, step } => with_sign_if(
+                shift(self.min, offset, step) < 0,
+                shift(value, offset, step),
+            ),
+            Display::ZeroLabel(label) => {
+                if value == 0 {
+                    label.to_string()
+                } else {
+                    value.to_string()
+                }
             }
             Display::Switch => if value == 0 { "OFF" } else { "ON" }.to_string(),
             Display::Choice(labels) => value
@@ -122,8 +139,20 @@ pub fn address(slot: PatchSlot, block: PatchBlock, param: &Param) -> Address {
     Address::masked([a, b, page, param.offset])
 }
 
-fn signed(value: i32) -> String {
-    if value > 0 {
+/// The parameter table of a block. The arpeggio patterns have none yet (V2).
+pub fn table(block: PatchBlock) -> &'static [Param] {
+    match block {
+        PatchBlock::Common => common::PARAMS,
+        PatchBlock::Tone(_) => tone::PARAMS,
+        PatchBlock::Delay => effects::DELAY,
+        PatchBlock::Reverb => effects::REVERB,
+        PatchBlock::ArpeggioCommon => arp::COMMON,
+        PatchBlock::ArpeggioPattern(_) => &[],
+    }
+}
+
+fn with_sign_if(signed: bool, value: i32) -> String {
+    if signed && value > 0 {
         format!("+{value}")
     } else {
         value.to_string()
@@ -301,6 +330,34 @@ mod tests {
         assert_eq!(split.format(21), "A0");
         assert_eq!(split.format(60), "C4");
         assert_eq!(split.format(108), "C8");
+    }
+
+    #[test]
+    fn shows_a_sign_only_when_the_range_goes_below_zero() {
+        let size = byte("size", "Size", 0, 0, 7, Display::Offset(-1));
+        assert_eq!(size.format(0), "1");
+        let gain = byte("gain", "Gain", 0, 0, 36, Display::Offset(36));
+        assert_eq!(gain.format(0), "-36");
+        assert_eq!(gain.format(36), "0");
+    }
+
+    #[test]
+    fn a_zero_label_replaces_only_zero() {
+        let velocity = byte("v", "V", 0, 0, 127, Display::ZeroLabel("REAL"));
+        assert_eq!(velocity.format(0), "REAL");
+        assert_eq!(velocity.format(1), "1");
+    }
+
+    #[test]
+    fn every_block_except_the_patterns_has_a_table() {
+        use crate::map::{PatchBlock, PatternNote, Tone};
+        assert_eq!(table(PatchBlock::Common).len(), 19);
+        assert_eq!(table(PatchBlock::Tone(Tone::Lower)).len(), 64);
+        assert_eq!(table(PatchBlock::Delay).len(), 5);
+        assert_eq!(table(PatchBlock::Reverb).len(), 10);
+        assert_eq!(table(PatchBlock::ArpeggioCommon).len(), 7);
+        let pattern = PatchBlock::ArpeggioPattern(PatternNote::new(1).unwrap());
+        assert!(table(pattern).is_empty());
     }
 
     #[test]

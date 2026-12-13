@@ -56,7 +56,7 @@ Work starts on two tracks at once:
 - [x] Task 6: SysEx codec
 - [x] Task 7: Address map, parameter-table infrastructure and Patch Common
 - [x] Task 8: Tone parameters (upper/lower), including EXT IN
-- [ ] Task 9: Delay, Reverb, Arpeggio Common and the CC map
+- [x] Task 9: Delay, Reverb, Arpeggio Common and the CC map
 - [ ] Task 10: Patch model and `.syx` import/export
 - [ ] Task 11: SH-201 emulator
 

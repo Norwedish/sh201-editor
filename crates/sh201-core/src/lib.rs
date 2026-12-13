@@ -4,6 +4,7 @@
 //! messages and back, based on Roland's public MIDI Implementation (v1.00).
 
 pub mod address;
+pub mod cc;
 pub mod map;
 pub mod params;
 pub mod sysex;
