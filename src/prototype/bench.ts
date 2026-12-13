@@ -1,6 +1,6 @@
-// Benchmark shared by the knob prototypes (Task 18). On every animation
-// frame it changes knobs, lets the framework update the DOM, and records how
-// long that took and how long the frame took.
+// Benchmark of the knob prototype (Task 18). On every animation frame it
+// changes knobs, lets the framework update the DOM, and records how long that
+// took and how long the frame took. It does not depend on the framework.
 
 import { invoke } from "@tauri-apps/api/core";
 import { KNOB_COUNT } from "./knob";

@@ -26,7 +26,6 @@
 <header>
   <h1>Svelte 5: 100 knobs</h1>
   <button onclick={start}>Run the benchmark</button>
-  <a href="solid.html">Solid prototype</a>
 </header>
 <pre bind:this={output}></pre>
 <div class="grid">

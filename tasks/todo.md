@@ -322,12 +322,12 @@ In the same session, on the laptop (Zorin OS):
 **Description:** A Tauri 2 app shell. Prototype a knob component in Svelte and in Solid, and measure dragging performance with 100 knobs in WebView2 (Windows) and WebKitGTK (Linux).
 
 **Acceptance criteria:**
-- [ ] The app launches on both platforms.
-- [ ] The measurements and the framework decision are recorded in the spec.
+- [x] The app launches on both platforms.
+- [x] The measurements and the framework decision are recorded in the spec: Svelte 5, chosen by the owner on 2026-12-14 (Open Question 9).
 
 **Verification:**
-- [ ] `npm run tauri dev` on Windows and in WSL (WSLg) or on Linux.
-- [ ] A performance note with numbers.
+- [x] Linux: `npm run tauri dev` and a release build in WSL (WSLg). Windows: a release build from the "Prototype build" workflow, run on the owner's PC. That PC has no Rust toolchain, so `npm run tauri dev` there waits until one is installed.
+- [x] A performance note with numbers: spec, Open Question 9.
 
 **Dependencies:** Task 4
 **Files:** `src-tauri/*`, `src/*`, `package.json` (generated scaffold), `spec/SPEC.md`

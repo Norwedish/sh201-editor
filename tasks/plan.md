@@ -75,7 +75,7 @@ Work starts on two tracks at once:
 - [ ] Backup and restore pass over the loopback (CI), over ALSA on Linux, and over WinUSB on Windows (hardware).
 
 ### Phase 3: Editor app
-- [ ] Task 18: Tauri skeleton and frontend prototype (Svelte vs Solid, knob performance)
+- [x] Task 18: Tauri skeleton and frontend prototype (Svelte vs Solid, knob performance)
 - [ ] Task 19: Connection flow
 - [ ] Task 20: Live-editing vertical slice (five knobs end to end)
 - [ ] Task 21: Front panel, tone sections

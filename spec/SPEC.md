@@ -47,7 +47,7 @@ All git-facing material is written in English: code, comments, docs, specs, comm
 ## Tech Stack
 - Rust (stable), Tauri 2.13.x, `midir` 0.11.x (ALSA; WinMM for DIN interfaces). Own SysEx codec.
 - USB on Windows: libusb (≥ 1.0.26 for the later isochronous audio work) through a Rust binding (`rusb`), or `nusb`. Chosen after a spike.
-- Frontend: TypeScript + Svelte or Solid, with SVG knobs. Final choice after a prototype.
+- Frontend: TypeScript + Svelte 5 + Vite, with SVG knobs. Chosen by the owner on 2026-12-14 after the Task 18 prototype (see Open Question 9).
 - Tests: `cargo test`, Vitest, and WebdriverIO (`tauri-driver`, alpha) for smoke tests.
 - CI: GitHub Actions (windows-latest, ubuntu-latest).
 
@@ -179,7 +179,18 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
 6. **Initialisation:** answered. Linux needed no vendor-specific start-up sequence for MIDI.
 7. **USB crate:** `rusb` (libusb) or `nusb`, including isochronous support on Windows for V3.
 8. **ASIO SDK licence:** GPLv3 for the ASIO component, or Steinberg's proprietary licence.
-9. **Frontend:** which framework, and how knobs perform in WebKitGTK (prototype).
+9. **Frontend:** answered in Task 18. The owner chose Svelte 5 on 2026-12-14.
+   - **The test:** the same panel of 100 SVG knobs was built in Svelte 5.61 and in Solid 1.9.21. It was measured as a release build for 5 seconds per scenario. "Update" is the mean time to change the knobs and update the DOM in one frame. The frame budget at 60 Hz is 16.7 ms.
+
+     | Scenario | WebKitGTK 2.52 (WSLg, software rendering) | WebView2 158 (Windows 11, 125 % scaling) |
+     |---|---|---|
+     | Drag one knob | Svelte 62 fps, update 0.32 ms; Solid 62 fps, 0.16 ms | Svelte 60 fps, 0.16 ms; Solid 60 fps, 0.11 ms |
+     | 10 knobs per frame | Svelte 60 fps, 0.45 ms; Solid 60 fps, 0.20 ms | Svelte 60 fps, 0.28 ms; Solid 60 fps, 0.15 ms |
+     | All 100 knobs per frame | Svelte 59 fps, 1.61 ms, one 87 ms frame; Solid 60 fps, 1.05 ms | Svelte 60 fps, 1.09 ms; Solid 60 fps, 0.69 ms |
+
+   - **Why Svelte:** both hold 60 fps on both webviews, with less than 2 ms of the frame budget used. Solid's faster updates therefore make no visible difference. Svelte 5 has stable tooling for Vite 8 today. Solid 2.0's Vite plugin is still a pre-release, so Solid would mean starting on 1.9 and migrating later.
+   - **Bundle sizes:** Svelte 43 kB (17 kB gzipped), Solid 14 kB (6 kB gzipped). Both are negligible for a desktop app.
+   - **Open:** WebKitGTK ran with software rendering in WSLg. The laptop with Zorin OS uses its GPU and is expected to be faster. The benchmark stays in the app (`SH201_BENCH=auto`) to catch regressions once the real panel exists.
 10. **Installer signing:** cost and options for signing the user-mode installer against SmartScreen warnings, for an open-source project.
 11. **Panel mirroring:** whether "Transmit Edit Data" reports panel edits without a CC number (for example the waveform buttons) as DT1, and whether the editor should recommend turning it on.
 12. **Audio bridge (V3):**

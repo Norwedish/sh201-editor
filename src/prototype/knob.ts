@@ -1,5 +1,5 @@
-// Knob geometry shared by the Svelte and Solid prototypes, so both draw
-// exactly the same SVG.
+// Knob geometry: the SVG arc and pointer of a 0–127 knob, and the value
+// during a drag.
 
 export const KNOB_COUNT = 100;
 export const LABELS = Array.from(

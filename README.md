@@ -37,7 +37,7 @@ See [`spec/SPEC.md`](spec/SPEC.md).
 
 ## Planned stack
 
-Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN MIDI, libusb over WinUSB for USB on Windows, and a [Tauri](https://tauri.app/) v2 app with a TypeScript front end. A software emulator of the SH-201 allows testing without hardware.
+Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN MIDI, libusb over WinUSB for USB on Windows, and a [Tauri](https://tauri.app/) v2 app with a TypeScript and Svelte 5 front end. A software emulator of the SH-201 allows testing without hardware.
 
 ## Repository layout
 
@@ -45,7 +45,7 @@ Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN 
 |---|---|
 | `crates/` | Rust crates: `sh201-core` (protocol core, parameter tables, patch model, `.syx`), `sh201-emulator` (a software SH-201 for tests), `midi-transport` (the `MidiTransport` trait, a loopback for tests and the `midir` backend) and `usb-transport` (the USB-MIDI packet codec, later USB over WinUSB) |
 | `src-tauri/` | The Tauri app (Rust side) |
-| `src/`, `index.html`, `prototype/` | The frontend; for now the knob prototypes of Task 18 |
+| `src/`, `index.html`, `prototype/` | The frontend (Svelte 5); for now the knob prototype of Task 18 |
 | `spec/` | V1 specification and capability map |
 | `tasks/` | Implementation plan and task list |
 | `tools/` | Read-only hardware discovery scripts for the hardware sessions |
@@ -74,7 +74,7 @@ npm run tauri dev       # the app
 
 The ALSA tests of the `midir` backend need the ALSA sequencer of a native Linux system. WSL 2 and CI runners do not have it, so these tests are skipped by default. Run them with `cargo test -p midi-transport -- --ignored`.
 
-The app currently hosts the frontend prototypes of Task 18. To measure them, start a release build with `SH201_BENCH=auto`. The benchmark then runs on its own and prints its results:
+For now the app hosts the knob prototype of Task 18: 100 knobs in Svelte 5. To measure it, start a release build with `SH201_BENCH=auto`. The benchmark then runs on its own and prints its results:
 
 ```bash
 npx tauri build --no-bundle
