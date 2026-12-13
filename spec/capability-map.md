@@ -14,11 +14,17 @@
 | randomizer | Patch generator/morph on top of the parameter table | sh201-core, editor-app | V2 |
 | arp-seq-editor | Arpeggio pattern editor (66 bytes per pattern, step grid with velocity) | sh201-core, editor-app | V2 |
 | system-settings | System parameters. Replaces `vocoder-system`, because the SH-201 has no vocoder | sh201-core, editor-app | V2 |
-| usb-audio | Windows: a user-mode ASIO driver over WinUSB isochronous transfers, plus a shared device service so the editor and a DAW can use the synth at the same time. Linux: documentation only, since ALSA handles audio natively. No kernel driver | usb-analysis, usb-transport | V3 |
+| audio-bridge | Windows, inside the editor. In one direction, the SH-201's USB audio goes to the PC's sound card. In the other, what the PC plays (WASAPI loopback) goes to the SH-201's outputs. Both use WinUSB isochronous transfers, with resampling and clock-drift correction. It runs only while the editor runs. Linux: not needed, since ALSA handles audio natively | usb-analysis, usb-transport | V3 (first) |
+| usb-audio | Windows: a user-mode ASIO driver for DAWs, reusing the isochronous streaming of `audio-bridge`, plus a shared device service so the editor and a DAW can use the synth at the same time. Linux: documentation only. No kernel driver | audio-bridge | V3 |
 | plugin | CLAP plugin (VST3 possibly through a wrapper) that opens the device itself | sh201-core, midi-transport | V4 |
 
 V1 build order: hw-discovery -> usb-analysis (parallel with sh201-core) -> sh201-emulator -> midi-transport -> usb-transport -> editor-app -> patch-library -> packaging
 
+V3 build order: audio-bridge -> usb-audio
+
 Dependencies point one way only. There are no cycles.
 
-Change log: `vocoder-system` was renamed to `system-settings` before any module spec existed. `usb-transport` moved from V2 to V1, and `usb-audio` was narrowed to user-mode ASIO.
+Change log:
+- `vocoder-system` was renamed to `system-settings` before any module spec existed.
+- `usb-transport` moved from V2 to V1, and `usb-audio` was narrowed to user-mode ASIO.
+- `audio-bridge` was added at the start of V3, before `usb-audio` (2026-12-13).

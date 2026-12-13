@@ -77,7 +77,7 @@ In a 30-second capture the owner moved filter cutoff and resonance, filter-envel
 ### Consequences
 - **Spec:** the USB layout assumption is confirmed.
 - **Windows:** WinUSB goes on the whole device. libusb then claims interface 2 for MIDI, and later interfaces 0 and 1 for audio. All three share one device binding.
-- **ASIO (V3):** 24-bit stereo at 44.1 kHz in both directions. Playback is adaptive, so no feedback endpoint is needed, and recording is asynchronous.
+- **USB audio (V3: audio bridge, then ASIO):** 24-bit stereo at 44.1 kHz in both directions. Playback is adaptive, so no feedback endpoint is needed, and recording is asynchronous.
 - **Editor:** it can mirror CC-mapped parameters live. Other parameters are refreshed by reading the temporary patch again (RQ1), or reported through Transmit Edit Data once that is verified.
 - **Initialisation:** Linux needed no vendor-specific initialisation for MIDI.
 

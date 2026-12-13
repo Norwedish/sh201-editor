@@ -21,7 +21,10 @@ Details are in `docs/legacy-software-analysis.md`.
 ### Decisions
 1. **Linux:** no driver. The app uses ALSA MIDI through `midir`, and audio works natively through ALSA/PipeWire. The deliverable is documentation, plus a udev rule only if one turns out to be needed.
 2. **Windows MIDI (V1):** a userspace USB transport. Microsoft's own WinUSB driver is bound to the SH-201 once, and the app then talks USB-MIDI to it through libusb. This works with Secure Boot and Memory Integrity on. DIN MIDI through any USB-MIDI interface remains a fallback, through `midir`.
-3. **Windows audio (V3):** a user-mode ASIO driver over WinUSB isochronous transfers, for DAWs. There will be no kernel driver: a system-wide (WASAPI) driver would need WHCP certification with HLK test results and an EV certificate, which the project rules out.
+3. **Windows audio (V3):** everything runs in user mode over WinUSB isochronous transfers.
+   - **First, an audio bridge inside the editor:** the synth's sound goes to the PC's sound card, and PC audio goes to the synth's outputs.
+   - **Then, a user-mode ASIO driver for DAWs.**
+   - **No kernel driver.** A system-wide (WASAPI) driver would need WHCP certification with HLK test results and an EV certificate, which the project rules out.
 4. **Verify first:** the hardware session confirms each step before it is built.
 
 ## Language and Git Conventions
@@ -143,8 +146,14 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
 ## Out of Scope (Deferred)
 - Randomizer, arpeggio pattern editor and system settings: V2.
 - Exposing the SH-201's USB MIDI to other Windows apps, for example through a Windows MIDI Services virtual device: a V2 idea, still to be verified.
-- USB audio on Windows as a user-mode ASIO driver: V3. It includes a shared device service, so the editor and a DAW can use the synth at the same time.
-- System-wide Windows audio through a third-party virtual audio cable as a bridge: an idea for after V3.
+- Audio bridge in the editor on Windows: V3, before ASIO.
+  - **Synth → PC:** the SH-201's USB audio (24-bit, 44.1 kHz) plays on the PC's sound card through WASAPI.
+  - **PC → synth:** what the PC plays is captured with WASAPI loopback and sent to the SH-201's outputs.
+  - **Clock handling:** includes resampling and clock-drift correction. Expect roughly 30–50 ms of latency.
+  - **Limits:** it works only while the editor runs, and other apps do not see the SH-201 as a sound card.
+  - **Libraries:** likely `cpal` for WASAPI and `rubato` for resampling. WASAPI loopback capture is not yet in a released `cpal` version.
+- USB audio on Windows as a user-mode ASIO driver: V3, after the audio bridge. It includes a shared device service, so the editor and a DAW can use the synth at the same time.
+- Making the SH-201 appear as a sound card to other Windows apps through a third-party virtual audio cable: an idea for after V3.
 - CLAP/VST3 plugin: V4, starting with a spike in two hosts.
 - `.she`/`.shl` import: V2 or later, because both the legal position and the formats are unknown.
 - Flatpak and a Windows MIDI Services (`winmidi2`) backend: experiments.
@@ -166,3 +175,6 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
 9. **Frontend:** which framework, and how knobs perform in WebKitGTK (prototype).
 10. **Installer signing:** cost and options for signing the user-mode installer against SmartScreen warnings, for an open-source project.
 11. **Panel mirroring:** whether "Transmit Edit Data" reports panel edits without a CC number (for example the waveform buttons) as DT1, and whether the editor should recommend turning it on.
+12. **Audio bridge (V3):**
+    - the real latency, and the clock-drift correction between the synth's 44.1 kHz clock and the PC's sound card;
+    - the library for WASAPI loopback capture: the unreleased `cpal` API, or the `wasapi` crate.

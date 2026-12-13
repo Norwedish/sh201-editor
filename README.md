@@ -12,7 +12,7 @@ Roland's original editor (last supported on Windows XP/2000 and Mac OS 10.6) and
 - Edit all sound parameters live, with a UI modelled on the SH-201 front panel.
 - Back up and restore all 32 user patches.
 - Manage a patch library (`.syx` and JSON import/export).
-- Later: randomizer, arpeggio pattern editor, system settings, USB audio on Windows (ASIO), and a plugin.
+- Later: randomizer, arpeggio pattern editor, system settings, USB audio on Windows (an audio bridge in the editor, then ASIO), and a plugin.
 
 ## The driver question
 
@@ -22,7 +22,7 @@ The plan:
 
 - **Linux:** the kernel's generic Roland support should handle both MIDI and audio without any driver. This still has to be confirmed on hardware.
 - **Windows 11, MIDI:** the editor talks to the SH-201 over USB itself, through Microsoft's own WinUSB driver and libusb. There is no kernel driver of our own, and Secure Boot and Memory Integrity stay on. DIN MIDI through any USB-MIDI interface also works.
-- **Windows 11, audio:** a user-mode ASIO driver for DAWs (V3). A system-wide kernel audio driver is not planned, because it would need Microsoft certification and a paid EV certificate.
+- **Windows 11, audio (V3):** first an audio bridge in the editor, so you hear the synth through the PC's sound card and can play PC audio through the synth. Then a user-mode ASIO driver for DAWs. A system-wide kernel audio driver is not planned, because it would need Microsoft certification and a paid EV certificate.
 
 See [`spec/SPEC.md`](spec/SPEC.md).
 
@@ -32,7 +32,7 @@ See [`spec/SPEC.md`](spec/SPEC.md).
 |---|---|
 | V1 | Connection (USB on Linux and Windows, DIN MIDI), live knobs, backup/restore, patch library, Windows and Linux packaging |
 | V2 | Randomizer, arpeggio pattern editor, system settings |
-| V3 | USB audio on Windows as a user-mode ASIO driver |
+| V3 | USB audio on Windows: an audio bridge in the editor (synth ↔ PC sound card), then a user-mode ASIO driver |
 | V4 | CLAP/VST3 plugin |
 
 ## Planned stack
