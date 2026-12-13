@@ -52,8 +52,8 @@ Work starts on two tracks at once:
 
 ### Phase 1: Core (no hardware, runs in parallel with Phase 0)
 - [x] Task 4: Workspace skeleton and licence
-- [ ] Task 5: CI on Windows and Linux
-- [ ] Task 6: SysEx codec
+- [x] Task 5: CI on Windows and Linux
+- [x] Task 6: SysEx codec
 - [ ] Task 7: Address map, parameter-table infrastructure and Patch Common
 - [ ] Task 8: Tone parameters (upper/lower), including EXT IN
 - [ ] Task 9: Delay, Reverb, Arpeggio Common and the CC map

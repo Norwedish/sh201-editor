@@ -97,10 +97,10 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 **Description:** A GitHub Actions workflow that runs fmt, clippy and the tests on `windows-latest` and `ubuntu-latest`.
 
 **Acceptance criteria:**
-- [ ] The workflow runs on pushes and pull requests and is green on both platforms.
+- [x] The workflow runs on pushes and pull requests and is green on both platforms.
 
 **Verification:**
-- [ ] The first run on GitHub passes, and a deliberate formatting error fails it (checked locally with `act`, or by inspecting the run).
+- [x] The first run on GitHub passes, and a deliberate formatting error fails it. Checked by inspecting the run: the Format step failed on both platforms on a temporary branch, started through `workflow_dispatch`.
 
 **Dependencies:** Task 4
 **Files:** `.github/workflows/ci.yml`
@@ -110,12 +110,13 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 **Description:** The 7-bit address type and arithmetic, the Roland checksum, building and parsing RQ1 and DT1, and the identity request and reply.
 
 **Acceptance criteria:**
-- [ ] Every SysEx example in the Roland PDF round-trips, as transcribed in the research notes.
-- [ ] Messages with a bad checksum, the wrong model ID or a truncated length are rejected with typed errors.
-- [ ] Address arithmetic carries correctly across 7-bit byte boundaries.
+- [x] Every SysEx example in the Roland PDF round-trips, as transcribed in the research notes.
+- [x] Messages with a bad checksum, the wrong model ID or a truncated length are rejected with typed errors.
+- [x] Address arithmetic carries correctly across 7-bit byte boundaries.
 
 **Verification:**
-- [ ] `cargo test -p sh201-core`
+- [x] `cargo test -p sh201-core`: 26 tests pass.
+- [x] A local check, not committed and with no owner data in the repository, parsed all 704 DT1 messages from the session 1 backup without errors.
 
 **Dependencies:** Task 4
 **Files:** `crates/sh201-core/src/sysex.rs`, `crates/sh201-core/src/address.rs`, tests
