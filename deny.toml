@@ -1,0 +1,41 @@
+# cargo-deny checks every dependency, direct and indirect: licences, known
+# vulnerabilities, duplicate versions and where crates come from.
+# Documentation: https://embarkstudios.github.io/cargo-deny/
+
+[graph]
+# The platforms the editor ships on. Crates that only other platforms use,
+# such as Android, Apple and WebAssembly, are left out.
+targets = [
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+]
+
+[advisories]
+# Known vulnerabilities and unmaintained crates from the RustSec database
+# fail the check. Add an entry here only with a reason.
+ignore = []
+
+[licenses]
+# Only permissive licences, compatible with this project's MIT OR Apache-2.0.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.93
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# The workspace's own crates are not published and use path dependencies.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

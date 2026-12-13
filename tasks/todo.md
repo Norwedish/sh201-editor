@@ -215,12 +215,12 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 - **`midir` backend:** ALSA on Linux, WinMM for DIN interfaces on Windows.
 
 **Acceptance criteria:**
-- [ ] A full 32-patch backup and restore over the loopback is byte-identical.
-- [ ] The `midir` backend lists ports and survives a device disappearing mid-session.
+- [x] A full 32-patch backup and restore over the loopback is byte-identical.
+- [ ] The `midir` backend lists ports and survives a device disappearing mid-session. The tests exist (`tests/midir_backend.rs`, a virtual echo device that is removed mid-session) but need the ALSA sequencer, so they run in hardware session 2 (Task 15). The WinMM side compiles in CI.
 
 **Verification:**
-- [ ] `cargo test -p midi-transport` (loopback) in CI.
-- [ ] Manual: ALSA virtual port on Linux (WSL).
+- [x] `cargo test -p midi-transport` (loopback) in CI.
+- [ ] Manual: `cargo test -p midi-transport -- --ignored` on native Linux, moved to Task 15. WSL cannot run it, because its kernel is built without the ALSA sequencer, and neither can GitHub's runners, whose kernel (7.0 azure) has no sound modules.
 
 **Dependencies:** Task 11
 **Files:** `crates/midi-transport/Cargo.toml`, `crates/midi-transport/src/lib.rs`, `crates/midi-transport/src/loopback.rs`, `crates/midi-transport/src/midir_backend.rs`, tests
@@ -256,6 +256,7 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 
 ### Task 15: Windows USB spike (hardware session 2)
 **Description:** Compare `rusb` and `nusb` for bulk transfers to the SH-201 under WinUSB on Windows 11, with Secure Boot and Memory Integrity on. MIDI is interface 2: bulk OUT `0x03`, and IN `0x84`, which is bulk in alt 0 and interrupt in alt 1. In the same session, on the laptop (Zorin OS):
+- run the `midir` backend's ALSA tests, moved here from Task 12: `cargo test -p midi-transport -- --ignored`;
 - check the `midir` backend against the real synth;
 - run the session 1 laptop part that was moved here: `sudo bash tools/hw-discovery.sh --audio-test`, for native driver binding plus audio playback and recording;
 - confirm CC 83 by moving only the filter-envelope decay slider;

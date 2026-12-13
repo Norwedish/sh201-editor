@@ -51,6 +51,7 @@ Facts measured on a real SH-201. Raw captures stay in the git-ignored `captures/
   - one playback and one capture PCM device ("USB Audio");
   - one MIDI port, "SH-201 MIDI 1".
 - The WSL kernel has no `/proc/asound`, so the discovery tool now finds the card through sysfs.
+- Found later, during Task 12: the WSL kernel is built without the ALSA sequencer (`CONFIG_SND_SEQUENCER` is not set). Raw MIDI, which `amidi` uses, works. Programs that use the sequencer, such as `midir`, see no ports in WSL.
 - Audio playback and recording were not tested, because USB/IP is not representative for audio. That test moves to native Linux in session 2.
 
 ### MIDI protocol

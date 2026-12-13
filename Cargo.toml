@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/sh201-core", "crates/sh201-emulator"]
+members = ["crates/midi-transport", "crates/sh201-core", "crates/sh201-emulator"]
 resolver = "3"
 
 [workspace.package]

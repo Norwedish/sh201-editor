@@ -1,0 +1,18 @@
+[package]
+name = "midi-transport"
+description = "Sends and receives complete MIDI messages: the MidiTransport trait, an in-process loopback and a midir backend (ALSA, WinMM)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+midir = "0.11.2"
+
+[dev-dependencies]
+sh201-core = { path = "../sh201-core" }
+sh201-emulator = { path = "../sh201-emulator" }
+
+[lints]
+workspace = true
