@@ -345,7 +345,7 @@ In the same session, on the laptop (Zorin OS):
 **Verification:**
 - [ ] A WebdriverIO smoke test against the emulator.
 
-**Dependencies:** Tasks 12 and 18. The USB transport is plugged in when Task 16 is ready.
+**Dependencies:** Tasks 12 and 18. The USB transport is plugged in when Task 16 is ready. Approved by the owner on 2026-12-14: `serde`, Vitest, and for the smoke test WebdriverIO, `tauri-driver` and WebKitWebDriver, with the smoke test running on Linux in CI first. The owner chose to do hardware session 2 before this task.
 **Files:** `src-tauri/src/session.rs`, `src-tauri/src/commands.rs`, `src/lib/Connection.*`
 **Scope:** M
 
