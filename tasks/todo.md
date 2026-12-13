@@ -126,12 +126,12 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 **Description:** Constants for the address map (system, temporary patch, 32 user patches, block sizes), the `Param` table type, and the Patch Common parameters, including the 12-character patch name.
 
 **Acceptance criteria:**
-- [ ] The table is self-consistent: no overlapping addresses, everything inside its block, valid ranges.
-- [ ] Patch names accept only printable ASCII, padded to 12 characters.
-- [ ] The PDF inconsistencies are marked `HW-UNVERIFIED`.
+- [x] The table is self-consistent: no overlapping addresses, everything inside its block, valid ranges.
+- [x] Patch names accept only printable ASCII, padded to 12 characters.
+- [x] The PDF inconsistencies are marked `HW-UNVERIFIED`.
 
 **Verification:**
-- [ ] `cargo test -p sh201-core`
+- [x] `cargo test -p sh201-core`
 
 **Dependencies:** Task 6
 **Files:** `crates/sh201-core/src/map.rs`, `crates/sh201-core/src/params/mod.rs`, `crates/sh201-core/src/params/common.rs`

@@ -54,7 +54,7 @@ Work starts on two tracks at once:
 - [x] Task 4: Workspace skeleton and licence
 - [x] Task 5: CI on Windows and Linux
 - [x] Task 6: SysEx codec
-- [ ] Task 7: Address map, parameter-table infrastructure and Patch Common
+- [x] Task 7: Address map, parameter-table infrastructure and Patch Common
 - [ ] Task 8: Tone parameters (upper/lower), including EXT IN
 - [ ] Task 9: Delay, Reverb, Arpeggio Common and the CC map
 - [ ] Task 10: Patch model and `.syx` import/export

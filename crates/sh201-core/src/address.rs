@@ -31,6 +31,13 @@ impl Address {
         }
     }
 
+    /// Builds an address from bytes that are known to fit in 7 bits; a set
+    /// top bit is dropped. Only for the crate's own address map.
+    pub(crate) const fn masked(bytes: [u8; 4]) -> Self {
+        let [a, b, c, d] = bytes;
+        Self([a & 0x7F, b & 0x7F, c & 0x7F, d & 0x7F])
+    }
+
     /// The four address bytes, most significant first.
     pub const fn bytes(self) -> [u8; 4] {
         self.0
