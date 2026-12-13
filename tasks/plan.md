@@ -1,0 +1,136 @@
+# Implementation Plan: SH-201 Editor — V1
+
+Source spec: `spec/SPEC.md` (V1) and `spec/capability-map.md`
+Tasks: `tasks/todo.md`
+
+## Overview
+
+V1 delivers a Tauri desktop app for Windows 11 and Linux. It connects to the SH-201 in three ways:
+- over USB on Linux, through ALSA;
+- over USB on Windows, through WinUSB and libusb;
+- through DIN MIDI on both platforms.
+
+The app edits all patch parameters live, backs up and restores the 32 user patches, and manages a patch library.
+
+Work starts on two tracks at once:
+- **Hardware track:** a short, read-only hardware session that confirms the USB layout before any transport code is written.
+- **Core track:** the protocol core and the emulator, built from the Roland PDF, which needs no hardware.
+
+## Architecture decisions
+
+- **Rust workspace.** Crates are added when their task starts, not as empty stubs up front:
+  - `sh201-core` has no I/O: SysEx codec, address map, parameter table, patch model, `.syx`;
+  - `sh201-emulator`;
+  - `midi-transport` holds the `MidiTransport` trait, an in-process loopback and the `midir` backend;
+  - `usb-transport` holds the USB-MIDI packet codec and the libusb backend.
+- **One transport contract.** Every backend delivers complete MIDI messages to the core, with SysEx already reassembled. The loopback backend lets every flow run against the emulator in CI, without hardware or virtual MIDI drivers.
+- **USB-MIDI packetization** (4-byte event packets) is built as pure functions in `usb-transport`. It is fully unit-testable on any OS.
+- **Parameters are data.** There is one table, transcribed from Roland's PDF by hand. It is checked by self-consistency tests: no overlapping addresses, everything within the block size, valid ranges.
+- **Hardware assumptions are marked in code.** Each one gets a `HW-UNVERIFIED:` comment until a hardware session confirms it. `grep HW-UNVERIFIED` lists what is still open.
+- **The Tauri backend owns one device session,** a connection state machine. The frontend sends parameter changes and receives updates as events. DT1 messages are coalesced while a knob is being dragged.
+- **Original artwork only.** The UI follows the SH-201 panel layout, but it uses no Roland bitmaps or logos.
+- **Licence:** `MIT OR Apache-2.0`, added with the first code (Task 4).
+
+## Definition of Done (every task)
+
+- The task's acceptance criteria are met and verified at runtime: by tests, against the emulator, or on hardware when the task says so.
+- New behaviour is covered by tests. `cargo fmt --check`, `cargo clippy -- -D warnings` and the tests pass in CI on Windows and Linux.
+- Hardware assumptions are marked `HW-UNVERIFIED` until confirmed.
+- Nothing from Roland, none of the owner's patch data and no AGPL code is committed.
+- The spec and docs are updated whenever behaviour or decisions change. Everything in git is in English.
+- The owner reviews anything that changes system state (WinUSB) or user-facing behaviour before it is pushed.
+
+## Task List
+
+### Phase 0: Hardware session 1 (read-only)
+- [ ] Task 1: Hardware session kit (scripts and checklist)
+- [ ] Task 2: Hardware session 1, with the owner
+- [ ] Task 3: Confirm the USB layout and transport decision
+
+### Checkpoint A
+- [ ] `docs/hardware-findings.md` reviewed with the owner. The spec is updated, or a delta spec is written if a decision changes.
+
+### Phase 1: Core (no hardware, runs in parallel with Phase 0)
+- [ ] Task 4: Workspace skeleton and licence
+- [ ] Task 5: CI on Windows and Linux
+- [ ] Task 6: SysEx codec
+- [ ] Task 7: Address map, parameter-table infrastructure and Patch Common
+- [ ] Task 8: Tone parameters (upper/lower), including EXT IN
+- [ ] Task 9: Delay, Reverb, Arpeggio Common and the CC map
+- [ ] Task 10: Patch model and `.syx` import/export
+- [ ] Task 11: SH-201 emulator
+
+### Checkpoint B
+- [ ] Core and emulator tests pass in CI on both platforms.
+
+### Phase 2: Transports
+- [ ] Task 12: `MidiTransport` trait, loopback and `midir` backend
+- [ ] Task 13: USB-MIDI packet codec
+- [ ] Task 14: WinUSB setup design and security review (needs the owner's approval)
+- [ ] Task 15: Windows USB spike (hardware session 2)
+- [ ] Task 16: `UsbMidiTransport` over libusb
+- [ ] Task 17: WinUSB setup helper with undo
+
+### Checkpoint C
+- [ ] Backup and restore pass over the loopback (CI), over ALSA on Linux, and over WinUSB on Windows (hardware).
+
+### Phase 3: Editor app
+- [ ] Task 18: Tauri skeleton and frontend prototype (Svelte vs Solid, knob performance)
+- [ ] Task 19: Connection flow
+- [ ] Task 20: Live-editing vertical slice (five knobs end to end)
+- [ ] Task 21: Front panel, tone sections
+- [ ] Task 22: Front panel, common, EXT IN, effects and arpeggio common
+- [ ] Task 23: Backup and restore
+
+### Checkpoint D
+- [ ] Connect, edit live, and back up and restore end to end against the emulator on both platforms.
+
+### Phase 4: Patch library
+- [ ] Task 24: Library storage and model
+- [ ] Task 25: Library UI
+
+### Phase 5: Packaging, docs, acceptance
+- [ ] Task 26: Packaging in CI (NSIS, AppImage, deb)
+- [ ] Task 27: Setup guides and README
+- [ ] Task 28: V1 acceptance (hardware session 3)
+
+### Checkpoint E: V1 complete
+- [ ] All spec success criteria are met. The owner approves the first release.
+
+## Hardware sessions
+
+The owner's time with the synth is limited, so the work needing hardware is batched into three sessions. Everything else runs against the emulator.
+
+| Session | Task | Purpose | Platforms |
+|---|---|---|---|
+| 1 | 2 | Read-only discovery: descriptors, driver binding, identity, backup capture, panel-change capture | Windows 11, WSL 2 (a separate Ubuntu 26.04 distro + usbipd-win), laptop with Zorin OS |
+| 2 | 15 (+ Checkpoint C) | USB-MIDI over WinUSB on Windows, and the `midir` backend over ALSA on Linux | Windows 11, laptop with Zorin OS |
+| 3 | 28 | Full V1 acceptance run | Windows 11 (Secure Boot and Memory Integrity on), laptop with Zorin OS |
+
+The owner's Debian WSL distro is never used. All WSL 2 distros share one kernel and one virtual machine, so the sessions never run `wsl --shutdown`: it would also stop the owner's Debian project.
+
+## Parallelization
+
+- Phase 0 (needs the owner) and Phase 1 (no hardware) run in parallel.
+- Task 13 (USB-MIDI codec) and Task 18 (frontend prototype) only depend on Task 4 and can run alongside the core tasks.
+- Tasks 21 and 22 are independent of each other once Task 20 is done.
+
+## Risks and Mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Session 1 contradicts the kernel-history assumptions, for example the MIDI interface is not standard | High | Task 3 re-plans the transport before any transport code exists. A libusb path can also serve Linux |
+| WinUSB installation is awkward or raises security concerns | High | Design and review (Task 14) before any code. Fallback: a documented Zadig procedure |
+| libusb bulk/SysEx timing quirks on Windows | Medium | Spike (Task 15), configurable timing, emulator tests with simulated delays |
+| Hardware is rarely available | Medium | Emulator first, three batched sessions, scripts that keep sessions short |
+| Inconsistencies in the Roland PDF lead to wrong values | Medium | `HW-UNVERIFIED` markers, with checks scheduled in the sessions |
+| Knob performance in WebKitGTK | Medium | Prototype measurement (Task 18) before committing to a framework |
+| No DIN interface available for testing | Low | The DIN path is covered by tests. A hardware test is pending until an interface is available |
+| The unsigned installer triggers SmartScreen | Low/Medium | Explained in the setup guide. Signing options are an open question before the first release |
+
+## Open Questions
+
+- Code signing for the user-mode installer: options and cost for an open-source project. Decide before the first release.
+- Frontend framework: decided in Task 18.
+- USB crate (`rusb` or `nusb`): decided in Task 15.
+- WinUSB installation method: decided in Task 14, with the owner's approval.

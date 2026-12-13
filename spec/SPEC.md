@@ -36,7 +36,7 @@ All git-facing material is written in English: code, comments, docs, specs, comm
    - KnobKraft Orm (AGPL);
    - the unlicensed Python script.
 5. **No Roland files in the repo:** they are never bundled, hosted or committed. `vendor-private/` is git-ignored.
-6. **Licence:** MIT or Apache-2.0, with the final choice made before the first public release. The ASIO component may need a different licence (see Open Questions).
+6. **Licence:** `MIT OR Apache-2.0` (dual, the Rust convention), added with the first code. The ASIO component may need a different licence (see Open Questions).
 7. **Hardware access:** the hardware is not always available. Tests run against an emulator, and verification happens in separate hardware sessions.
 
 ## Tech Stack
@@ -78,20 +78,20 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
 
 ## Testing Strategy
 - **Unit:** checksum, address and length arithmetic, and parser round trips with fixtures from the Roland PDF.
-- **Integration:** the editor backend against `sh201-emulator` over a virtual MIDI port (loopMIDI on Windows, an ALSA virtual port on Linux).
+- **Integration:** the editor backend against `sh201-emulator`, through an in-process loopback transport in CI and over virtual MIDI ports for manual checks.
 - **Hardware sessions:**
-  - **Windows:** a USBTreeView descriptor dump, and a check of which driver (if any) binds without Roland's driver.
-  - **WSL 2 + usbipd-win:**
+  - **Windows:** a check of which driver, if any, binds without Roland's driver. Optionally a USBTreeView descriptor dump.
+  - **WSL 2 + usbipd-win,** in a separate Ubuntu 26.04 distro:
     - `lsusb -v -d 0582:00ad`;
     - load `snd-usb-audio`;
     - a MIDI identity request with `amidi`.
 
-    Not used for judging audio quality.
-  - **Native Linux laptop:** a full test without drivers:
+    The owner's Debian distro is not used. All WSL 2 distros share one kernel, so `wsl --shutdown` is never run: it would also stop the owner's Debian project. WSL is not used for judging audio quality.
+  - **Native Linux:** the owner's laptop running Zorin OS (Ubuntu-based), with read-only commands only. A full test without drivers:
     - `aplay -l`, `arecord -l` and `amidi -l`;
     - a MIDI round trip;
     - audio playback and recording.
-  - Results go into `docs/hardware-findings.md` and become test fixtures.
+  - Results go into `docs/hardware-findings.md`. Facts such as descriptors and timing become test fixtures. The owner's patch data does not.
 - **Frontend:** Vitest for components, and WebdriverIO for one smoke path.
 
 ## V1 Scope (capabilities)
@@ -120,6 +120,7 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
   - changing how WinUSB is installed or removed.
 - **Never:**
   - bundle, host or commit Roland files;
+  - commit the owner's patch data: backups stay in the git-ignored `captures/` folder, and tests use generated data;
   - use Roland's binaries or XML definition file as a source;
   - copy AGPL code;
   - overwrite user patches without confirmation;
@@ -132,8 +133,8 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
 - [ ] Backing up 32 patches and then restoring them gives byte-identical data, first on the emulator and then on hardware.
 - [ ] Turning a knob in the UI sends the correct DT1 message (tested against the emulator).
 - [ ] On Windows 11 with Secure Boot and Memory Integrity on, the app connects to the SH-201 over USB through WinUSB.
-- [ ] On Linux (Ubuntu LTS first), the SH-201 appears without extra drivers and the app connects over USB.
-- [ ] DIN MIDI through a USB-MIDI interface works on both platforms.
+- [ ] On Linux (Ubuntu LTS and derivatives such as Zorin OS first), the SH-201 appears without extra drivers and the app connects over USB.
+- [ ] DIN MIDI through a USB-MIDI interface is covered by automated tests on both platforms. The hardware test is pending until an interface is available.
 - [ ] `docs/hardware-findings.md` contains the descriptor dump, the driver status and the measurements from the first hardware session.
 - [ ] CI builds the installers and the AppImage.
 

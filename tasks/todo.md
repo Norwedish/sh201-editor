@@ -1,0 +1,474 @@
+# Tasks: SH-201 Editor — V1
+
+Plan: `tasks/plan.md`. Spec: `spec/SPEC.md`. Every task also has to clear the Definition of Done in the plan.
+
+Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
+
+---
+
+## Phase 0: Hardware session 1 (read-only)
+
+### Task 1: Hardware session kit
+**Description:** Scripts and a checklist that make the first hardware session short and strictly read-only.
+
+**Acceptance criteria:**
+- [ ] `tools/hw-discovery.ps1` (Windows) reports the following for `VID_0582&PID_00AD`: presence, status, problem code, bound driver and any MIDI/audio endpoints. It saves its output to `captures/`.
+- [ ] `tools/hw-discovery.sh` (WSL and Linux) runs the following and saves the output to `captures/`:
+  - `lsusb -v`, the relevant `dmesg` lines, `/proc/asound/cards`, `aplay -l`, `arecord -l` and `amidi -l`;
+  - an identity request;
+  - optionally, a backup capture of the 32 user patches (RQ1 only);
+  - optionally, a 30-second capture of incoming MIDI while the owner turns panel knobs.
+- [ ] The scripts send nothing but the identity request and RQ1 messages: no DT1 and no program changes. A check in the script enforces this.
+- [ ] `docs/hardware-session-1.md` covers:
+  - what to gather;
+  - how to add a separate Ubuntu 26.04 distro to WSL. The owner's Debian distro is left untouched, and `wsl --shutdown` is never used, because all distros share one kernel;
+  - installing usbipd-win (admin), plus how to remove it;
+  - the steps per platform, what to send back, and how to undo everything.
+
+**Verification:**
+- [ ] Both scripts run on a machine without the synth and report "device not found" cleanly (Windows: pwsh; WSL: the new Ubuntu 26.04 distro, never the owner's Debian distro).
+- [ ] The RQ1 checksums produced by the script match the community request file noted in the research.
+- [ ] `shellcheck tools/hw-discovery.sh` is clean, if shellcheck is available.
+
+**Dependencies:** None
+**Files:** `tools/hw-discovery.ps1`, `tools/hw-discovery.sh`, `docs/hardware-session-1.md`
+**Scope:** M
+
+### Task 2: Hardware session 1 (with the owner)
+**Description:** The owner connects the SH-201, first to Windows 11 (without Roland's driver), then to WSL 2 (the Ubuntu 26.04 distro) through usbipd-win, then to the laptop running Zorin OS. The kit from Task 1 runs on each.
+
+**Acceptance criteria:**
+- [ ] Raw outputs are stored in `captures/`, which git ignores. The owner's patch data never leaves that folder.
+- [ ] `docs/hardware-findings.md` records:
+  - the interfaces, classes, endpoints, transfer types, audio formats and sample rates;
+  - whether the `06 24 F1 02` MIDI descriptor is present;
+  - the Windows status without a driver;
+  - the Linux binding result for MIDI and for audio, both in WSL and on the laptop (Zorin OS);
+  - the identity reply (device ID, firmware revision);
+  - if MIDI works: the backup capture statistics (DT1 messages per patch, sizes, checksums, gaps);
+  - what the synth sends when panel knobs are turned (CC, DT1 or nothing).
+
+**Verification:**
+- [ ] The owner confirms the findings document matches what they saw.
+
+**Dependencies:** Task 1
+**Files:** `docs/hardware-findings.md`
+**Scope:** S (plus the owner's time)
+
+### Task 3: Confirm the USB layout and transport decision (`usb-analysis`)
+**Description:** Fold the findings into the spec.
+
+**Acceptance criteria:**
+- [ ] Spec assumption 2 and the driver/USB decisions are confirmed or revised. If a decision changes, a delta spec is written.
+- [ ] Open questions 1 and 6 are closed or re-scoped.
+- [ ] The answered PDF ambiguities are recorded.
+
+**Verification:**
+- [ ] The owner reviews the spec diff.
+
+**Dependencies:** Task 2
+**Files:** `spec/SPEC.md`, possibly `spec/SPEC-<change>.md`
+**Scope:** XS
+
+### Checkpoint A
+- [ ] The findings are reviewed with the owner, and the spec reflects them.
+
+---
+
+## Phase 1: Core (no hardware)
+
+### Task 4: Workspace skeleton and licence
+**Description:** Create the Cargo workspace with the `sh201-core` crate only, plus the licence files and repository hygiene.
+
+**Acceptance criteria:**
+- [ ] The workspace builds, and `sh201-core` has one passing smoke test.
+- [ ] `LICENSE-MIT` and `LICENSE-APACHE` are added, and `license = "MIT OR Apache-2.0"` is set in the manifests.
+- [ ] `.gitattributes` normalises line endings to LF.
+- [ ] The README's Legal section names the licence.
+
+**Verification:**
+- [ ] `cargo test --workspace`, `cargo fmt --check` and `cargo clippy --workspace -- -D warnings` pass locally.
+
+**Dependencies:** None
+**Files:** `Cargo.toml`, `crates/sh201-core/Cargo.toml`, `crates/sh201-core/src/lib.rs`, `LICENSE-MIT`, `LICENSE-APACHE`, `.gitattributes`, `README.md` (trivial files)
+**Scope:** S
+
+### Task 5: CI on Windows and Linux
+**Description:** A GitHub Actions workflow that runs fmt, clippy and the tests on `windows-latest` and `ubuntu-latest`.
+
+**Acceptance criteria:**
+- [ ] The workflow runs on pushes and pull requests and is green on both platforms.
+
+**Verification:**
+- [ ] The first run on GitHub passes, and a deliberate formatting error fails it (checked locally with `act`, or by inspecting the run).
+
+**Dependencies:** Task 4
+**Files:** `.github/workflows/ci.yml`
+**Scope:** XS
+
+### Task 6: SysEx codec
+**Description:** The 7-bit address type and arithmetic, the Roland checksum, building and parsing RQ1 and DT1, and the identity request and reply.
+
+**Acceptance criteria:**
+- [ ] Every SysEx example in the Roland PDF round-trips, as transcribed in the research notes.
+- [ ] Messages with a bad checksum, the wrong model ID or a truncated length are rejected with typed errors.
+- [ ] Address arithmetic carries correctly across 7-bit byte boundaries.
+
+**Verification:**
+- [ ] `cargo test -p sh201-core`
+
+**Dependencies:** Task 4
+**Files:** `crates/sh201-core/src/sysex.rs`, `crates/sh201-core/src/address.rs`, tests
+**Scope:** S
+
+### Task 7: Address map, parameter-table infrastructure and Patch Common
+**Description:** Constants for the address map (system, temporary patch, 32 user patches, block sizes), the `Param` table type, and the Patch Common parameters, including the 12-character patch name.
+
+**Acceptance criteria:**
+- [ ] The table is self-consistent: no overlapping addresses, everything inside its block, valid ranges.
+- [ ] Patch names accept only printable ASCII, padded to 12 characters.
+- [ ] The PDF inconsistencies are marked `HW-UNVERIFIED`.
+
+**Verification:**
+- [ ] `cargo test -p sh201-core`
+
+**Dependencies:** Task 6
+**Files:** `crates/sh201-core/src/map.rs`, `crates/sh201-core/src/params/mod.rs`, `crates/sh201-core/src/params/common.rs`
+**Scope:** M
+
+### Task 8: Tone parameters (upper/lower), including EXT IN
+**Description:** One tone layout, used at the two tone offsets.
+
+**Acceptance criteria:**
+- [ ] Every tone parameter in the PDF appears exactly once, checked by a count test.
+- [ ] Upper and lower resolve to the correct absolute addresses.
+
+**Verification:**
+- [ ] `cargo test -p sh201-core`
+
+**Dependencies:** Task 7
+**Files:** `crates/sh201-core/src/params/tone.rs`
+**Scope:** S
+
+### Task 9: Delay, Reverb, Arpeggio Common and the CC map
+**Description:** The remaining patch blocks, excluding arpeggio pattern data, which is V2. Also the CC-to-parameter map from the Owner's Manual.
+
+**Acceptance criteria:**
+- [ ] Count tests pass for each block.
+- [ ] The CC map has no duplicates other than the documented CC#88 issue, which is marked `HW-UNVERIFIED`.
+
+**Verification:**
+- [ ] `cargo test -p sh201-core`
+
+**Dependencies:** Task 7
+**Files:** `crates/sh201-core/src/params/effects.rs`, `crates/sh201-core/src/params/arp.rs`, `crates/sh201-core/src/cc.rs`
+**Scope:** M
+
+### Task 10: Patch model and `.syx` import/export
+**Description:** Decode and encode a full patch block, read and write `.syx` files, and handle the 32-patch backup format (a sequence of DT1 messages).
+
+**Acceptance criteria:**
+- [ ] A patch survives decode → encode byte for byte.
+- [ ] `.syx` round-trips.
+- [ ] The parser skips foreign messages and reports checksum errors per message.
+
+**Verification:**
+- [ ] `cargo test -p sh201-core`, with fixtures generated by code, never from the owner's data.
+
+**Dependencies:** Tasks 8, 9
+**Files:** `crates/sh201-core/src/patch.rs`, `crates/sh201-core/src/syx.rs`, tests
+**Scope:** M
+
+### Task 11: SH-201 emulator
+**Description:** A new `sh201-emulator` crate. It holds a memory map (system, temporary patch, 32 user patches) and handles:
+- the identity reply;
+- RQ1 requests, answered with DT1 and packetized for large blocks, with configurable delays;
+- DT1 writes;
+- a simulated receive limit.
+
+**Acceptance criteria:**
+- [ ] RQ1 for all 32 user patches and the temporary patch returns correct data and checksums.
+- [ ] A DT1 write followed by an RQ1 read returns the written data.
+- [ ] The identity reply has the documented layout.
+
+**Verification:**
+- [ ] `cargo test -p sh201-emulator`
+
+**Dependencies:** Task 7 (address map). Runs alongside Tasks 8–10.
+**Files:** `crates/sh201-emulator/Cargo.toml`, `crates/sh201-emulator/src/lib.rs`, tests
+**Scope:** M
+
+### Checkpoint B
+- [ ] Core and emulator are green in CI on Windows and Linux.
+
+---
+
+## Phase 2: Transports
+
+### Task 12: `MidiTransport` trait, loopback and `midir` backend
+**Description:** A new `midi-transport` crate.
+- **Trait:** list ports, open, send, a stream of incoming complete messages, close.
+- **Loopback:** an in-process backend wired to the emulator.
+- **`midir` backend:** ALSA on Linux, WinMM for DIN interfaces on Windows.
+
+**Acceptance criteria:**
+- [ ] A full 32-patch backup and restore over the loopback is byte-identical.
+- [ ] The `midir` backend lists ports and survives a device disappearing mid-session.
+
+**Verification:**
+- [ ] `cargo test -p midi-transport` (loopback) in CI.
+- [ ] Manual: ALSA virtual port on Linux (WSL).
+
+**Dependencies:** Task 11
+**Files:** `crates/midi-transport/Cargo.toml`, `crates/midi-transport/src/lib.rs`, `crates/midi-transport/src/loopback.rs`, `crates/midi-transport/src/midir_backend.rs`, tests
+**Scope:** M
+
+### Task 13: USB-MIDI packet codec
+**Description:** A new `usb-transport` crate with pure functions. They pack a MIDI byte stream into USB-MIDI 1.0 event packets (cable 0) and unpack it again. This covers SysEx start, continue and end as well as channel and system messages.
+
+**Acceptance criteria:**
+- [ ] Every Code Index Number case in the USB-MIDI 1.0 specification is covered by tests.
+- [ ] A 2.7 KB SysEx message round-trips.
+
+**Verification:**
+- [ ] `cargo test -p usb-transport`
+
+**Dependencies:** Task 4
+**Files:** `crates/usb-transport/Cargo.toml`, `crates/usb-transport/src/lib.rs`, `crates/usb-transport/src/packet.rs`
+**Scope:** S
+
+### Task 14: WinUSB setup design and security review
+**Description:** Decide how the app binds Microsoft's WinUSB driver to the SH-201, and how that is undone. The candidates are a locally signed INF in the libwdi style, a documented Zadig procedure, or another option. Review the trust implications: for example, adding a local certificate and what happens to its private key.
+
+**Acceptance criteria:**
+- [ ] `docs/design/winusb-setup.md` covers the options, the chosen approach, the undo path, the security analysis and the UX.
+- [ ] The owner approves it, which the spec requires before implementation.
+
+**Verification:**
+- [ ] The owner's sign-off is recorded in the document.
+
+**Dependencies:** Task 3
+**Files:** `docs/design/winusb-setup.md`
+**Scope:** S
+
+### Task 15: Windows USB spike (hardware session 2)
+**Description:** Compare `rusb` and `nusb` for bulk transfers to the SH-201 under WinUSB on Windows 11, with Secure Boot and Memory Integrity on. In the same session, check the `midir` backend against the real synth on the laptop (Zorin OS).
+
+**Acceptance criteria:**
+- [ ] An identity request and a single-patch RQ1 succeed over USB on Windows.
+- [ ] The crate choice is recorded in the spec.
+- [ ] The Linux ALSA backup works.
+
+**Verification:**
+- [ ] Session notes are added to `docs/hardware-findings.md`.
+
+**Dependencies:** Tasks 3, 13 and 14, with the binding done by the approved method.
+**Files:** `crates/usb-transport/examples/spike.rs`, `docs/hardware-findings.md`, `spec/SPEC.md`
+**Scope:** M
+
+### Task 16: `UsbMidiTransport` over libusb
+**Description:** A `MidiTransport` implementation built on the codec from Task 13 and the chosen crate. It handles hot-plug and reconnect, and maps errors to user-facing messages.
+
+**Acceptance criteria:**
+- [ ] Unit tests pass against a mock USB layer.
+- [ ] On hardware (Windows), a full backup and restore is byte-identical.
+
+**Verification:**
+- [ ] `cargo test -p usb-transport` in CI.
+- [ ] Manual hardware check at Checkpoint C.
+
+**Dependencies:** Tasks 12 and 15
+**Files:** `crates/usb-transport/src/backend.rs`, `crates/usb-transport/src/lib.rs`, tests
+**Scope:** M
+
+### Task 17: WinUSB setup helper with undo
+**Description:** Implement the design approved in Task 14.
+
+**Acceptance criteria:**
+- [ ] On the dev machine: install → the device works → undo → the device is back to having no driver.
+- [ ] It never asks the user to lower any security setting.
+
+**Verification:**
+- [ ] A manual run on Windows 11 with Secure Boot and Memory Integrity on, documented in the PR.
+
+**Dependencies:** Tasks 14 and 16
+**Files:** set by the design, at most five
+**Scope:** M
+
+### Checkpoint C
+- [ ] Backup and restore pass over the loopback (CI), over ALSA on Linux, and over WinUSB on Windows (hardware).
+
+---
+
+## Phase 3: Editor app
+
+### Task 18: Tauri skeleton and frontend prototype
+**Description:** A Tauri 2 app shell. Prototype a knob component in Svelte and in Solid, and measure dragging performance with 100 knobs in WebView2 (Windows) and WebKitGTK (Linux).
+
+**Acceptance criteria:**
+- [ ] The app launches on both platforms.
+- [ ] The measurements and the framework decision are recorded in the spec.
+
+**Verification:**
+- [ ] `npm run tauri dev` on Windows and in WSL (WSLg) or on Linux.
+- [ ] A performance note with numbers.
+
+**Dependencies:** Task 4
+**Files:** `src-tauri/*`, `src/*`, `package.json` (generated scaffold), `spec/SPEC.md`
+**Scope:** M
+
+### Task 19: Connection flow
+**Description:**
+- **UI:** device and port selection, connection status, and errors that link to the setup guide.
+- **Backend:** the device-session state machine on top of `MidiTransport`, sending the identity request on connect.
+
+**Acceptance criteria:**
+- [ ] The app connects to the emulator (dev mode, through the loopback) and shows the identity.
+- [ ] Disconnects are handled without a crash.
+
+**Verification:**
+- [ ] A WebdriverIO smoke test against the emulator.
+
+**Dependencies:** Tasks 12 and 18. The USB transport is plugged in when Task 16 is ready.
+**Files:** `src-tauri/src/session.rs`, `src-tauri/src/commands.rs`, `src/lib/Connection.*`
+**Scope:** M
+
+### Task 20: Live-editing vertical slice (five knobs)
+**Description:** Knob → DT1, coalesced during drags. Incoming changes update the UI, and the temporary patch is read on connect.
+
+**Acceptance criteria:**
+- [ ] Moving each of the five knobs produces the correct DT1 messages, as recorded by the emulator.
+- [ ] Incoming parameter changes update the knobs.
+
+**Verification:**
+- [ ] An integration test against the emulator, plus the smoke test.
+
+**Dependencies:** Tasks 10 and 19
+**Files:** `src-tauri/src/params.rs`, `src/lib/Knob.*`, `src/lib/Panel.*`, tests
+**Scope:** M
+
+### Task 21: Front panel, tone sections
+**Description:** Oscillator, filter, amp and LFO for the upper and lower tones, drawn as original artwork in the SH-201 layout.
+
+**Acceptance criteria:**
+- [ ] Every tone parameter from the table is editable.
+- [ ] No Roland bitmaps or logos are used.
+
+**Verification:**
+- [ ] A test that every table parameter has a control.
+- [ ] Manual visual check by the owner.
+
+**Dependencies:** Task 20
+**Files:** `src/lib/sections/Tone.*`, `src/lib/controls/*`
+**Scope:** M
+
+### Task 22: Front panel, common, EXT IN, effects and arpeggio common
+**Description:** The remaining patch sections. The arpeggio pattern editor is V2.
+
+**Acceptance criteria:**
+- [ ] Every remaining table parameter is editable.
+
+**Verification:**
+- [ ] The same coverage test as Task 21, plus a visual check.
+
+**Dependencies:** Task 20
+**Files:** `src/lib/sections/Common.*`, `src/lib/sections/Effects.*`, `src/lib/sections/Arp.*`
+**Scope:** M
+
+### Task 23: Backup and restore
+**Description:** Back up all 32 patches with progress and save them as `.syx`. Restore asks for an explicit confirmation before overwriting, uses configurable timing, and verifies the result by reading it back.
+
+**Acceptance criteria:**
+- [ ] Against the emulator, backup → restore → backup is byte-identical.
+- [ ] Restore cannot start without confirmation.
+
+**Verification:**
+- [ ] An integration test, plus a manual hardware run at Checkpoint C or Task 28.
+
+**Dependencies:** Tasks 10 and 19
+**Files:** `src-tauri/src/backup.rs`, `src/lib/Backup.*`, tests
+**Scope:** M
+
+### Checkpoint D
+- [ ] Connect, edit live, and back up and restore end to end against the emulator on both platforms.
+
+---
+
+## Phase 4: Patch library
+
+### Task 24: Library storage and model
+**Description:** JSON files in the app data directory, with names, tags and source metadata. Import and export as `.syx` and JSON.
+
+**Acceptance criteria:**
+- [ ] Round trips through JSON and `.syx` work.
+- [ ] Corrupt files are reported, not silently dropped.
+
+**Verification:**
+- [ ] `cargo test`
+
+**Dependencies:** Task 10
+**Files:** `src-tauri/src/library.rs`, tests
+**Scope:** S
+
+### Task 25: Library UI
+**Description:** A list with tag filtering and search, and rename limited to 12 ASCII characters. You can audition a patch through the temporary patch, send it to a user slot (with confirmation), and import or export.
+
+**Acceptance criteria:**
+- [ ] Every action works against the emulator.
+- [ ] Sending to a user slot requires confirmation.
+
+**Verification:**
+- [ ] A smoke test, plus a manual check.
+
+**Dependencies:** Tasks 23 and 24
+**Files:** `src/lib/Library.*`, `src-tauri/src/commands.rs`
+**Scope:** M
+
+---
+
+## Phase 5: Packaging, docs, acceptance
+
+### Task 26: Packaging in CI
+**Description:** Tauri bundles for Windows (NSIS) and Linux (AppImage, deb), built on tags and attached to a draft GitHub release.
+
+**Acceptance criteria:**
+- [ ] A tag produces installable artifacts for both platforms.
+
+**Verification:**
+- [ ] Install the NSIS build on Windows 11, and run the AppImage and the deb on the laptop (Zorin OS).
+
+**Dependencies:** Task 19
+**Files:** `.github/workflows/release.yml`, `src-tauri/tauri.conf.json`
+**Scope:** S
+
+### Task 27: Setup guides and README
+**Description:**
+- `docs/setup-windows.md`: WinUSB setup and undo, the DIN fallback, and SmartScreen.
+- `docs/setup-linux.md`: no driver needed, a udev rule if one is needed, and troubleshooting.
+- The README links to both.
+
+**Acceptance criteria:**
+- [ ] Someone new can follow each guide without help, as checked by the owner.
+
+**Verification:**
+- [ ] Owner review.
+
+**Dependencies:** Tasks 3 and 17
+**Files:** `docs/setup-windows.md`, `docs/setup-linux.md`, `README.md`
+**Scope:** S
+
+### Task 28: V1 acceptance (hardware session 3)
+**Description:** Run every success criterion in the spec on Windows 11 (Secure Boot and Memory Integrity on) and on the laptop (Zorin OS). DIN MIDI is tested on hardware only if an interface is available.
+
+**Acceptance criteria:**
+- [ ] Every success criterion is checked off, or recorded with its reason.
+
+**Verification:**
+- [ ] A results table in `docs/hardware-findings.md`, plus the owner's sign-off.
+
+**Dependencies:** Tasks 1–27
+**Files:** `docs/hardware-findings.md`
+**Scope:** S
+
+### Checkpoint E: V1 complete
+- [ ] All acceptance criteria are met, CI is green, and the owner approves the first release.
