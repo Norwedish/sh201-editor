@@ -49,7 +49,7 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
   - what the synth sends when panel knobs are turned (CC, DT1 or nothing).
 
 **Verification:**
-- [ ] The owner confirms the findings document matches what they saw.
+- [x] The owner confirms the findings document matches what they saw.
 
 **Dependencies:** Task 1
 **Files:** `docs/hardware-findings.md`
@@ -64,14 +64,14 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 - [x] The answered PDF ambiguities are recorded.
 
 **Verification:**
-- [ ] The owner reviews the spec diff.
+- [x] The owner reviews the spec diff.
 
 **Dependencies:** Task 2
 **Files:** `spec/SPEC.md`, possibly `spec/SPEC-<change>.md`
 **Scope:** XS
 
 ### Checkpoint A
-- [ ] The findings are reviewed with the owner, and the spec reflects them.
+- [x] The findings are reviewed with the owner, and the spec reflects them.
 
 ---
 

@@ -45,10 +45,10 @@ Work starts on two tracks at once:
 ### Phase 0: Hardware session 1 (read-only)
 - [x] Task 1: Hardware session kit (scripts and checklist)
 - [x] Task 2: Hardware session 1, with the owner (laptop part moved to Task 15)
-- [x] Task 3: Confirm the USB layout and transport decision (awaiting the owner's review)
+- [x] Task 3: Confirm the USB layout and transport decision
 
 ### Checkpoint A
-- [ ] `docs/hardware-findings.md` reviewed with the owner. The spec is updated, or a delta spec is written if a decision changes.
+- [x] `docs/hardware-findings.md` reviewed with the owner. The spec is updated, or a delta spec is written if a decision changes.
 
 ### Phase 1: Core (no hardware, runs in parallel with Phase 0)
 - [x] Task 4: Workspace skeleton and licence
