@@ -44,6 +44,8 @@ Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN 
 | Path | Contents |
 |---|---|
 | `crates/` | Rust crates: `sh201-core` (protocol core, parameter tables, patch model, `.syx`), `sh201-emulator` (a software SH-201 for tests), `midi-transport` (the `MidiTransport` trait, a loopback for tests and the `midir` backend) and `usb-transport` (the USB-MIDI packet codec, later USB over WinUSB) |
+| `src-tauri/` | The Tauri app (Rust side) |
+| `src/`, `index.html`, `prototype/` | The frontend; for now the knob prototypes of Task 18 |
 | `spec/` | V1 specification and capability map |
 | `tasks/` | Implementation plan and task list |
 | `tools/` | Read-only hardware discovery scripts for the hardware sessions |
@@ -53,9 +55,31 @@ Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN 
 
 ## Building
 
-You need stable Rust. On Linux, `midir` also needs the ALSA headers, for example `sudo apt install libasound2-dev pkg-config` on Debian or Ubuntu. Then run `cargo test --workspace`.
+You need stable Rust and Node.js 22 or later.
+- **Linux:** `midir` needs the ALSA headers, and Tauri needs WebKitGTK and a few other libraries. On Debian or Ubuntu:
+
+  ```bash
+  sudo apt install build-essential pkg-config libasound2-dev libwebkit2gtk-4.1-dev \
+    libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+  ```
+- **Windows:** the Rust MSVC toolchain. WebView2 is part of Windows 11.
+
+Then:
+
+```bash
+npm ci                  # frontend packages
+cargo test --workspace  # Rust crates
+npm run tauri dev       # the app
+```
 
 The ALSA tests of the `midir` backend need the ALSA sequencer of a native Linux system. WSL 2 and CI runners do not have it, so these tests are skipped by default. Run them with `cargo test -p midi-transport -- --ignored`.
+
+The app currently hosts the frontend prototypes of Task 18. To measure them, start a release build with `SH201_BENCH=auto`. The benchmark then runs on its own and prints its results:
+
+```bash
+npx tauri build --no-bundle
+SH201_BENCH=auto target/release/sh201-editor
+```
 
 ## Legal
 

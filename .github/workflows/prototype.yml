@@ -1,0 +1,33 @@
+name: Prototype build
+
+# Builds the app for Windows without an installer, so the Task 18 prototypes
+# can be measured in WebView2 on a PC without a Rust toolchain. Started by hand.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows app
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Third-party actions are pinned to a commit.
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, 2026-12-10
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build
+        run: npx tauri build --no-bundle
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sh201-editor-windows
+          path: target/release/sh201-editor.exe
+          retention-days: 7

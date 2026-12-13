@@ -4,6 +4,7 @@ members = [
     "crates/sh201-core",
     "crates/sh201-emulator",
     "crates/usb-transport",
+    "src-tauri",
 ]
 resolver = "3"
 

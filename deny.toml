@@ -18,13 +18,19 @@ targets = [
 ignore = []
 
 [licenses]
-# Only permissive licences, compatible with this project's MIT OR Apache-2.0.
+# Permissive licences, compatible with this project's MIT OR Apache-2.0, plus
+# MPL-2.0 (approved by the owner on 2026-12-14 for Tauri, whose CSS crates use
+# it). MPL-2.0 is copyleft per file: using those crates unmodified is fine;
+# changes to their files would have to be published under MPL-2.0.
 allow = [
     "MIT",
     "Apache-2.0",
+    # Apache-2.0 with an exception that grants more, not less.
+    "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",
     "BSD-3-Clause",
     "ISC",
+    "MPL-2.0",
     "Unicode-3.0",
     "Zlib",
 ]

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- The app icon: a knob with its value arc. Original artwork for this project. -->
+  <rect width="1024" height="1024" rx="200" fill="#1d1f22"/>
+  <circle cx="512" cy="512" r="290" fill="#33373d" stroke="#55595f" stroke-width="24"/>
+  <path d="M 243.3 780.7 A 380 380 0 1 1 892 512" fill="none" stroke="#f08c2e" stroke-width="60" stroke-linecap="round"/>
+  <line x1="512" y1="512" x2="512" y2="282" stroke="#f2f2f2" stroke-width="52" stroke-linecap="round" transform="rotate(90 512 512)"/>
+</svg>
