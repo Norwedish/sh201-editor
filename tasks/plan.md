@@ -61,7 +61,7 @@ Work starts on two tracks at once:
 - [x] Task 11: SH-201 emulator
 
 ### Checkpoint B
-- [ ] Core and emulator tests pass in CI on both platforms.
+- [x] Core and emulator tests pass in CI on both platforms.
 
 ### Phase 2: Transports
 - [ ] Task 12: `MidiTransport` trait, loopback and `midir` backend
