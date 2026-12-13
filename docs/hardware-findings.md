@@ -61,6 +61,12 @@ Facts measured on a real SH-201. Raw captures stay in the git-ignored `captures/
 - **Full read:** all 32 user patches were read. That is 704 DT1 messages and 48 832 bytes, with no checksum errors. The 12-character patch name at the start of every Common block decodes correctly.
 - **Speed:** a patch takes about 0.6 s, including USB/IP overhead. This is approximate.
 
+### The backup against the parameter tables
+This check ran later, during Task 10, on the session 1 backup. It was a local run, and the data stays out of the repository.
+- **Round trip:** reading the backup, building the 32 patches and writing them back gives a file that is byte-for-byte identical to the original.
+- **Ranges:** every stored value of every parameter in the Common, Tone, Delay, Reverb and Arpeggio Common tables lies inside its documented range.
+- **LFO tempo sync:** 60 of the 64 tones store 0. The MIDI Implementation prints this switch as "ON, OFF" (0 = ON), but the backup fits 0 = OFF much better. The tables use 0 = OFF until session 2 confirms it.
+
 ### Panel behaviour
 In a 30-second capture the owner moved filter cutoff and resonance, filter-envelope sliders and LFO knobs, pressed waveform buttons and played notes. The system settings were unchanged.
 - **Knobs and sliders send Control Change messages on channel 1:**

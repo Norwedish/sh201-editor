@@ -7,7 +7,9 @@ pub mod address;
 pub mod cc;
 pub mod map;
 pub mod params;
+pub mod patch;
 pub mod sysex;
+pub mod syx;
 
 pub use address::Address;
 pub use sysex::{DeviceId, Message};

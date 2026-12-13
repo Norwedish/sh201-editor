@@ -141,6 +141,17 @@ impl DataSet {
         })
     }
 
+    /// Builds a DT1 message from data the crate already holds as valid
+    /// 7-bit bytes, such as a block of a patch.
+    pub(crate) fn from_valid_parts(device: DeviceId, address: Address, data: Vec<u8>) -> Self {
+        debug_assert!(!data.is_empty() && data.iter().all(|&byte| byte <= 0x7F));
+        Self {
+            device,
+            address,
+            data,
+        }
+    }
+
     pub const fn device(&self) -> DeviceId {
         self.device
     }
@@ -225,6 +236,18 @@ pub enum Message {
     DataSet(DataSet),
     IdentityRequest(DeviceId),
     IdentityReply(IdentityReply),
+}
+
+impl Message {
+    /// The complete SysEx message, F0 to F7.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        match self {
+            Self::DataRequest(request) => request.to_bytes(),
+            Self::DataSet(set) => set.to_bytes(),
+            Self::IdentityRequest(device) => identity_request(*device).to_vec(),
+            Self::IdentityReply(reply) => reply.to_bytes(),
+        }
+    }
 }
 
 /// Why bytes could not be parsed as an SH-201 SysEx message.

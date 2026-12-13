@@ -15,8 +15,6 @@ const WAVEFORMS: &[&str] = &[
     "EXT-IN",
 ];
 const LFO_SHAPES: &[&str] = &["TRI", "SIN", "SAW", "SQR", "TRP", "S&H", "RND"];
-// HW-UNVERIFIED: the MIDI Implementation prints this switch as "ON, OFF", so 0 would be ON.
-const TEMPO_SYNC: &[&str] = &["ON", "OFF"];
 const SYNC_NOTES: &[&str] = &[
     "16", "12", "8", "4", "2", "1", "3/4", "2/3", "1/2", "3/8", "1/3", "1/4", "3/16", "1/6", "1/8",
     "3/32", "1/12", "1/16", "1/24", "1/32",
@@ -198,14 +196,9 @@ pub const PARAMS: &[Param] = &[
     // LFO 1
     byte("lfo1_shape", "LFO1 Shape", 0x27, 0, 6, Choice(LFO_SHAPES)),
     byte("lfo1_rate", "LFO1 Rate", 0x28, 0, 127, Plain),
-    byte(
-        "lfo1_tempo_sync",
-        "LFO1 Tempo Sync",
-        0x29,
-        0,
-        1,
-        Choice(TEMPO_SYNC),
-    ),
+    // HW-UNVERIFIED: the MIDI Implementation prints this switch as "ON, OFF" (0 = ON),
+    // but 60 of the 64 tones in the hardware session 1 backup store 0, which fits 0 = OFF.
+    byte("lfo1_tempo_sync", "LFO1 Tempo Sync", 0x29, 0, 1, Switch),
     byte(
         "lfo1_sync_note",
         "LFO1 Sync Note",
@@ -237,14 +230,8 @@ pub const PARAMS: &[Param] = &[
     // LFO 2
     byte("lfo2_shape", "LFO2 Shape", 0x31, 0, 6, Choice(LFO_SHAPES)),
     byte("lfo2_rate", "LFO2 Rate", 0x32, 0, 127, Plain),
-    byte(
-        "lfo2_tempo_sync",
-        "LFO2 Tempo Sync",
-        0x33,
-        0,
-        1,
-        Choice(TEMPO_SYNC),
-    ),
+    // HW-UNVERIFIED: see lfo1_tempo_sync.
+    byte("lfo2_tempo_sync", "LFO2 Tempo Sync", 0x33, 0, 1, Switch),
     byte(
         "lfo2_sync_note",
         "LFO2 Sync Note",
@@ -352,6 +339,12 @@ mod tests {
         assert_eq!(keyfollow.format(44), "-200");
         assert_eq!(keyfollow.format(64), "0");
         assert_eq!(keyfollow.format(84), "+200");
+    }
+
+    #[test]
+    fn lfo_tempo_sync_reads_0_as_off() {
+        assert_eq!(param("lfo1_tempo_sync").format(0), "OFF");
+        assert_eq!(param("lfo2_tempo_sync").format(1), "ON");
     }
 
     #[test]

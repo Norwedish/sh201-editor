@@ -169,7 +169,7 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
 3. **PDF inconsistencies:**
    - Bank Select;
    - the delay feedback range, read for now as −98…+98 in steps of 2;
-   - the LFO sync polarity, taken as printed (0 = ON);
+   - the LFO sync polarity: printed as 0 = ON, but read as 0 = OFF, because 60 of the 64 tones in the session 1 backup store 0;
    - the D Beam Assign order;
    - the lower-tone CC numbers 102–119, which the Owner's Manual uses but the MIDI Implementation chart does not list.
 
