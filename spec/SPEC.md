@@ -20,7 +20,7 @@ Details are in `docs/legacy-software-analysis.md`.
 
 ### Decisions
 1. **Linux:** no driver. The app uses ALSA MIDI through `midir`, and audio works natively through ALSA/PipeWire. The deliverable is documentation, plus a udev rule only if one turns out to be needed.
-2. **Windows MIDI (V1):** a userspace USB transport. Microsoft's own WinUSB driver is bound to the SH-201 once, and the app then talks USB-MIDI to it through libusb. This works with Secure Boot and Memory Integrity on. DIN MIDI through any USB-MIDI interface remains a fallback, through `midir`.
+2. **Windows MIDI (V1):** a userspace USB transport. Microsoft's own WinUSB driver is bound to the SH-201 once per USB port, and the app then talks USB-MIDI to it through libusb. How it is bound and undone: `docs/design/winusb-setup.md`. This works with Secure Boot and Memory Integrity on. DIN MIDI through any USB-MIDI interface remains a fallback, through `midir`.
 3. **Windows audio (V3):** everything runs in user mode over WinUSB isochronous transfers.
    - **First, an audio bridge inside the editor:** the synth's sound goes to the PC's sound card, and PC audio goes to the synth's outputs.
    - **Then, a user-mode ASIO driver for DAWs.**
@@ -104,7 +104,7 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
    - USB on Linux (ALSA);
    - USB on Windows (WinUSB);
    - DIN MIDI on both platforms.
-2. **WinUSB setup (Windows):** a guided, one-time installation of Microsoft's WinUSB driver for the SH-201, with a documented way to undo it. It gets a design and a security review before it is implemented.
+2. **WinUSB setup (Windows):** a guided installation of Microsoft's WinUSB driver for the SH-201, once per USB port, with a documented way to undo it. The design and security review are in `docs/design/winusb-setup.md`, approved by the owner.
 3. **Live knobs:** edit all patch parameters via DT1, including EXT IN. That covers the two tones (upper/lower), Common, Delay and Reverb. Panel changes are mirrored when the hardware reports them. With default settings the SH-201 reports only parameters that have a CC number, so the editor can also refresh everything by reading the temporary patch again (RQ1).
 4. **Backup/restore:** fetch all 32 user patches (one RQ1 per patch) and restore them as `.syx`, with progress and checksum verification.
 5. **Patch library:** save, rename (12 characters), tag, import/export (`.syx`, own JSON), and send a patch to a user slot.
@@ -174,7 +174,7 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
    - the lower-tone CC numbers 102–119, which the Owner's Manual uses but the MIDI Implementation chart does not list.
 
    On CC#88, session 1 points to CC 83 for the upper filter envelope decay; still to be confirmed.
-4. **WinUSB installation:** how to install it for a device without Microsoft OS descriptors, for example with a locally signed INF in the style of Zadig/libwdi. Needs a design, a look at the user experience and a security review.
+4. **WinUSB installation:** answered in Task 14 and approved by the owner on 2026-12-13. Windows' own WinUSB driver is selected for the SH-201 by a small helper, the same way Device Manager does it by hand. There are no certificates and no INF of our own. Details are in `docs/design/winusb-setup.md`.
 5. **Shared access:** whether several processes can use the device over WinUSB at once. If not, the shared device service becomes a V3 prerequisite.
 6. **Initialisation:** answered. Linux needed no vendor-specific start-up sequence for MIDI.
 7. **USB crate:** `rusb` (libusb) or `nusb`, including isochronous support on Windows for V3.

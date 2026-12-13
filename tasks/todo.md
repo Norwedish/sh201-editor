@@ -244,18 +244,25 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 **Description:** Decide how the app binds Microsoft's WinUSB driver to the SH-201, and how that is undone. The candidates are a locally signed INF in the libwdi style, a documented Zadig procedure, or another option. Review the trust implications: for example, adding a local certificate and what happens to its private key.
 
 **Acceptance criteria:**
-- [ ] `docs/design/winusb-setup.md` covers the options, the chosen approach, the undo path, the security analysis and the UX.
-- [ ] The owner approves it, which the spec requires before implementation.
+- [x] `docs/design/winusb-setup.md` covers the options, the chosen approach, the undo path, the security analysis and the UX.
+- [x] The owner approves it, which the spec requires before implementation.
 
 **Verification:**
-- [ ] The owner's sign-off is recorded in the document.
+- [x] The owner's sign-off is recorded in the document (2026-12-13).
 
 **Dependencies:** Task 3
 **Files:** `docs/design/winusb-setup.md`
 **Scope:** S
 
 ### Task 15: Windows USB spike (hardware session 2)
-**Description:** Compare `rusb` and `nusb` for bulk transfers to the SH-201 under WinUSB on Windows 11, with Secure Boot and Memory Integrity on. MIDI is interface 2: bulk OUT `0x03`, and IN `0x84`, which is bulk in alt 0 and interrupt in alt 1. In the same session, on the laptop (Zorin OS):
+**Description:** Compare `rusb` and `nusb` for bulk transfers to the SH-201 under WinUSB on Windows 11, with Secure Boot and Memory Integrity on. MIDI is interface 2: bulk OUT `0x03`, and IN `0x84`, which is bulk in alt 0 and interrupt in alt 1. On Windows, following the approved design (`docs/design/winusb-setup.md`):
+- bind WinUSB by hand through Device Manager, together with the owner;
+- check that the crates open the device without a device interface GUID;
+- check whether a second program can open the device at the same time (spec open question 5);
+- record which Code Index Numbers the SH-201 sends;
+- undo the binding by hand, after which the device is back at problem code 28.
+
+In the same session, on the laptop (Zorin OS):
 - run the `midir` backend's ALSA tests, moved here from Task 12: `cargo test -p midi-transport -- --ignored`;
 - check the `midir` backend against the real synth;
 - run the session 1 laptop part that was moved here: `sudo bash tools/hw-discovery.sh --audio-test`, for native driver binding plus audio playback and recording;
@@ -290,11 +297,12 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 **Scope:** M
 
 ### Task 17: WinUSB setup helper with undo
-**Description:** Implement the design approved in Task 14.
+**Description:** Implement the design approved in Task 14 (`docs/design/winusb-setup.md`): a small console helper, `sh201-usb-setup.exe`, that selects Windows' own WinUSB driver for SH-201 device nodes without a driver, and removes that binding again with `--undo`. The editor starts it through a UAC prompt.
 
 **Acceptance criteria:**
 - [ ] On the dev machine: install → the device works → undo → the device is back to having no driver.
 - [ ] It never asks the user to lower any security setting.
+- [ ] It acts only on the SH-201's exact hardware ID and never replaces an existing driver.
 
 **Verification:**
 - [ ] A manual run on Windows 11 with Secure Boot and Memory Integrity on, documented in the PR.
@@ -441,6 +449,7 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 
 **Acceptance criteria:**
 - [ ] A tag produces installable artifacts for both platforms.
+- [ ] The Windows installer installs per machine, so only administrators can change the WinUSB helper. It offers the WinUSB setup when the SH-201 is connected, and the uninstaller offers the undo (`docs/design/winusb-setup.md`).
 
 **Verification:**
 - [ ] Install the NSIS build on Windows 11, and run the AppImage and the deb on the laptop (Zorin OS).
@@ -451,7 +460,7 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 
 ### Task 27: Setup guides and README
 **Description:**
-- `docs/setup-windows.md`: WinUSB setup and undo, the DIN fallback, and SmartScreen.
+- `docs/setup-windows.md`: WinUSB setup and undo (the helper, plus Microsoft's Device Manager route by hand), the DIN fallback, and SmartScreen.
 - `docs/setup-linux.md`: no driver needed, a udev rule if one is needed, and troubleshooting.
 - The README links to both.
 

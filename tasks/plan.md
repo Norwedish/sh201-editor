@@ -66,7 +66,7 @@ Work starts on two tracks at once:
 ### Phase 2: Transports
 - [x] Task 12: `MidiTransport` trait, loopback and `midir` backend (the ALSA tests moved to Task 15)
 - [x] Task 13: USB-MIDI packet codec
-- [ ] Task 14: WinUSB setup design and security review (needs the owner's approval)
+- [x] Task 14: WinUSB setup design and security review (approved by the owner on 2026-12-13)
 - [ ] Task 15: Windows USB spike (hardware session 2)
 - [ ] Task 16: `UsbMidiTransport` over libusb
 - [ ] Task 17: WinUSB setup helper with undo
@@ -120,7 +120,7 @@ The owner's Debian WSL distro is never used. All WSL 2 distros share one kernel 
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Session 1 contradicts the kernel-history assumptions, for example the MIDI interface is not standard | High | Task 3 re-plans the transport before any transport code exists. A libusb path can also serve Linux |
-| WinUSB installation is awkward or raises security concerns | High | Design and review (Task 14) before any code. Fallback: a documented Zadig procedure |
+| WinUSB installation is awkward or raises security concerns | High | Design and review done (Task 14, `docs/design/winusb-setup.md`). Fallback: Microsoft's documented Device Manager route |
 | libusb bulk/SysEx timing quirks on Windows | Medium | Spike (Task 15), configurable timing, emulator tests with simulated delays |
 | Hardware is rarely available | Medium | Emulator first, three batched sessions, scripts that keep sessions short |
 | Inconsistencies in the Roland PDF lead to wrong values | Medium | `HW-UNVERIFIED` markers, with checks scheduled in the sessions |
@@ -133,4 +133,4 @@ The owner's Debian WSL distro is never used. All WSL 2 distros share one kernel 
 - Code signing for the user-mode installer: options and cost for an open-source project. Decide before the first release.
 - Frontend framework: decided in Task 18.
 - USB crate (`rusb` or `nusb`): decided in Task 15.
-- WinUSB installation method: decided in Task 14, with the owner's approval.
+- WinUSB installation method: decided in Task 14 and approved by the owner on 2026-12-13. Windows' own WinUSB driver is selected by a small helper (`docs/design/winusb-setup.md`).

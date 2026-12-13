@@ -47,7 +47,7 @@ Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN 
 | `spec/` | V1 specification and capability map |
 | `tasks/` | Implementation plan and task list |
 | `tools/` | Read-only hardware discovery scripts for the hardware sessions |
-| `docs/` | Analyses, hardware-session checklists, and later hardware findings and setup guides |
+| `docs/` | Analyses, design documents (`docs/design/`), hardware-session checklists and findings, and later setup guides |
 | `reports/` | Research report |
 | `research_notes/` | Raw research notes behind the report |
 
