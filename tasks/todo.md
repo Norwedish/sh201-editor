@@ -141,11 +141,11 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 **Description:** One tone layout, used at the two tone offsets.
 
 **Acceptance criteria:**
-- [ ] Every tone parameter in the PDF appears exactly once, checked by a count test.
-- [ ] Upper and lower resolve to the correct absolute addresses.
+- [x] Every tone parameter in the PDF appears exactly once, checked by a count test.
+- [x] Upper and lower resolve to the correct absolute addresses.
 
 **Verification:**
-- [ ] `cargo test -p sh201-core`
+- [x] `cargo test -p sh201-core`
 
 **Dependencies:** Task 7
 **Files:** `crates/sh201-core/src/params/tone.rs`

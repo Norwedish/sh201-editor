@@ -4,6 +4,10 @@
 //! encoded, its raw range and how the panel shows it.
 
 pub mod common;
+pub mod tone;
+
+use crate::address::Address;
+use crate::map::{PatchBlock, PatchSlot};
 
 /// How a parameter is stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +114,12 @@ impl Param {
 /// Finds a parameter by its id.
 pub fn find(table: &'static [Param], id: &str) -> Option<&'static Param> {
     table.iter().find(|param| param.id == id)
+}
+
+/// Absolute address of a parameter in a block of a patch.
+pub fn address(slot: PatchSlot, block: PatchBlock, param: &Param) -> Address {
+    let [a, b, page, _] = slot.block_address(block).bytes();
+    Address::masked([a, b, page, param.offset])
 }
 
 fn signed(value: i32) -> String {
