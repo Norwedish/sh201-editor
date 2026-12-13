@@ -65,7 +65,7 @@ Work starts on two tracks at once:
 
 ### Phase 2: Transports
 - [x] Task 12: `MidiTransport` trait, loopback and `midir` backend (the ALSA tests moved to Task 15)
-- [ ] Task 13: USB-MIDI packet codec
+- [x] Task 13: USB-MIDI packet codec
 - [ ] Task 14: WinUSB setup design and security review (needs the owner's approval)
 - [ ] Task 15: Windows USB spike (hardware session 2)
 - [ ] Task 16: `UsbMidiTransport` over libusb

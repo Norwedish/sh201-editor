@@ -43,7 +43,7 @@ Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN 
 
 | Path | Contents |
 |---|---|
-| `crates/` | Rust crates: `sh201-core` (protocol core, parameter tables, patch model, `.syx`), `sh201-emulator` (a software SH-201 for tests) and `midi-transport` (the `MidiTransport` trait, a loopback for tests and the `midir` backend) |
+| `crates/` | Rust crates: `sh201-core` (protocol core, parameter tables, patch model, `.syx`), `sh201-emulator` (a software SH-201 for tests), `midi-transport` (the `MidiTransport` trait, a loopback for tests and the `midir` backend) and `usb-transport` (the USB-MIDI packet codec, later USB over WinUSB) |
 | `spec/` | V1 specification and capability map |
 | `tasks/` | Implementation plan and task list |
 | `tools/` | Read-only hardware discovery scripts for the hardware sessions |

@@ -1,0 +1,11 @@
+[package]
+name = "usb-transport"
+description = "USB-MIDI to the SH-201 without a vendor driver: the USB-MIDI 1.0 event packet codec, and later the transport over WinUSB."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

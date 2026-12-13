@@ -227,14 +227,14 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 **Scope:** M
 
 ### Task 13: USB-MIDI packet codec
-**Description:** A new `usb-transport` crate with pure functions. They pack a MIDI byte stream into USB-MIDI 1.0 event packets (cable 0) and unpack it again. This covers SysEx start, continue and end as well as channel and system messages.
+**Description:** A new `usb-transport` crate with pure functions. They pack complete MIDI messages into USB-MIDI 1.0 event packets (cable 0), and turn received packets back into complete messages by reading their bytes as a MIDI stream, as Linux does. This covers SysEx start, continue and end as well as channel and system messages.
 
 **Acceptance criteria:**
-- [ ] Every Code Index Number case in the USB-MIDI 1.0 specification is covered by tests.
-- [ ] A 2.7 KB SysEx message round-trips.
+- [x] Every Code Index Number case in the USB-MIDI 1.0 specification is covered by tests.
+- [x] A 2.7 KB SysEx message round-trips.
 
 **Verification:**
-- [ ] `cargo test -p usb-transport`
+- [x] `cargo test -p usb-transport`
 
 **Dependencies:** Task 4
 **Files:** `crates/usb-transport/Cargo.toml`, `crates/usb-transport/src/lib.rs`, `crates/usb-transport/src/packet.rs`
