@@ -278,7 +278,7 @@ In the same session, on the laptop (Zorin OS):
 - [ ] Session notes are added to `docs/hardware-findings.md`.
 
 **Dependencies:** Tasks 3, 13 and 14, with the binding done by the approved method.
-**Files:** `crates/usb-transport/examples/spike.rs`, `docs/hardware-findings.md`, `spec/SPEC.md`
+**Files:** `crates/usb-transport/examples/spike.rs`, `crates/midi-transport/examples/midi_check.rs`, `docs/hardware-session-2.md` (the session kit, ready), `docs/hardware-findings.md`, `spec/SPEC.md`
 **Scope:** M
 
 ### Task 16: `UsbMidiTransport` over libusb

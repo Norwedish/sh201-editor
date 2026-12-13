@@ -91,7 +91,7 @@ In a 30-second capture the owner moved filter cutoff and resonance, filter-envel
 ### Moved to session 2
 - Native Linux on the laptop (Zorin OS): driver binding, audio playback and recording.
 - The CC 83 confirmation (move only the filter-envelope decay slider) and the behaviour with Transmit Edit Data on.
-- Restore behaviour: DT1 write timing, and whether a DT1 to a user slot is stored without pressing WRITE. This writes to the synth and needs the owner's explicit approval.
+- Restore behaviour: DT1 write timing, and whether a DT1 to a user slot is stored without pressing WRITE. This writes to the synth and needs the owner's explicit approval. Moved on to Checkpoint C, where restore is tested on hardware; session 2 only reads.
 - The remaining PDF ambiguities:
   - Bank Select and Program Change numbering;
   - the delay feedback display;

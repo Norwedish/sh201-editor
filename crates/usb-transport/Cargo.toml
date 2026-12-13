@@ -7,5 +7,12 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+# Only for the hardware session 2 spike (examples/spike.rs), which compares the
+# two USB crates. The transport's own crate is chosen in Task 15.
+[dev-dependencies]
+nusb = "0.2.9"
+rusb = { version = "0.9.4", features = ["vendored"] }
+sh201-core = { path = "../sh201-core" }
+
 [lints]
 workspace = true
