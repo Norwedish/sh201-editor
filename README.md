@@ -4,7 +4,7 @@ An open-source, cross-platform editor for the **Roland SH-201** synthesizer, for
 
 Roland's original editor (last supported on Windows XP/2000 and Mac OS 10.6) and USB driver (last supported on Windows 8) no longer work on current systems. This project aims to replace them.
 
-> **Status: planning.** No code yet. The research is done and the V1 specification is written. Nothing here is usable yet.
+> **Status: early development.** The research, specification and plan are done, and the first code is being written. Nothing here is usable yet.
 
 ## Goals
 
@@ -43,8 +43,11 @@ Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN 
 
 | Path | Contents |
 |---|---|
+| `crates/` | Rust crates, starting with `sh201-core` (protocol core) |
 | `spec/` | V1 specification and capability map |
-| `docs/` | Analyses and, later, hardware findings and setup guides |
+| `tasks/` | Implementation plan and task list |
+| `tools/` | Read-only hardware discovery scripts for the hardware sessions |
+| `docs/` | Analyses, hardware-session checklists, and later hardware findings and setup guides |
 | `reports/` | Research report |
 | `research_notes/` | Raw research notes behind the report |
 
@@ -52,7 +55,11 @@ Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN 
 
 This project is clean-room. It is written from Roland's public MIDI Implementation document and the public USB-MIDI and USB Audio specifications. It does not contain, bundle or host Roland's drivers, installers or editor software. It is not affiliated with or endorsed by Roland Corporation. "Roland" and "SH-201" are trademarks of their respective owners.
 
-The software licence (MIT or Apache-2.0) will be chosen before the first release. Until then, no licence file is present.
+## Licence
+
+Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE) or the [MIT license](LICENSE-MIT), at your option.
+
+Unless you explicitly state otherwise, any contribution you intentionally submit for inclusion in this project, as defined in the Apache-2.0 license, is dual licensed as above, without any additional terms or conditions.
 
 ## Contributing
 

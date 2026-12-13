@@ -1,0 +1,9 @@
+# Store and check out text files with LF line endings on every platform.
+* text=auto eol=lf
+
+# Binary data
+*.syx binary
+*.wav binary
+*.png binary
+*.ico binary
+*.icns binary

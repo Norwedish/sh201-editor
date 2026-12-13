@@ -1,0 +1,11 @@
+[package]
+name = "sh201-core"
+description = "Protocol core for the Roland SH-201: SysEx codec, address map, parameter table and patch model."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
