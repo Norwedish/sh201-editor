@@ -28,7 +28,8 @@ $VidPid = 'VID_0582&PID_00AD'
 
 function Get-PropertyValue([string]$InstanceId, [string]$Key) {
     $property = Get-PnpDeviceProperty -InstanceId $InstanceId -KeyName $Key -ErrorAction SilentlyContinue
-    if ($property) { $property.Data } else { $null }
+    # Properties a driverless device does not have come back without a Data member.
+    if ($property -and $property.PSObject.Properties['Data']) { $property.Data } else { $null }
 }
 
 function Get-DeviceDetails($Device) {
