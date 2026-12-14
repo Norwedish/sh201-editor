@@ -238,3 +238,14 @@ The logs stay local, in `captures/session-2/`.
   - Task 19's "no driver yet" message is verified.
 - **Checkpoint C:** it passes over the loopback (CI), over ALSA on Linux and over WinUSB on Windows.
 - **Restore timing:** 40 ms after each message is safe over both transports. Shorter gaps were not tried.
+
+## Session 2 — 2026-12-14, part D: live editing on the laptop
+
+**Setup:** the laptop of part B, over ALSA, with `midi_check` (Task 20). The SH-201 held the patch the owner had chosen.
+
+- **The temporary patch:** `midi_check temporary` read it with one RQ1, as the editor does when it connects: 22 blocks in 534 ms, like a user patch. The five knobs of the editor stood at Cutoff 51, Resonance 60, Env Depth +11, AMP Level 100 and Drive 100.
+- **Single-parameter DT1s:** the owner approved `midi_check burst`.
+  - **What it did:** it wrote each of the 64 upper-tone parameters one step away, read the temporary patch back, and wrote the original patch back after each round.
+  - **Result:** all 64 writes arrived at gaps of 20, 10, 5 and 2 ms. At 2 ms, the 64 writes took 138 ms.
+  - **Afterwards:** the temporary patch was exactly as before.
+- **Consequence:** the editor's 20 ms between parameter writes is safe over ALSA with room to spare. Over WinUSB the same rates are not measured yet, so the 20 ms stays.

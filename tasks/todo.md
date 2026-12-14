@@ -390,10 +390,12 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **Timing:** it is configurable (`session::Timing`).
 - **Polling:** to keep up with the session's 10 ms polling, a midir receive that times out now checks the port list at most every 500 ms.
 - **The emulator:** it can now act out a panel change (a CC, or a DT1 for a parameter without a CC) and a patch choice. The smoke test uses this through dev commands.
+- **Checked on the hardware (laptop, over ALSA; hardware session 2, part D):**
+  - the SH-201 answers an RQ1 for the temporary patch like one for a user patch: 22 blocks in 534 ms;
+  - it took 64 of 64 single-parameter DT1s at gaps of 20, 10, 5 and 2 ms, so the 20 ms gap is safe with room to spare.
 - **HW-UNVERIFIED:**
-  - how fast the SH-201 takes single-parameter DT1s (20 ms is assumed; it sends its own blocks about 24 ms apart);
-  - that it answers an RQ1 for the temporary patch like one for a user patch;
-  - how it maps CC values for parameters whose raw range is not 0–127 (they are clamped).
+  - the same write rates over WinUSB;
+  - how the SH-201 maps CC values for parameters whose raw range is not 0–127 (they are clamped).
 
 **Dependencies:** Tasks 10 and 19
 **Files:** `src-tauri/src/params.rs`, `src-tauri/src/session.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/emulator.rs`, `crates/sh201-emulator/src/lib.rs`, `src/lib/knob.ts`, `src/lib/params.ts`, `src/lib/Knob.svelte`, `src/lib/Panel.svelte`, `e2e/specs/live-editing.e2e.js`
