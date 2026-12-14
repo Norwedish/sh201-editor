@@ -68,7 +68,7 @@ Work starts on two tracks at once:
 - [x] Task 13: USB-MIDI packet codec
 - [x] Task 14: WinUSB setup design and security review (approved by the owner on 2026-12-13)
 - [x] Task 15: Windows USB spike (hardware session 2, done on 2026-12-14; USB crate: nusb)
-- [ ] Task 16: `UsbMidiTransport` over nusb
+- [ ] Task 16: `UsbMidiTransport` over nusb (code and mock tests done; the hardware backup and restore is part of Checkpoint C)
 - [ ] Task 17: WinUSB setup helper with undo
 
 ### Checkpoint C

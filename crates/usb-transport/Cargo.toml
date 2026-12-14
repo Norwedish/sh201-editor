@@ -7,12 +7,17 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
-# Only for the hardware session 2 spike (examples/spike.rs), which compares the
-# two USB crates. The transport's own crate is chosen in Task 15.
-[dev-dependencies]
+[dependencies]
+midi-transport = { path = "../midi-transport" }
+# Chosen by the owner after hardware session 2 (Task 15).
 nusb = "0.2.9"
+
+[dev-dependencies]
+# rusb only for the hardware session 2 spike (examples/spike.rs), which
+# compared the two USB crates.
 rusb = { version = "0.9.4", features = ["vendored"] }
 sh201-core = { path = "../sh201-core" }
+sh201-emulator = { path = "../sh201-emulator" }
 
 [lints]
 workspace = true

@@ -284,22 +284,22 @@ In the same session, on the laptop (Zorin OS):
 ### Task 16: `UsbMidiTransport` over nusb
 **Description:** A `MidiTransport` implementation built on the codec from Task 13 and `nusb`, the crate chosen in Task 15. It handles hot-plug and reconnect, and maps errors to user-facing messages. Requirements from hardware session 2 (`docs/hardware-findings.md`):
 - **Alternate setting:** stay on alt 0 (bulk IN) and never change it. A change loses the next IN packet.
-- **Connect:**
-  - read and discard what the synth queued (up to 64 events);
-  - then send the identity request, and send it again if the reply is incomplete.
+- **Connect:** read and discard what the synth queued (up to 64 events). The identity request, sent again if the reply is incomplete, belongs to the device session of Task 19.
 - **Open:** keep the device open for the whole session, since no other program can open it then. Report "in use by another program" clearly.
-- **Incoming events:** expect one event per USB packet, and interleaved channel messages during SysEx replies.
+- **Incoming events:** expect one event per USB packet, and interleaved channel messages between SysEx replies.
 
 **Acceptance criteria:**
-- [ ] Unit tests pass against a mock USB layer.
-- [ ] On hardware (Windows), a full backup and restore is byte-identical.
+- [x] Unit tests pass against a mock USB layer:
+  - 10 transport tests;
+  - an emulator behind a pipe that answers one event per transfer, with which a 32-patch backup and restore stays byte-identical, also while notes and Clock arrive in between.
+- [ ] On hardware (Windows), a full backup and restore is byte-identical. The backup half: `cargo run -p usb-transport --example usb_check -- backup --compare <backup folder>`. The restore writes to the synth and needs the owner's approval at Checkpoint C.
 
 **Verification:**
-- [ ] `cargo test -p usb-transport` in CI.
+- [x] `cargo test -p usb-transport` in CI.
 - [ ] Manual hardware check at Checkpoint C.
 
 **Dependencies:** Tasks 12 and 15
-**Files:** `crates/usb-transport/src/backend.rs`, `crates/usb-transport/src/lib.rs`, tests
+**Files:** `crates/usb-transport/src/transport.rs`, `crates/usb-transport/src/nusb_pipe.rs`, `crates/usb-transport/src/lib.rs`, `crates/usb-transport/tests/backup_restore.rs`, `crates/usb-transport/examples/usb_check.rs`
 **Scope:** M
 
 ### Task 17: WinUSB setup helper with undo
@@ -342,7 +342,8 @@ In the same session, on the laptop (Zorin OS):
 ### Task 19: Connection flow
 **Description:**
 - **UI:** device and port selection, connection status, and errors that link to the setup guide.
-- **Backend:** the device-session state machine on top of `MidiTransport`, sending the identity request on connect.
+- **Backend:** the device-session state machine on top of `MidiTransport`, sending the identity request on connect. It sends the request once more if the reply is incomplete, because over USB the first packet after an alternate-setting change can be lost (hardware session 2).
+- **Windows:** find a connected SH-201 without a driver through the PnP API, because `nusb` does not list it, and point to the WinUSB setup. "In use by another program" (`TransportError::Busy`) gets its own message.
 
 **Acceptance criteria:**
 - [ ] The app connects to the emulator (dev mode, through the loopback) and shows the identity.

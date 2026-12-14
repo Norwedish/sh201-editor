@@ -3537,9 +3537,11 @@ dependencies = [
 name = "usb-transport"
 version = "0.1.0"
 dependencies = [
+ "midi-transport",
  "nusb",
  "rusb",
  "sh201-core",
+ "sh201-emulator",
 ]
 
 [[package]]

@@ -17,8 +17,12 @@ pub enum TransportError {
     Open(String),
     /// No port with this name.
     PortNotFound(String),
+    /// The device is in use by another program.
+    Busy,
     /// A message could not be sent.
     Send(String),
+    /// Receiving failed for a reason other than a disconnect.
+    Receive(String),
     /// The connection is gone, for example because the device was unplugged.
     Disconnected,
 }
@@ -28,7 +32,9 @@ impl fmt::Display for TransportError {
         match self {
             Self::Open(reason) => write!(f, "could not open MIDI: {reason}"),
             Self::PortNotFound(name) => write!(f, "no MIDI port named {name:?}"),
+            Self::Busy => write!(f, "the device is in use by another program"),
             Self::Send(reason) => write!(f, "could not send: {reason}"),
+            Self::Receive(reason) => write!(f, "could not receive: {reason}"),
             Self::Disconnected => write!(f, "the MIDI connection is gone"),
         }
     }
