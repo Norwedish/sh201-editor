@@ -1,18 +1,22 @@
-//! Hardware session 2 check of the midir backend (Task 15). It only reads: it
-//! sends RQ1 data requests and listens.
+//! Hardware check of the midir backend (Task 15, Checkpoint C). `ports`,
+//! `backup` and `monitor` only read: they send RQ1 data requests and listen.
+//! `restore` writes the 32 user patches from a backup folder, and
+//! `check-files` checks such a folder without the synth.
 //!
 //! ```text
 //! midi_check ports
-//! midi_check backup  [--port NAME] [--compare DIR]
-//! midi_check monitor [--port NAME] [--seconds N]
+//! midi_check backup      [--port NAME] [--compare DIR]
+//! midi_check monitor     [--port NAME] [--seconds N]
+//! midi_check check-files --from DIR
+//! midi_check restore     --from DIR [--port NAME] [--gap-ms N]
 //! ```
 //!
-//! `--port` is part of the port name, "SH-201" by default. `--compare` points
-//! to a backup folder with `user-01.syx` to `user-32.syx`, such as the one
+//! `--port` is part of the port name, "SH-201" by default. A backup folder
+//! holds `user-01.syx` to `user-32.syx`, such as the one
 //! `tools/hw-discovery.sh --backup` writes.
 
 use std::error::Error;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -23,9 +27,14 @@ use sh201_core::sysex::{DataRequest, DeviceId, Message, parse};
 
 type CheckResult<T = ()> = Result<T, Box<dyn Error>>;
 
-const USAGE: &str = "usage: midi_check ports | backup | monitor \
-                     [--port NAME] [--compare DIR] [--seconds N]";
+const USAGE: &str = "usage: midi_check ports | backup | monitor | check-files | restore \
+                     [--port NAME] [--compare DIR] [--seconds N] [--from DIR] [--gap-ms N]";
 const BLOCKS_PER_PATCH: usize = 22;
+/// The pause after each DT1 message of a restore, as in `usb_check`. The
+/// SH-201 itself sends its blocks about 24 ms apart (hardware session 2).
+const RESTORE_GAP: Duration = Duration::from_millis(40);
+/// The extra pause after each patch of a restore.
+const PATCH_PAUSE: Duration = Duration::from_millis(250);
 
 fn main() -> ExitCode {
     match run() {
@@ -43,12 +52,16 @@ fn run() -> CheckResult {
     let mut port = "SH-201".to_string();
     let mut compare = None;
     let mut seconds = 60;
+    let mut from = None;
+    let mut gap = RESTORE_GAP;
     while let Some(flag) = args.next() {
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
             "--port" => port = value,
             "--compare" => compare = Some(PathBuf::from(value)),
             "--seconds" => seconds = value.parse()?,
+            "--from" => from = Some(PathBuf::from(value)),
+            "--gap-ms" => gap = Duration::from_millis(value.parse()?),
             _ => return Err(format!("unknown option: {flag} {value}\n{USAGE}").into()),
         }
     }
@@ -56,8 +69,62 @@ fn run() -> CheckResult {
         "ports" => ports(),
         "backup" => backup(&mut open(&port)?, compare),
         "monitor" => monitor(&mut open(&port)?, seconds),
+        "check-files" => {
+            load_backup(&from.ok_or("check-files needs --from DIR")?)?;
+            println!("all 32 files hold exactly their own user patch");
+            Ok(())
+        }
+        "restore" => {
+            let folder = from.ok_or("restore needs --from DIR")?;
+            restore(&mut open(&port)?, &folder, gap)
+        }
         _ => Err(USAGE.into()),
     }
+}
+
+/// Reads the 32 files of a backup folder, and checks that each holds exactly
+/// its own user patch and nothing else.
+fn load_backup(folder: &Path) -> CheckResult<Vec<(UserPatch, Patch)>> {
+    UserPatch::all()
+        .map(|patch| {
+            let file = folder.join(format!("user-{:02}.syx", patch.number()));
+            let bytes =
+                std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+            let data = Patch::from_syx(PatchSlot::User(patch), &bytes)
+                .map_err(|error| format!("{}: {error}", file.display()))?;
+            Ok((patch, data))
+        })
+        .collect()
+}
+
+/// Writes the 32 user patches of a backup folder, as `usb_check restore`
+/// does. Every file is checked before anything is written. The messages are
+/// built anew from the checked data, so they address only the patch's own
+/// blocks, and go out one at a time with `gap` after each.
+fn restore(transport: &mut MidirTransport, folder: &Path, gap: Duration) -> CheckResult {
+    let patches = load_backup(folder)?;
+    println!(
+        "all 32 files hold exactly their own user patch; writing with {} ms after each message",
+        gap.as_millis()
+    );
+    let start = Instant::now();
+    for (patch, data) in &patches {
+        for message in data.to_messages(PatchSlot::User(*patch), DeviceId::DEFAULT) {
+            transport.send(&message.to_bytes())?;
+            std::thread::sleep(gap);
+        }
+        std::thread::sleep(PATCH_PAUSE);
+        println!(
+            "{:>7} ms  wrote user-{:02}",
+            start.elapsed().as_millis(),
+            patch.number()
+        );
+    }
+    println!(
+        "restored 32 patches in {:.1} s",
+        start.elapsed().as_secs_f32()
+    );
+    Ok(())
 }
 
 fn ports() -> CheckResult {
