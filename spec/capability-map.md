@@ -7,7 +7,7 @@
 | sh201-core | Rust crate: SysEx codec (RQ1/DT1, checksum), data-driven parameter table, patch model, `.syx` import/export, CC mapping | hw-discovery (verification) | V1 |
 | sh201-emulator | Software SH-201 that answers RQ1/DT1 as the Roland PDF describes, for tests without hardware | sh201-core | V1 |
 | midi-transport | `MidiTransport` trait and the `midir` implementation (ALSA on Linux, WinMM for DIN interfaces on Windows), port selection, SysEx timing | sh201-core | V1 |
-| usb-transport | Windows: userspace USB-MIDI over Microsoft's WinUSB driver through libusb, plus the guided one-time WinUSB setup | usb-analysis, midi-transport | V1 |
+| usb-transport | Windows: userspace USB-MIDI over Microsoft's WinUSB driver through `nusb`, plus the guided WinUSB setup, needed once per USB port | usb-analysis, midi-transport | V1 |
 | editor-app | Tauri v2 app with a front-panel UI, live knobs and backup/restore | midi-transport, usb-transport, sh201-core | V1 |
 | patch-library | Storage, naming, tags, import/export (`.syx`, JSON) | sh201-core, editor-app | V1 |
 | packaging | NSIS (Windows), AppImage/deb (Linux), GitHub Actions CI, setup docs for both platforms (WinUSB setup on Windows, a udev rule on Linux if needed) | editor-app | V1 |
@@ -28,3 +28,4 @@ Change log:
 - `vocoder-system` was renamed to `system-settings` before any module spec existed.
 - `usb-transport` moved from V2 to V1, and `usb-audio` was narrowed to user-mode ASIO.
 - `audio-bridge` was added at the start of V3, before `usb-audio` (2026-12-13).
+- `usb-transport` uses `nusb` instead of libusb (the owner's choice after hardware session 2). The WinUSB setup is needed once per USB port, because the SH-201 has no serial number (2026-12-14).
