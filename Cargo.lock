@@ -2740,8 +2740,13 @@ version = "0.1.0"
 name = "sh201-editor"
 version = "0.1.0"
 dependencies = [
+ "midi-transport",
+ "serde",
+ "sh201-core",
+ "sh201-emulator",
  "tauri",
  "tauri-build",
+ "usb-transport",
 ]
 
 [[package]]

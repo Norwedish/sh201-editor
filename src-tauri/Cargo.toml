@@ -14,7 +14,12 @@ name = "sh201_editor_lib"
 tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
+midi-transport = { path = "../crates/midi-transport" }
+serde = { version = "1.0", features = ["derive"] }
+sh201-core = { path = "../crates/sh201-core" }
+sh201-emulator = { path = "../crates/sh201-emulator" }
 tauri = { version = "2.13.1", features = [] }
+usb-transport = { path = "../crates/usb-transport" }
 
 [lints]
 workspace = true

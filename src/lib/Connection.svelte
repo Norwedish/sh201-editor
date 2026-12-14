@@ -1,0 +1,162 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import {
+    EMULATOR,
+    connect,
+    connectionOptions,
+    connectionStatus,
+    describe,
+    disconnect,
+    newest,
+    onStatus,
+    unplugEmulator,
+    type ConnectionOption,
+    type StatusUpdate,
+  } from "./connection";
+
+  // Raw state: both are only ever replaced as a whole.
+  let options: ConnectionOption[] = $state.raw([]);
+  let selected = $state("");
+  let latest: StatusUpdate = $state.raw({ seq: 0, status: { state: "disconnected" } });
+  /** A command is running. */
+  let busy = $state(false);
+  /** The option of the last connection attempt. */
+  let attempted = $state("");
+
+  const status = $derived(latest.status);
+  const description = $derived(describe(status));
+  const connected = $derived(status.state === "connected");
+  const connecting = $derived(busy || status.state === "connecting");
+
+  function apply(update: StatusUpdate) {
+    const before = latest;
+    latest = newest(latest, update);
+    // A port that failed may have gone away: show the ports there are now.
+    if (latest !== before && latest.status.state === "failed") refresh();
+  }
+
+  /** A command that could not run at all; the next real update replaces this. */
+  function commandFailed(error: unknown) {
+    latest = { seq: latest.seq, status: { state: "failed", problem: "other", detail: String(error) } };
+  }
+
+  async function refresh() {
+    try {
+      options = await connectionOptions();
+    } catch (error) {
+      commandFailed(error);
+      return;
+    }
+    if (!options.some((option) => option.id === selected)) selected = options[0]?.id ?? "";
+  }
+
+  async function connectOrDisconnect() {
+    busy = true;
+    try {
+      if (connected) {
+        apply(await disconnect());
+      } else {
+        attempted = selected;
+        apply(await connect(selected));
+      }
+    } catch (error) {
+      commandFailed(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  onMount(() => {
+    const unlisten = onStatus(apply);
+    refresh();
+    connectionStatus().then(apply, commandFailed);
+    return () => {
+      unlisten.then((stop) => stop());
+    };
+  });
+</script>
+
+<section class="connection" aria-labelledby="connection-title">
+  <h2 id="connection-title">Connection</h2>
+  <div class="row">
+    <label for="connection-select">Connect through</label>
+    <select id="connection-select" bind:value={selected} disabled={connected || connecting}>
+      {#each options as option (option.id)}
+        <option value={option.id}>{option.label}</option>
+      {:else}
+        <option value="">No connection found</option>
+      {/each}
+    </select>
+    <button type="button" onclick={refresh} disabled={connected || connecting}>Refresh</button>
+    <button
+      type="button"
+      id="connect-button"
+      onclick={connectOrDisconnect}
+      disabled={connecting || (!connected && selected === "")}
+    >
+      {connected ? "Disconnect" : connecting ? "Connecting…" : "Connect"}
+    </button>
+    {#if connected && attempted === EMULATOR}
+      <button type="button" id="unplug-button" onclick={unplugEmulator}>Simulate unplugging</button>
+    {/if}
+  </div>
+  <div id="connection-status" class="status {status.state}" role="status" aria-live="polite">
+    <p class="headline">{description.headline}</p>
+    {#if description.advice}<p class="advice">{description.advice}</p>{/if}
+    {#if description.detail}<p class="detail">{description.detail}</p>{/if}
+  </div>
+</section>
+
+<style>
+  .connection {
+    max-width: 52rem;
+  }
+
+  h2 {
+    font-size: 1rem;
+    margin: 0 0 0.5rem;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  select {
+    min-width: 16rem;
+  }
+
+  .status {
+    margin-top: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-left: 4px solid #6b7078;
+    background: #26292d;
+  }
+
+  .status.connecting {
+    border-left-color: #d6b24a;
+  }
+
+  .status.connected {
+    border-left-color: #4caf6e;
+  }
+
+  .status.failed {
+    border-left-color: #e0703a;
+  }
+
+  .status p {
+    margin: 0.15rem 0;
+  }
+
+  .headline {
+    font-weight: 600;
+  }
+
+  .detail {
+    color: #a8adb4;
+    font-size: 0.85rem;
+  }
+</style>

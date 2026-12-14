@@ -68,13 +68,21 @@ Then:
 
 ```bash
 npm ci                  # frontend packages
+npm test                # frontend tests
 cargo test --workspace  # Rust crates
 npm run tauri dev       # the app
 ```
 
 The ALSA tests of the `midir` backend need the ALSA sequencer of a native Linux system. WSL 2 and CI runners do not have it, so these tests are skipped by default. Run them with `cargo test -p midi-transport -- --ignored`.
 
-For now the app hosts the knob prototype of Task 18: 100 knobs in Svelte 5. To measure it, start a release build with `SH201_BENCH=auto`. The benchmark then runs on its own and prints its results:
+For now the app shows the connection panel. Debug builds also offer a software SH-201, the emulator, so the app can be tried without hardware; a release build offers it when `SH201_EMULATOR` is set. The smoke test drives a debug build against the emulator through WebDriver. It needs [`tauri-driver`](https://v2.tauri.app/develop/tests/webdriver/) and, on Linux, WebKitWebDriver (the Debian/Ubuntu package `webkitgtk-webdriver`, called `webkit2gtk-driver` on older releases):
+
+```bash
+cargo install --locked tauri-driver
+xvfb-run -a npm run e2e   # without xvfb-run when a display is available
+```
+
+Debug builds link to the knob prototype of Task 18: 100 knobs in Svelte 5. To measure it, start a release build with `SH201_BENCH=auto`. The benchmark then runs on its own and prints its results:
 
 ```bash
 npx tauri build --no-bundle

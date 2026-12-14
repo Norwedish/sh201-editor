@@ -47,12 +47,47 @@ jobs:
         run: |
           npm ci
           npm run build
+          npm test
       - name: Format
         run: cargo fmt --all --check
       - name: Lint
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace
+
+  e2e:
+    name: Smoke test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Third-party actions are pinned to a commit.
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, 2026-12-10
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install system libraries
+        # WebKitWebDriver is packaged as webkitgtk-webdriver on newer Ubuntu
+        # releases and as webkit2gtk-driver on older ones.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libwebkit2gtk-4.1-dev libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb
+          sudo apt-get install -y webkitgtk-webdriver || sudo apt-get install -y webkit2gtk-driver
+      - name: Install tauri-driver
+        run: cargo install --locked tauri-driver@2.2.0
+      - run: npm ci
+      - name: Smoke test
+        run: xvfb-run -a npm run e2e
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-test-screenshots
+          path: e2e/screenshots/
+          retention-days: 7
 
   dependencies:
     name: Dependencies (cargo-deny)

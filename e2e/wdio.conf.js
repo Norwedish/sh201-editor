@@ -1,0 +1,72 @@
+// WebdriverIO configuration for the smoke test (Task 19). It builds the app
+// in debug mode, which offers the emulator, and drives it through
+// tauri-driver. Based on Tauri's WebdriverIO example.
+//
+// Needs `cargo install tauri-driver` and the platform's WebDriver: on Linux
+// WebKitWebDriver (Debian/Ubuntu package webkitgtk-webdriver). Run with
+// `npm run e2e`; on a machine without a display, `xvfb-run -a npm run e2e`.
+
+import os from "node:os";
+import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const targetDir = process.env.CARGO_TARGET_DIR ?? path.join(root, "target");
+const executable = process.platform === "win32" ? "sh201-editor.exe" : "sh201-editor";
+
+let tauriDriver;
+let exiting = false;
+
+export const config = {
+  host: "127.0.0.1",
+  port: 4444,
+  logLevel: "warn",
+  specs: ["./specs/**/*.e2e.js"],
+  maxInstances: 1,
+  capabilities: [
+    {
+      maxInstances: 1,
+      "tauri:options": { application: path.join(targetDir, "debug", executable) },
+    },
+  ],
+  reporters: ["spec"],
+  framework: "mocha",
+  mochaOpts: { ui: "bdd", timeout: 60000 },
+
+  onPrepare: () => {
+    const build = spawnSync("npm", ["run", "tauri", "build", "--", "--debug", "--no-bundle"], {
+      cwd: root,
+      stdio: "inherit",
+      shell: true,
+    });
+    if (build.status !== 0) throw new Error("building the app failed");
+  },
+
+  beforeSession: () => {
+    tauriDriver = spawn(path.join(os.homedir(), ".cargo", "bin", "tauri-driver"), [], {
+      stdio: [null, process.stdout, process.stderr],
+    });
+    tauriDriver.on("error", (error) => {
+      console.error("tauri-driver error:", error);
+      process.exit(1);
+    });
+    tauriDriver.on("exit", (code) => {
+      if (!exiting) {
+        console.error("tauri-driver exited with code:", code);
+        process.exit(1);
+      }
+    });
+  },
+
+  afterSession: () => closeTauriDriver(),
+};
+
+function closeTauriDriver() {
+  exiting = true;
+  tauriDriver?.kill();
+}
+
+for (const signal of ["exit", "SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(signal, closeTauriDriver);
+}

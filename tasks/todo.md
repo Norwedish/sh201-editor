@@ -346,14 +346,18 @@ In the same session, on the laptop (Zorin OS):
 - **Windows:** find a connected SH-201 without a driver through the PnP API, because `nusb` does not list it, and point to the WinUSB setup. "In use by another program" (`TransportError::Busy`) gets its own message.
 
 **Acceptance criteria:**
-- [ ] The app connects to the emulator (dev mode, through the loopback) and shows the identity.
-- [ ] Disconnects are handled without a crash.
+- [x] The app connects to the emulator (debug builds, through a real-time emulator transport) and shows the identity.
+- [x] Disconnects are handled without a crash.
 
 **Verification:**
-- [ ] A WebdriverIO smoke test against the emulator.
+- [x] A WebdriverIO smoke test against the emulator: connect, a simulated unplug, and a reconnect. It runs on Linux in CI and saves screenshots as an artifact.
+
+**Status:** done apart from two parts that wait for other work:
+- **Driverless SH-201 on Windows:** detecting it needs the PnP API (CfgMgr32 or SetupAPI through `windows-sys`), and so `unsafe` code. The same calls are needed by Task 17, so the decision on `unsafe` there covers this too. Until then, "SH-201 (USB) not found" explains both causes: not connected, or no WinUSB driver yet.
+- **Link to the setup guide:** the errors name the guide, which Task 27 writes. How the app opens it (a web page through Tauri's opener plugin, or a page inside the app) is still open.
 
 **Dependencies:** Tasks 12 and 18. The USB transport is plugged in when Task 16 is ready. Approved by the owner on 2026-12-14: `serde`, Vitest, and for the smoke test WebdriverIO, `tauri-driver` and WebKitWebDriver, with the smoke test running on Linux in CI first. The owner chose to do hardware session 2 before this task.
-**Files:** `src-tauri/src/session.rs`, `src-tauri/src/commands.rs`, `src/lib/Connection.*`
+**Files:** `src-tauri/src/session.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/emulator.rs`, `src/lib/Connection.svelte`, `src/lib/connection.ts`, `e2e/*`
 **Scope:** M
 
 ### Task 20: Live-editing vertical slice (five knobs)

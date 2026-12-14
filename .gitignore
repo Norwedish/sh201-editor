@@ -5,6 +5,9 @@ target/
 node_modules/
 dist/
 
+# Screenshots from the smoke test
+e2e/screenshots/
+
 # Tauri
 src-tauri/target/
 src-tauri/gen/

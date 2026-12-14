@@ -1,7 +1,11 @@
-//! The SH-201 editor app. For now it hosts the frontend prototypes of Task 18
-//! and the commands their benchmark uses.
+//! The SH-201 editor app: the connection to the synth (Task 19), and the
+//! commands the knob prototype's benchmark uses (Task 18).
 
-use tauri::AppHandle;
+mod commands;
+mod emulator;
+mod session;
+
+use tauri::{AppHandle, Emitter, Manager};
 
 /// Whether the app was started for an automatic benchmark run, with the
 /// environment variable `SH201_BENCH=auto`.
@@ -23,15 +27,31 @@ fn bench_done(app: AppHandle) {
 }
 
 pub fn run() {
-    let result = tauri::Builder::default()
+    let built = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             bench_auto,
             bench_report,
-            bench_done
+            bench_done,
+            commands::connection_options,
+            commands::connect,
+            commands::disconnect,
+            commands::connection_status,
+            commands::unplug_emulator,
         ])
-        .run(tauri::generate_context!());
-    if let Err(error) = result {
-        eprintln!("the SH-201 editor stopped with an error: {error}");
-        std::process::exit(1);
-    }
+        .build(tauri::generate_context!());
+    let app = match built {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("the SH-201 editor could not start: {error}");
+            std::process::exit(1);
+        }
+    };
+    // Managed between building and running: the windows open only when the
+    // app runs, so no command can come before the connection exists.
+    let events = app.handle().clone();
+    app.manage(commands::Connection::new(move |update| {
+        // Emitting fails only while the app shuts down.
+        let _ignored = events.emit(commands::STATUS_EVENT, update);
+    }));
+    app.run(|_, _| {});
 }
