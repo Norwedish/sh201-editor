@@ -374,14 +374,29 @@ The setup and the undo themselves were tested with the owner in hardware session
 **Description:** Knob → DT1, coalesced during drags. Incoming changes update the UI, and the temporary patch is read on connect.
 
 **Acceptance criteria:**
-- [ ] Moving each of the five knobs produces the correct DT1 messages, as recorded by the emulator.
-- [ ] Incoming parameter changes update the knobs.
+- [x] Moving each of the five knobs produces the correct DT1 messages, as recorded by the emulator.
+- [x] Incoming parameter changes update the knobs.
 
 **Verification:**
-- [ ] An integration test against the emulator, plus the smoke test.
+- [x] An integration test against the emulator, plus the smoke test.
+
+**Status (2026-12-14):**
+- **The five knobs:** the upper tone's Filter Cutoff, Filter Resonance, Filter Env Depth (shown −63…+63), AMP Level and AMP Overdrive Drive. The first four have a CC number. The synth reports the last one with a DT1 (Transmit Edit Data), so both incoming paths are covered.
+- **The session thread:**
+  - **On connect:** it reads the temporary patch with one RQ1.
+  - **Writes:** it sends the editor's changes as single-parameter DT1s, at most one every 20 ms. A parameter that changes again before its turn sends only its newest value. A drag of 100 steps sent fewer than 20 writes and ended on the last value.
+  - **Incoming:** it applies CCs and DT1s from the synth to its copy of the patch and reports them.
+  - **Another patch:** after a Program Change, or a patch number in System Common, it reads the patch again.
+- **Timing:** it is configurable (`session::Timing`).
+- **Polling:** to keep up with the session's 10 ms polling, a midir receive that times out now checks the port list at most every 500 ms.
+- **The emulator:** it can now act out a panel change (a CC, or a DT1 for a parameter without a CC) and a patch choice. The smoke test uses this through dev commands.
+- **HW-UNVERIFIED:**
+  - how fast the SH-201 takes single-parameter DT1s (20 ms is assumed; it sends its own blocks about 24 ms apart);
+  - that it answers an RQ1 for the temporary patch like one for a user patch;
+  - how it maps CC values for parameters whose raw range is not 0–127 (they are clamped).
 
 **Dependencies:** Tasks 10 and 19
-**Files:** `src-tauri/src/params.rs`, `src/lib/Knob.*`, `src/lib/Panel.*`, tests
+**Files:** `src-tauri/src/params.rs`, `src-tauri/src/session.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/emulator.rs`, `crates/sh201-emulator/src/lib.rs`, `src/lib/knob.ts`, `src/lib/params.ts`, `src/lib/Knob.svelte`, `src/lib/Panel.svelte`, `e2e/specs/live-editing.e2e.js`
 **Scope:** M
 
 ### Task 21: Front panel, tone sections

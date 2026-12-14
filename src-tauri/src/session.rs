@@ -1,6 +1,9 @@
 //! The device session: it checks that a transport leads to an SH-201, then
-//! watches the connection in a thread until it ends.
+//! runs the connection in a thread until it ends. The thread reads the
+//! temporary patch, sends the editor's parameter changes, paced, and
+//! reports what the synth changes (Task 20).
 
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::JoinHandle;
@@ -8,7 +11,14 @@ use std::time::{Duration, Instant};
 
 use midi_transport::{MidiTransport, TransportError};
 use serde::Serialize;
-use sh201_core::sysex::{DeviceId, IdentityReply, Message, identity_request, parse};
+use sh201_core::map::{PATCH_SPAN, PatchBlock, PatchSlot, locate};
+use sh201_core::params::Param;
+use sh201_core::patch::Patch;
+use sh201_core::sysex::{
+    DataRequest, DataSet, DeviceId, IdentityReply, Message, identity_request, parse,
+};
+
+use crate::params::{self, Block, Incoming, ParamValue, Pending};
 
 /// How long to wait for the identity reply.
 const IDENTITY_TIMEOUT: Duration = Duration::from_secs(1);
@@ -16,8 +26,52 @@ const IDENTITY_TIMEOUT: Duration = Duration::from_secs(1);
 /// alternate-setting change can be lost (hardware session 2), so a second
 /// request is worth it.
 const IDENTITY_ATTEMPTS: usize = 2;
-/// How often the watching thread checks whether it should stop.
-const WATCH_INTERVAL: Duration = Duration::from_millis(100);
+/// The longest the session thread waits for a message before it looks for
+/// new parameter changes, so a knob reacts within this time.
+const POLL: Duration = Duration::from_millis(10);
+/// The shortest wait: some transports treat a zero timeout specially.
+const MIN_WAIT: Duration = Duration::from_millis(1);
+
+/// How a session paces its messages. The spec asks for SysEx timing that can
+/// be changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Timing {
+    /// Time between two parameter writes. HW-UNVERIFIED: how fast the SH-201
+    /// takes single-parameter DT1s. It sends its own blocks about 24 ms
+    /// apart (hardware session 2), and took whole blocks 40 ms apart in the
+    /// restores of part C.
+    pub write_gap: Duration,
+    /// How long to wait for the 22 blocks of the temporary patch.
+    pub patch_timeout: Duration,
+    /// How long to wait after the synth reports another patch before it is
+    /// read, so that the messages of one patch change lead to one read.
+    pub reread_delay: Duration,
+}
+
+impl Default for Timing {
+    fn default() -> Self {
+        Self {
+            write_gap: Duration::from_millis(20),
+            patch_timeout: Duration::from_secs(3),
+            reread_delay: Duration::from_millis(100),
+        }
+    }
+}
+
+/// What a session reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SessionEvent {
+    /// The connection is up, or how it ended.
+    Status(Status),
+    /// The temporary patch was read: every parameter value. It is read when
+    /// the session starts, and again when another patch is chosen on the
+    /// synth.
+    Patch(Vec<ParamValue>),
+    /// The temporary patch could not be read.
+    PatchUnreadable,
+    /// Parameters of the temporary patch changed on the synth.
+    Changed(Vec<ParamValue>),
+}
 
 /// What the UI shows about the connection.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -155,36 +209,71 @@ pub fn identify(transport: &mut dyn MidiTransport) -> Result<IdentityReply, Sess
     Err(SessionError::NoReply)
 }
 
-/// A connected session: a thread that owns the transport and reports when
-/// the connection ends.
+/// A parameter change for the session thread.
+struct Write {
+    block: Block,
+    param: &'static Param,
+    value: u16,
+    bytes: Vec<u8>,
+}
+
+/// A connected session: a thread that owns the transport, sends the
+/// editor's parameter changes and reports what happens on the synth.
 pub struct Session {
-    stop: Option<Sender<()>>,
+    /// Dropping it tells the thread to stop.
+    writes: Option<Sender<Write>>,
     thread: Option<JoinHandle<()>>,
+    device: DeviceId,
 }
 
 impl Session {
     /// Identifies the device behind `transport`, reports it as connected,
-    /// then watches the connection in a thread. `report` gets the connected
-    /// status, and later how the connection ended if it ends on its own.
+    /// then runs the connection in a thread. `report` gets the connected
+    /// status first, then the temporary patch, the changes made on the
+    /// synth, and how the connection ended if it ends on its own.
     pub fn start(
         mut transport: Box<dyn MidiTransport + Send>,
         connection: String,
-        report: impl Fn(Status) + Send + 'static,
+        timing: Timing,
+        report: impl Fn(SessionEvent) + Send + 'static,
     ) -> Result<Self, SessionError> {
         let reply = identify(transport.as_mut())?;
         // Reported before the thread starts, so a connection lost right away
         // is reported after it, not before.
-        report(Status::Connected {
+        report(SessionEvent::Status(Status::Connected {
             connection,
             device_id: reply.device.value(),
             revision: reply.revision,
+        }));
+        let (writes, queued) = mpsc::channel();
+        let device = reply.device;
+        let thread = std::thread::spawn(move || {
+            Live::new(transport, device, timing).run(&queued, &report);
         });
-        let (stop, stopped) = mpsc::channel();
-        let thread = std::thread::spawn(move || watch(transport, &stopped, &report));
         Ok(Self {
-            stop: Some(stop),
+            writes: Some(writes),
             thread: Some(thread),
+            device,
         })
+    }
+
+    /// Sends a parameter of the temporary patch to the synth. Writes are
+    /// paced, and a parameter that changes again before its turn sends only
+    /// its newest value. Returns `false` if the value is outside the
+    /// parameter's range, or the session has ended.
+    pub fn set(&self, block: Block, param: &'static Param, value: u16) -> bool {
+        let Some(bytes) = params::data_set(self.device, block, param, value) else {
+            return false;
+        };
+        let write = Write {
+            block,
+            param,
+            value,
+            bytes,
+        };
+        self.writes
+            .as_ref()
+            .is_some_and(|writes| writes.send(write).is_ok())
     }
 
     /// Ends the session and closes the transport. Once this returns, nothing
@@ -203,7 +292,7 @@ impl Session {
 
     fn shutdown(&mut self) {
         // Dropping the sender tells the thread to stop.
-        drop(self.stop.take());
+        drop(self.writes.take());
         if let Some(thread) = self.thread.take() {
             let _ignored = thread.join();
         }
@@ -216,19 +305,198 @@ impl Drop for Session {
     }
 }
 
-fn watch(
-    mut transport: Box<dyn MidiTransport + Send>,
-    stopped: &Receiver<()>,
-    report: &impl Fn(Status),
-) {
-    while matches!(stopped.try_recv(), Err(TryRecvError::Empty)) {
-        // Incoming messages are for live editing (Task 20); for now only the
-        // end of the connection matters.
-        if let Err(error) = transport.receive(WATCH_INTERVAL) {
-            report(SessionError::Transport(error).status());
-            return;
+/// How a read of the temporary patch ended.
+enum Read {
+    Patch(Patch),
+    Unreadable,
+    /// The session was stopped meanwhile.
+    Stopped,
+}
+
+/// The session thread's state: the transport, and the editor's copy of the
+/// temporary patch.
+struct Live {
+    transport: Box<dyn MidiTransport + Send>,
+    device: DeviceId,
+    timing: Timing,
+    patch: Patch,
+    pending: Pending,
+    /// Messages that arrived while the patch was being read.
+    held: VecDeque<Vec<u8>>,
+    last_write: Option<Instant>,
+    /// When to read the temporary patch again, after the synth reported
+    /// another patch.
+    reread_at: Option<Instant>,
+}
+
+impl Live {
+    fn new(transport: Box<dyn MidiTransport + Send>, device: DeviceId, timing: Timing) -> Self {
+        Self {
+            transport,
+            device,
+            timing,
+            patch: Patch::new(),
+            pending: Pending::default(),
+            held: VecDeque::new(),
+            last_write: None,
+            reread_at: None,
         }
     }
+
+    fn run(mut self, writes: &Receiver<Write>, report: &impl Fn(SessionEvent)) {
+        if let Err(error) = self.serve(writes, report) {
+            report(SessionEvent::Status(
+                SessionError::Transport(error).status(),
+            ));
+        }
+    }
+
+    /// Runs until the session is stopped, or the transport fails.
+    fn serve(
+        &mut self,
+        writes: &Receiver<Write>,
+        report: &impl Fn(SessionEvent),
+    ) -> Result<(), TransportError> {
+        if !self.read_patch(writes, report)? {
+            return Ok(());
+        }
+        while self.take_writes(writes) {
+            self.write_if_due()?;
+            if self.reread_at.is_some_and(|at| Instant::now() >= at) {
+                self.reread_at = None;
+                if !self.read_patch(writes, report)? {
+                    return Ok(());
+                }
+            }
+            if let Some(message) = self.next_message()? {
+                match params::incoming(&mut self.patch, &message) {
+                    Incoming::Changed(changes) => report(SessionEvent::Changed(changes)),
+                    Incoming::PatchChanged => {
+                        let at = Instant::now() + self.timing.reread_delay;
+                        self.reread_at.get_or_insert(at);
+                    }
+                    Incoming::Other => {}
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Queues the editor's new parameter changes. Returns `false` once the
+    /// session has been stopped.
+    fn take_writes(&mut self, writes: &Receiver<Write>) -> bool {
+        loop {
+            match writes.try_recv() {
+                Ok(write) => {
+                    // The copy follows the editor's own changes. The value
+                    // was checked when the write was made.
+                    let block = write.block.patch_block();
+                    let _checked = self.patch.set(block, write.param, write.value);
+                    self.pending.push(write.block, write.param.id, write.bytes);
+                }
+                Err(TryRecvError::Empty) => return true,
+                Err(TryRecvError::Disconnected) => return false,
+            }
+        }
+    }
+
+    /// Sends the next queued write once the gap since the last one has
+    /// passed.
+    fn write_if_due(&mut self) -> Result<(), TransportError> {
+        let now = Instant::now();
+        if self
+            .last_write
+            .is_some_and(|at| now.duration_since(at) < self.timing.write_gap)
+        {
+            return Ok(());
+        }
+        if let Some(bytes) = self.pending.pop() {
+            self.transport.send(&bytes)?;
+            self.last_write = Some(now);
+        }
+        Ok(())
+    }
+
+    /// The next message from the synth: one held back during a patch read,
+    /// or one that arrives within a short wait. The wait ends in time for
+    /// the next write or patch read.
+    fn next_message(&mut self) -> Result<Option<Vec<u8>>, TransportError> {
+        if let Some(message) = self.held.pop_front() {
+            return Ok(Some(message));
+        }
+        let now = Instant::now();
+        let mut wait = POLL;
+        if !self.pending.is_empty() {
+            let next_write = self.last_write.map_or(now, |at| at + self.timing.write_gap);
+            wait = wait.min(next_write.saturating_duration_since(now));
+        }
+        if let Some(at) = self.reread_at {
+            wait = wait.min(at.saturating_duration_since(now));
+        }
+        self.transport.receive(wait.max(MIN_WAIT))
+    }
+
+    /// Reads the temporary patch and reports it. Returns `false` if the
+    /// session was stopped meanwhile.
+    fn read_patch(
+        &mut self,
+        writes: &Receiver<Write>,
+        report: &impl Fn(SessionEvent),
+    ) -> Result<bool, TransportError> {
+        match self.read_temporary(writes)? {
+            Read::Patch(patch) => {
+                self.patch = patch;
+                report(SessionEvent::Patch(params::values(&self.patch)));
+            }
+            Read::Unreadable => report(SessionEvent::PatchUnreadable),
+            Read::Stopped => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    /// Asks for the whole temporary patch with one RQ1 and collects its 22
+    /// blocks. Other messages that arrive meanwhile are held back for later.
+    fn read_temporary(&mut self, writes: &Receiver<Write>) -> Result<Read, TransportError> {
+        let Ok(request) = DataRequest::new(self.device, PatchSlot::Temporary.base(), PATCH_SPAN)
+        else {
+            return Ok(Read::Unreadable);
+        };
+        self.transport.send(&request.to_bytes())?;
+        let mut blocks = BTreeMap::new();
+        let deadline = Instant::now() + self.timing.patch_timeout;
+        while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+            if !self.take_writes(writes) {
+                return Ok(Read::Stopped);
+            }
+            let Some(message) = self.transport.receive(remaining.min(POLL).max(MIN_WAIT))? else {
+                continue;
+            };
+            match whole_temporary_block(&message) {
+                Some((block, set)) => {
+                    blocks.insert(block, set);
+                    if blocks.len() == PatchBlock::all().count() {
+                        return Ok(Patch::from_messages(PatchSlot::Temporary, blocks.values())
+                            .map_or(Read::Unreadable, Read::Patch));
+                    }
+                }
+                None => self.held.push_back(message),
+            }
+        }
+        Ok(Read::Unreadable)
+    }
+}
+
+/// A DT1 that holds a whole block of the temporary patch, as the synth
+/// answers an RQ1. A single-parameter DT1 from Transmit Edit Data is not.
+fn whole_temporary_block(message: &[u8]) -> Option<(PatchBlock, DataSet)> {
+    let Ok(Message::DataSet(set)) = parse(message) else {
+        return None;
+    };
+    let location = locate(set.address())?;
+    let whole = location.slot == PatchSlot::Temporary
+        && location.offset == 0
+        && set.data().len() == location.block.size();
+    whole.then_some((location.block, set))
 }
 
 #[cfg(test)]
@@ -237,6 +505,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::*;
+    use crate::emulator::EmulatorHandle;
 
     const REPLY: [u8; 15] = [
         0xF0, 0x7E, 0x10, 0x06, 0x02, 0x41, 0x16, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0xF7,
@@ -286,23 +555,30 @@ mod tests {
         }
     }
 
-    fn connected() -> Status {
-        Status::Connected {
+    fn connected() -> SessionEvent {
+        SessionEvent::Status(Status::Connected {
             connection: "Test".to_string(),
             device_id: 0x10,
             revision: [0x00, 0x03, 0x00, 0x00],
-        }
+        })
     }
 
-    /// Starts a session and returns the statuses it reports.
-    fn start(transport: Script) -> (Result<Session, SessionError>, Arc<Mutex<Vec<Status>>>) {
+    type Reports = Arc<Mutex<Vec<SessionEvent>>>;
+
+    /// Starts a session and returns the events it reports.
+    fn start(transport: Script, timing: Timing) -> (Result<Session, SessionError>, Reports) {
         let reports = Arc::new(Mutex::new(Vec::new()));
         let recorded = Arc::clone(&reports);
-        let session = Session::start(Box::new(transport), "Test".to_string(), move |status| {
-            if let Ok(mut reports) = recorded.lock() {
-                reports.push(status);
-            }
-        });
+        let session = Session::start(
+            Box::new(transport),
+            "Test".to_string(),
+            timing,
+            move |event| {
+                if let Ok(mut reports) = recorded.lock() {
+                    reports.push(event);
+                }
+            },
+        );
         (session, reports)
     }
 
@@ -350,32 +626,182 @@ mod tests {
     fn a_connection_lost_at_once_is_reported_after_the_connection() {
         let mut transport = Script::new([Some(REPLY.to_vec())]);
         transport.after_reply = vec![Err(TransportError::Disconnected)];
-        let (session, reports) = start(transport);
+        let (session, reports) = start(transport, Timing::default());
         session.unwrap().join();
         assert_eq!(
             *reports.lock().unwrap(),
             vec![
                 connected(),
-                Status::Failed {
+                SessionEvent::Status(Status::Failed {
                     problem: Problem::Lost,
                     detail: TransportError::Disconnected.to_string(),
-                }
+                })
             ]
         );
     }
 
     #[test]
     fn stopping_a_session_reports_nothing_more() {
-        let (session, reports) = start(Script::new([Some(REPLY.to_vec())]));
+        let (session, reports) = start(Script::new([Some(REPLY.to_vec())]), Timing::default());
         session.unwrap().stop();
         assert_eq!(*reports.lock().unwrap(), vec![connected()]);
     }
 
     #[test]
     fn a_failed_identification_reports_nothing() {
-        let (session, reports) = start(Script::new([None, None]));
+        let (session, reports) = start(Script::new([None, None]), Timing::default());
         assert!(matches!(session, Err(SessionError::NoReply)));
         assert!(reports.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_patch_that_does_not_come_is_reported() {
+        let timing = Timing {
+            patch_timeout: Duration::from_millis(50),
+            ..Timing::default()
+        };
+        let (session, reports) = start(Script::new([Some(REPLY.to_vec())]), timing);
+        let session = session.unwrap();
+        until(|| reports.lock().unwrap().len() == 2);
+        session.stop();
+        assert_eq!(
+            *reports.lock().unwrap(),
+            vec![connected(), SessionEvent::PatchUnreadable]
+        );
+    }
+
+    // Live editing against the emulator (Task 20).
+
+    const UPPER: PatchBlock = PatchBlock::Tone(sh201_core::map::Tone::Upper);
+
+    fn tone_param(id: &str) -> &'static Param {
+        sh201_core::params::find(sh201_core::params::tone::PARAMS, id).unwrap()
+    }
+
+    /// Waits up to three seconds for `condition`.
+    fn until(condition: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !condition() {
+            assert!(Instant::now() < deadline, "the condition never became true");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Starts a session to the emulator and returns its events.
+    fn start_live(handle: &EmulatorHandle) -> (Session, mpsc::Receiver<SessionEvent>) {
+        let (sender, events) = mpsc::channel();
+        let session = Session::start(
+            Box::new(handle.connect()),
+            "Emulator".to_string(),
+            Timing::default(),
+            move |event| {
+                let _ignored = sender.send(event);
+            },
+        )
+        .unwrap();
+        (session, events)
+    }
+
+    /// The next event that `wanted` accepts, within three seconds.
+    fn next(
+        events: &mpsc::Receiver<SessionEvent>,
+        wanted: impl Fn(&SessionEvent) -> bool,
+    ) -> SessionEvent {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            let remaining = deadline
+                .checked_duration_since(Instant::now())
+                .expect("the event never came");
+            let event = events
+                .recv_timeout(remaining)
+                .expect("the event never came");
+            if wanted(&event) {
+                return event;
+            }
+        }
+    }
+
+    fn patch_values(events: &mpsc::Receiver<SessionEvent>) -> Vec<ParamValue> {
+        match next(events, |event| matches!(event, SessionEvent::Patch(_))) {
+            SessionEvent::Patch(values) => values,
+            _ => Vec::new(),
+        }
+    }
+
+    fn upper(param: &'static str, value: u16) -> ParamValue {
+        ParamValue {
+            block: Block::Upper,
+            param,
+            value,
+        }
+    }
+
+    #[test]
+    fn reads_the_temporary_patch_when_it_starts() {
+        let handle = EmulatorHandle::default();
+        let mut patch = Patch::new();
+        patch.set(UPPER, tone_param("filter_cutoff"), 77).unwrap();
+        handle.set_patch(PatchSlot::Temporary, patch);
+        let (_session, events) = start_live(&handle);
+        assert!(patch_values(&events).contains(&upper("filter_cutoff", 77)));
+    }
+
+    #[test]
+    fn a_knob_change_reaches_the_synth() {
+        let handle = EmulatorHandle::default();
+        let (session, events) = start_live(&handle);
+        patch_values(&events);
+        let cutoff = tone_param("filter_cutoff");
+        assert!(session.set(Block::Upper, cutoff, 90));
+        until(|| handle.value(UPPER, cutoff) == Some(90));
+    }
+
+    #[test]
+    fn a_drag_sends_few_writes_and_ends_on_the_last_value() {
+        let handle = EmulatorHandle::default();
+        let (session, events) = start_live(&handle);
+        patch_values(&events);
+        let before = handle.received();
+        let cutoff = tone_param("filter_cutoff");
+        for value in 1..=100 {
+            session.set(Block::Upper, cutoff, value);
+        }
+        until(|| handle.value(UPPER, cutoff) == Some(100));
+        let writes = handle.received() - before;
+        assert!(writes < 20, "{writes} writes for 100 values");
+    }
+
+    #[test]
+    fn a_value_outside_the_range_is_refused() {
+        let handle = EmulatorHandle::default();
+        let (session, _events) = start_live(&handle);
+        assert!(!session.set(Block::Upper, tone_param("filter_env_depth"), 0));
+    }
+
+    #[test]
+    fn a_control_moved_on_the_synth_is_reported() {
+        let handle = EmulatorHandle::default();
+        let (_session, events) = start_live(&handle);
+        patch_values(&events);
+        let resonance = tone_param("filter_resonance");
+        handle.panel_change(UPPER, resonance, 100).unwrap();
+        assert_eq!(
+            next(&events, |event| matches!(event, SessionEvent::Changed(_))),
+            SessionEvent::Changed(vec![upper("filter_resonance", 100)])
+        );
+    }
+
+    #[test]
+    fn another_patch_chosen_on_the_synth_is_read_again() {
+        let handle = EmulatorHandle::default();
+        let mut patch = Patch::new();
+        patch.set(UPPER, tone_param("filter_cutoff"), 55).unwrap();
+        let fourth = sh201_core::map::UserPatch::new(4).unwrap();
+        handle.set_patch(PatchSlot::User(fourth), patch);
+        let (_session, events) = start_live(&handle);
+        assert!(patch_values(&events).contains(&upper("filter_cutoff", 0)));
+        handle.choose_patch(fourth);
+        assert!(patch_values(&events).contains(&upper("filter_cutoff", 55)));
     }
 
     #[test]

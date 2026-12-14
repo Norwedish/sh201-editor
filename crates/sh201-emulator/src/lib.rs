@@ -14,16 +14,26 @@
 use std::time::Duration;
 
 use sh201_core::Address;
+use sh201_core::cc::cc_for;
 use sh201_core::map::{
     PatchBlock, PatchSlot, SYSTEM_COMMON, SYSTEM_COMMON_SIZE, UserPatch, locate,
 };
-use sh201_core::patch::Patch;
+use sh201_core::params::{Param, address};
+use sh201_core::patch::{Patch, PatchError};
 use sh201_core::sysex::{
     DataRequest, DataSet, DeviceId, IdentityReply, Message, ROLAND_ID, SH201_FAMILY, parse,
 };
 
 /// The software revision the hardware reported in session 1.
 pub const REVISION: [u8; 4] = [0x00, 0x03, 0x00, 0x00];
+/// A Control Change on MIDI channel 1, the channel the SH-201 sent its
+/// panel CCs on in hardware session 2.
+const CONTROL_CHANGE: u8 = 0xB0;
+/// A Program Change on MIDI channel 1.
+const PROGRAM_CHANGE: u8 = 0xC0;
+/// Bank Select as the SH-201 sends it for a user patch (hardware session 2):
+/// MSB 87, LSB 0. The preset patches use LSB 64.
+const BANK_SELECT_USER: [[u8; 3]; 2] = [[CONTROL_CHANGE, 0x00, 87], [CONTROL_CHANGE, 0x20, 0]];
 
 /// How the emulator behaves in time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,6 +118,54 @@ impl Emulator {
     /// How many DT1 messages were dropped because they arrived too fast.
     pub fn dropped_writes(&self) -> usize {
         self.dropped_writes
+    }
+
+    /// What the synth does when a user patch is chosen on its panel: it loads
+    /// the patch into the temporary patch and sends Bank Select and Program
+    /// Change, as hardware session 2 saw. HW-UNVERIFIED: the patch number
+    /// that it also writes to System Common is not sent here.
+    pub fn choose_patch(&mut self, patch: UserPatch) -> Vec<Vec<u8>> {
+        self.temporary = self.user[user_index(patch)].clone();
+        let program = patch.number() - 1;
+        BANK_SELECT_USER
+            .iter()
+            .map(|message| message.to_vec())
+            .chain([vec![PROGRAM_CHANGE, program]])
+            .collect()
+    }
+
+    /// What the synth does when a control on its panel, or a parameter in its
+    /// menus, changes a value of the temporary patch: it stores the value and
+    /// sends it. A parameter with a CC number goes out as that Control Change
+    /// with the raw value; any other parameter as a DT1, as Transmit Edit
+    /// Data does (hardware session 2). HW-UNVERIFIED: the CC value of
+    /// parameters whose raw range is not 0–127.
+    pub fn panel_change(
+        &mut self,
+        block: PatchBlock,
+        param: &Param,
+        value: u16,
+    ) -> Result<Vec<u8>, PatchError> {
+        let out_of_range = PatchError::OutOfRange {
+            param: param.id,
+            value,
+        };
+        self.temporary.set(block, param, value)?;
+        if let Some(cc) = cc_for(block, param.id) {
+            let value = u8::try_from(value)
+                .ok()
+                .filter(|&value| value <= 0x7F)
+                .ok_or(out_of_range)?;
+            return Ok(vec![CONTROL_CHANGE, cc, value]);
+        }
+        let data = param.encode(value).ok_or(out_of_range)?;
+        let message = DataSet::new(
+            self.device,
+            address(PatchSlot::Temporary, block, param),
+            data,
+        )
+        .map_err(|_| out_of_range)?;
+        Ok(message.to_bytes())
     }
 
     /// Handles one complete message received at `at` (time since the start
@@ -238,7 +296,7 @@ mod tests {
     use super::*;
     use sh201_core::Address;
     use sh201_core::map::{PATCH_SPAN, PatchBlock, PatchSlot, SYSTEM_COMMON, UserPatch};
-    use sh201_core::params::{effects, find};
+    use sh201_core::params::{address, effects, find, tone};
     use sh201_core::patch::Patch;
     use sh201_core::sysex::{DataRequest, DataSet, DeviceId, Message, identity_request, parse};
 
@@ -422,6 +480,59 @@ mod tests {
                 .get(PatchBlock::Reverb, size),
             Some(4)
         );
+    }
+
+    const UPPER: PatchBlock = PatchBlock::Tone(sh201_core::map::Tone::Upper);
+
+    #[test]
+    fn a_panel_control_with_a_cc_sends_the_cc_and_changes_the_temporary_patch() {
+        let mut synth = Emulator::new();
+        let cutoff = find(tone::PARAMS, "filter_cutoff").unwrap();
+        assert_eq!(
+            synth.panel_change(UPPER, cutoff, 90),
+            Ok(vec![0xB0, 74, 90])
+        );
+        assert_eq!(
+            synth.patch(PatchSlot::Temporary).get(UPPER, cutoff),
+            Some(90)
+        );
+    }
+
+    #[test]
+    fn a_parameter_without_a_cc_is_sent_as_a_dt1_like_transmit_edit_data() {
+        let mut synth = Emulator::new();
+        let drive = find(tone::PARAMS, "amp_overdrive_drive").unwrap();
+        let bytes = synth.panel_change(UPPER, drive, 33).unwrap();
+        let expected = DataSet::new(
+            DeviceId::DEFAULT,
+            address(PatchSlot::Temporary, UPPER, drive),
+            vec![33],
+        )
+        .unwrap();
+        assert_eq!(parse(&bytes), Ok(Message::DataSet(expected)));
+        assert_eq!(
+            synth.patch(PatchSlot::Temporary).get(UPPER, drive),
+            Some(33)
+        );
+    }
+
+    #[test]
+    fn a_panel_value_outside_the_range_changes_nothing() {
+        let mut synth = Emulator::new();
+        let depth = find(tone::PARAMS, "filter_env_depth").unwrap();
+        assert!(synth.panel_change(UPPER, depth, 0).is_err());
+        assert_eq!(synth.patch(PatchSlot::Temporary), &Patch::new());
+    }
+
+    #[test]
+    fn choosing_a_user_patch_loads_it_and_sends_bank_select_and_program_change() {
+        let mut synth = Emulator::new();
+        synth.set_patch(user(7), sample_patch());
+        assert_eq!(
+            synth.choose_patch(UserPatch::new(7).unwrap()),
+            vec![vec![0xB0, 0x00, 87], vec![0xB0, 0x20, 0], vec![0xC0, 6]]
+        );
+        assert_eq!(synth.patch(PatchSlot::Temporary), &sample_patch());
     }
 
     #[test]

@@ -77,7 +77,7 @@ Work starts on two tracks at once:
 ### Phase 3: Editor app
 - [x] Task 18: Tauri skeleton and frontend prototype (Svelte vs Solid, knob performance)
 - [ ] Task 19: Connection flow (done apart from the link to the setup guide of Task 27)
-- [ ] Task 20: Live-editing vertical slice (five knobs end to end)
+- [x] Task 20: Live-editing vertical slice (five knobs end to end; the pacing of single-parameter writes still needs a check on the hardware)
 - [ ] Task 21: Front panel, tone sections
 - [ ] Task 22: Front panel, common, EXT IN, effects and arpeggio common
 - [ ] Task 23: Backup and restore

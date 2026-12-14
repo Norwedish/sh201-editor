@@ -1,57 +1,132 @@
-//! A real-time transport to the SH-201 emulator, to try the app without
-//! hardware. It answers after the emulator's delays, and it can pretend to be
-//! unplugged, which the smoke test uses.
+//! A software SH-201 in real time, to try the app without hardware. The
+//! transport answers after the emulator's delays. The handle is shared, so
+//! the smoke test and the integration tests can pull the cable, move a
+//! control on the emulated panel, choose a patch, and look at what the
+//! emulator received.
 
 use std::collections::VecDeque;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use midi_transport::{MidiTransport, TransportError};
+use sh201_core::map::{PatchBlock, PatchSlot, UserPatch};
+use sh201_core::params::Param;
+#[cfg(test)]
+use sh201_core::patch::Patch;
+use sh201_core::patch::PatchError;
 use sh201_emulator::Emulator;
 
-/// How long a wait for a reply sleeps at most before it looks at the unplug
-/// flag again.
-const UNPLUG_CHECK: Duration = Duration::from_millis(20);
+/// How long a wait sleeps at most before it looks again for a pulled cable
+/// or a message the synth sends on its own.
+const POLL: Duration = Duration::from_millis(5);
 
-/// A [`MidiTransport`] to a software SH-201.
-pub struct EmulatorTransport {
+/// A software SH-201, shared between its transport and whoever plays with
+/// its panel.
+#[derive(Clone, Default)]
+pub struct EmulatorHandle(Arc<Mutex<Shared>>);
+
+#[derive(Default)]
+struct Shared {
     synth: Emulator,
+    unplugged: bool,
+    /// What the synth sends on its own, such as a moved control.
+    outgoing: VecDeque<Vec<u8>>,
+    /// How many messages the synth has received.
+    received: usize,
+}
+
+impl EmulatorHandle {
+    /// A transport for a new connection, with the cable plugged in again.
+    /// The synth keeps its patches, as a real one does.
+    pub fn connect(&self) -> EmulatorTransport {
+        self.with(|shared| {
+            shared.unplugged = false;
+            shared.outgoing.clear();
+        });
+        EmulatorTransport {
+            handle: self.clone(),
+            started: Instant::now(),
+            pending: VecDeque::new(),
+        }
+    }
+
+    /// Makes the synth act as if its cable was pulled.
+    pub fn unplug(&self) {
+        self.with(|shared| shared.unplugged = true);
+    }
+
+    /// Moves a control on the emulated panel. The synth sends the change as
+    /// the SH-201 would.
+    pub fn panel_change(
+        &self,
+        block: PatchBlock,
+        param: &Param,
+        value: u16,
+    ) -> Result<(), PatchError> {
+        self.with(|shared| {
+            let message = shared.synth.panel_change(block, param, value)?;
+            shared.outgoing.push_back(message);
+            Ok(())
+        })
+    }
+
+    /// Chooses a user patch on the emulated panel.
+    pub fn choose_patch(&self, patch: UserPatch) {
+        self.with(|shared| {
+            let messages = shared.synth.choose_patch(patch);
+            shared.outgoing.extend(messages);
+        });
+    }
+
+    /// The value of a parameter in the synth's temporary patch.
+    pub fn value(&self, block: PatchBlock, param: &Param) -> Option<u16> {
+        self.with(|shared| shared.synth.patch(PatchSlot::Temporary).get(block, param))
+    }
+
+    /// Replaces a patch of the synth, to set up a test.
+    #[cfg(test)]
+    pub fn set_patch(&self, slot: PatchSlot, patch: Patch) {
+        self.with(|shared| shared.synth.set_patch(slot, patch));
+    }
+
+    /// How many messages the synth has received.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn received(&self) -> usize {
+        self.with(|shared| shared.received)
+    }
+
+    fn with<T>(&self, work: impl FnOnce(&mut Shared) -> T) -> T {
+        work(&mut lock(&self.0))
+    }
+}
+
+/// A lock that survives a panic in another thread.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A [`MidiTransport`] to the software SH-201.
+pub struct EmulatorTransport {
+    handle: EmulatorHandle,
     started: Instant,
     /// Replies with the time they are due.
     pending: VecDeque<(Instant, Vec<u8>)>,
-    unplugged: Arc<AtomicBool>,
-}
-
-impl EmulatorTransport {
-    /// An emulator with blank patches. Setting `unplugged` makes it act as if
-    /// its cable was pulled.
-    pub fn new(unplugged: Arc<AtomicBool>) -> Self {
-        Self {
-            synth: Emulator::new(),
-            started: Instant::now(),
-            pending: VecDeque::new(),
-            unplugged,
-        }
-    }
-
-    fn check_plugged_in(&self) -> Result<(), TransportError> {
-        if self.unplugged.load(Ordering::Relaxed) {
-            Err(TransportError::Disconnected)
-        } else {
-            Ok(())
-        }
-    }
 }
 
 impl MidiTransport for EmulatorTransport {
     fn send(&mut self, message: &[u8]) -> Result<(), TransportError> {
-        self.check_plugged_in()?;
         let now = Instant::now();
+        let replies = self.handle.with(|shared| {
+            if shared.unplugged {
+                return Err(TransportError::Disconnected);
+            }
+            shared.received += 1;
+            Ok(shared.synth.receive(now - self.started, message))
+        })?;
         // The synth sends one message at a time: new replies queue up behind
         // the ones still pending.
         let mut at = self.pending.back().map_or(now, |(due, _)| (*due).max(now));
-        for reply in self.synth.receive(now - self.started, message) {
+        for reply in replies {
             at += reply.delay;
             self.pending.push_back((at, reply.bytes));
         }
@@ -61,7 +136,16 @@ impl MidiTransport for EmulatorTransport {
     fn receive(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, TransportError> {
         let deadline = Instant::now() + timeout;
         loop {
-            self.check_plugged_in()?;
+            let own = self.handle.with(|shared| {
+                if shared.unplugged {
+                    Err(TransportError::Disconnected)
+                } else {
+                    Ok(shared.outgoing.pop_front())
+                }
+            })?;
+            if own.is_some() {
+                return Ok(own);
+            }
             let now = Instant::now();
             if self.pending.front().is_some_and(|(due, _)| *due <= now) {
                 return Ok(self.pending.pop_front().map(|(_, bytes)| bytes));
@@ -73,31 +157,37 @@ impl MidiTransport for EmulatorTransport {
                 .pending
                 .front()
                 .map_or(deadline, |(due, _)| (*due).min(deadline));
-            std::thread::sleep((wake - now).min(UNPLUG_CHECK));
+            std::thread::sleep((wake - now).min(POLL));
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use sh201_core::map::Tone;
+    use sh201_core::params::{find, tone};
+
     use super::*;
 
     const IDENTITY_REQUEST: [u8; 6] = [0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7];
+    const UPPER: PatchBlock = PatchBlock::Tone(Tone::Upper);
 
     #[test]
     fn answers_an_identity_request() {
-        let mut transport = EmulatorTransport::new(Arc::default());
+        let handle = EmulatorHandle::default();
+        let mut transport = handle.connect();
         transport.send(&IDENTITY_REQUEST).unwrap();
         let reply = transport
             .receive(Duration::from_millis(200))
             .unwrap()
             .unwrap();
         assert_eq!(&reply[..5], &[0xF0, 0x7E, 0x10, 0x06, 0x02]);
+        assert_eq!(handle.received(), 1);
     }
 
     #[test]
     fn waits_for_the_reply_delay() {
-        let mut transport = EmulatorTransport::new(Arc::default());
+        let mut transport = EmulatorHandle::default().connect();
         // A whole patch: 22 blocks, 20 ms apart.
         transport
             .send(&[
@@ -120,15 +210,15 @@ mod tests {
 
     #[test]
     fn returns_none_after_the_timeout() {
-        let mut transport = EmulatorTransport::new(Arc::default());
+        let mut transport = EmulatorHandle::default().connect();
         assert_eq!(transport.receive(Duration::from_millis(30)).unwrap(), None);
     }
 
     #[test]
-    fn an_unplugged_emulator_is_disconnected() {
-        let unplugged = Arc::new(AtomicBool::new(false));
-        let mut transport = EmulatorTransport::new(Arc::clone(&unplugged));
-        unplugged.store(true, Ordering::Relaxed);
+    fn an_unplugged_emulator_is_disconnected_until_the_next_connection() {
+        let handle = EmulatorHandle::default();
+        let mut transport = handle.connect();
+        handle.unplug();
         assert_eq!(
             transport.receive(Duration::from_millis(10)),
             Err(TransportError::Disconnected)
@@ -137,5 +227,33 @@ mod tests {
             transport.send(&IDENTITY_REQUEST),
             Err(TransportError::Disconnected)
         );
+        let mut again = handle.connect();
+        assert_eq!(again.send(&IDENTITY_REQUEST), Ok(()));
+    }
+
+    #[test]
+    fn a_moved_control_arrives_and_stays_in_the_synth() {
+        let handle = EmulatorHandle::default();
+        let mut transport = handle.connect();
+        let resonance = find(tone::PARAMS, "filter_resonance").unwrap();
+        handle.panel_change(UPPER, resonance, 100).unwrap();
+        assert_eq!(
+            transport.receive(Duration::from_millis(10)),
+            Ok(Some(vec![0xB0, 71, 100]))
+        );
+        assert_eq!(handle.value(UPPER, resonance), Some(100));
+    }
+
+    #[test]
+    fn a_chosen_patch_sends_its_messages() {
+        let handle = EmulatorHandle::default();
+        let mut transport = handle.connect();
+        handle.choose_patch(UserPatch::new(2).unwrap());
+        let mut messages = Vec::new();
+        while let Some(message) = transport.receive(Duration::from_millis(10)).unwrap() {
+            messages.push(message);
+        }
+        assert_eq!(messages.last(), Some(&vec![0xC0, 1]));
+        assert_eq!(messages.len(), 3);
     }
 }

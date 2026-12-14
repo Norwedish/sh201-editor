@@ -44,8 +44,8 @@ Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN 
 | Path | Contents |
 |---|---|
 | `crates/` | Rust crates: `sh201-core` (protocol core, parameter tables, patch model, `.syx`), `sh201-emulator` (a software SH-201 for tests), `midi-transport` (the `MidiTransport` trait, a loopback for tests and the `midir` backend), `usb-transport` (the USB-MIDI packet codec and the USB-MIDI transport over WinUSB with `nusb`), `win-pnp` (the SH-201's device nodes through Windows' PnP API, also without a driver, the WinUSB installation, and starting the setup helper through a UAC prompt; the only crate with unsafe code) and `usb-setup` (`sh201-usb-setup.exe`, the WinUSB setup helper with its undo) |
-| `src-tauri/` | The Tauri app (Rust side): the connection session and its commands |
-| `src/`, `index.html`, `prototype/` | The frontend (Svelte 5): the connection panel, and the knob prototype of Task 18 |
+| `src-tauri/` | The Tauri app (Rust side): the connection session, live editing of the temporary patch, and their commands |
+| `src/`, `index.html`, `prototype/` | The frontend (Svelte 5): the connection panel, the knobs, and the knob prototype of Task 18 |
 | `e2e/` | The WebdriverIO smoke test |
 | `spec/` | V1 specification and capability map |
 | `tasks/` | Implementation plan and task list |
@@ -76,7 +76,7 @@ npm run tauri dev       # the app
 
 The ALSA tests of the `midir` backend need the ALSA sequencer of a native Linux system. WSL 2 and CI runners do not have it, so these tests are skipped by default. Run them with `cargo test -p midi-transport -- --ignored`.
 
-For now the app shows the connection panel. Debug builds also offer a software SH-201, the emulator, so the app can be tried without hardware; a release build offers it when `SH201_EMULATOR` is set. The smoke test drives a debug build against the emulator through WebDriver. It needs [`tauri-driver`](https://v2.tauri.app/develop/tests/webdriver/) and, on Linux, WebKitWebDriver (the Debian/Ubuntu package `webkitgtk-webdriver`, called `webkit2gtk-driver` on older releases):
+For now the app shows the connection panel and five knobs of the upper tone, which edit the synth's current patch live and follow changes made on the synth. Debug builds also offer a software SH-201, the emulator, so the app can be tried without hardware; a release build offers it when `SH201_EMULATOR` is set. The smoke test drives a debug build against the emulator through WebDriver. It needs [`tauri-driver`](https://v2.tauri.app/develop/tests/webdriver/) and, on Linux, WebKitWebDriver (the Debian/Ubuntu package `webkitgtk-webdriver`, called `webkit2gtk-driver` on older releases):
 
 ```bash
 cargo install --locked tauri-driver

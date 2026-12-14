@@ -2,7 +2,7 @@
 
 use std::fmt;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 
@@ -10,6 +10,10 @@ use crate::assembler::Assembler;
 use crate::{MidiTransport, TransportError};
 
 const CLIENT_NAME: &str = "SH-201 Editor";
+/// How often a receive that times out checks the port list. Every check
+/// opens the system's MIDI client anew, so a caller that polls often must
+/// not check each time.
+const PRESENCE_CHECK_INTERVAL: Duration = Duration::from_millis(500);
 
 /// The MIDI port names the operating system offers.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -25,6 +29,8 @@ pub struct MidirTransport {
     incoming: Receiver<Vec<u8>>,
     input_name: String,
     output_name: String,
+    /// When `receive` last checked the port list.
+    last_presence_check: Option<Instant>,
 }
 
 impl MidirTransport {
@@ -88,6 +94,7 @@ impl MidirTransport {
             incoming,
             input_name: input_name.to_string(),
             output_name: output_name.to_string(),
+            last_presence_check: None,
         })
     }
 
@@ -116,13 +123,44 @@ impl MidiTransport for MidirTransport {
         }
     }
 
-    /// When nothing arrives in time, this checks the port list, so an
-    /// unplugged device is reported as [`TransportError::Disconnected`].
+    /// When nothing arrives in time, this checks the port list, at most
+    /// every half second, so an unplugged device is reported as
+    /// [`TransportError::Disconnected`].
     fn receive(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, TransportError> {
         match self.incoming.recv_timeout(timeout) {
             Ok(message) => Ok(Some(message)),
-            Err(RecvTimeoutError::Timeout) if self.is_present()? => Ok(None),
-            Err(_) => Err(TransportError::Disconnected),
+            Err(RecvTimeoutError::Timeout) => {
+                let now = Instant::now();
+                if !presence_check_due(self.last_presence_check, now) {
+                    return Ok(None);
+                }
+                self.last_presence_check = Some(now);
+                if self.is_present()? {
+                    Ok(None)
+                } else {
+                    Err(TransportError::Disconnected)
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => Err(TransportError::Disconnected),
         }
+    }
+}
+
+/// Whether a receive that timed out should check the port list again.
+fn presence_check_due(last: Option<Instant>, now: Instant) -> bool {
+    last.is_none_or(|at| now.duration_since(at) >= PRESENCE_CHECK_INTERVAL)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_port_list_is_checked_at_most_every_half_second() {
+        let now = Instant::now();
+        assert!(presence_check_due(None, now));
+        assert!(!presence_check_due(Some(now), now));
+        let earlier = now.checked_sub(Duration::from_millis(600)).unwrap();
+        assert!(presence_check_due(Some(earlier), now));
     }
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Connection from "./lib/Connection.svelte";
+  import Panel from "./lib/Panel.svelte";
 </script>
 
 <header>
@@ -7,6 +8,7 @@
 </header>
 <main>
   <Connection />
+  <Panel />
 </main>
 {#if import.meta.env.DEV}
   <footer>

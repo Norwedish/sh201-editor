@@ -3,6 +3,7 @@
 
 mod commands;
 mod emulator;
+mod params;
 mod session;
 mod setup;
 
@@ -38,6 +39,12 @@ pub fn run() {
             commands::disconnect,
             commands::connection_status,
             commands::unplug_emulator,
+            commands::set_param,
+            commands::param_info,
+            commands::patch_values,
+            commands::emulator_panel_change,
+            commands::emulator_choose_patch,
+            commands::emulator_value,
             setup::set_up_usb,
         ])
         .build(tauri::generate_context!());
@@ -50,10 +57,16 @@ pub fn run() {
     };
     // Managed between building and running: the windows open only when the
     // app runs, so no command can come before the connection exists.
-    let events = app.handle().clone();
-    app.manage(commands::Connection::new(move |update| {
-        // Emitting fails only while the app shuts down.
-        let _ignored = events.emit(commands::STATUS_EVENT, update);
-    }));
+    let statuses = app.handle().clone();
+    let patches = app.handle().clone();
+    // Emitting fails only while the app shuts down.
+    app.manage(commands::Connection::new(
+        move |update| {
+            let _ignored = statuses.emit(commands::STATUS_EVENT, update);
+        },
+        move |update| {
+            let _ignored = patches.emit(commands::PATCH_EVENT, update);
+        },
+    ));
     app.run(|_, _| {});
 }

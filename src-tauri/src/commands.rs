@@ -1,21 +1,26 @@
-//! The commands the frontend calls to connect to the SH-201. Every status
-//! change also goes out as the [`STATUS_EVENT`] event, numbered so that the
-//! frontend can tell the latest status from one that arrives late.
+//! The commands the frontend calls to connect to the SH-201 and to edit its
+//! temporary patch. Every status change goes out as the [`STATUS_EVENT`]
+//! event, numbered so that the frontend can tell the latest status from one
+//! that arrives late. What happens to the temporary patch goes out as the
+//! [`PATCH_EVENT`] event.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 
 use midi_transport::{MidiTransport, MidirTransport, TransportError};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use sh201_core::map::UserPatch;
 use tauri::{AppHandle, Manager, State};
 use usb_transport::UsbMidiTransport;
 use win_pnp::{DeviceNode, Driver};
 
-use crate::emulator::EmulatorTransport;
-use crate::session::{Session, SessionError, Status};
+use crate::emulator::EmulatorHandle;
+use crate::params::{self, Block, ParamValue};
+use crate::session::{Session, SessionError, SessionEvent, Status, Timing};
 
 /// The event that carries each [`StatusUpdate`] to the frontend.
 pub const STATUS_EVENT: &str = "connection-status";
+/// The event that carries each [`PatchUpdate`] to the frontend.
+pub const PATCH_EVENT: &str = "patch-update";
 
 const USB: &str = "usb";
 const USB_LABEL: &str = "SH-201 (USB)";
@@ -105,24 +110,114 @@ impl Board {
     }
 }
 
+/// What the frontend hears about the temporary patch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PatchUpdate {
+    /// The patch was read: every value.
+    Loaded { values: Vec<ParamValue> },
+    /// The patch could not be read.
+    Unreadable,
+    /// The synth changed these values.
+    Changed { values: Vec<ParamValue> },
+}
+
+/// A parameter, as the frontend names it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParamKey {
+    pub block: Block,
+    pub param: String,
+}
+
+/// What the frontend needs to show a parameter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParamInfo {
+    pub block: Block,
+    pub param: &'static str,
+    pub name: &'static str,
+    pub min: u16,
+    pub max: u16,
+    /// How the panel shows each value from `min` to `max`.
+    pub labels: Vec<String>,
+}
+
+/// The values the editor knows of the temporary patch, and where its
+/// changes go.
+struct PatchBoard {
+    values: Mutex<Vec<ParamValue>>,
+    publish: Box<dyn Fn(&PatchUpdate) + Send + Sync>,
+}
+
+impl PatchBoard {
+    fn publish(&self, update: PatchUpdate) {
+        {
+            let mut values = lock(&self.values);
+            match &update {
+                PatchUpdate::Loaded { values: all } => values.clone_from(all),
+                PatchUpdate::Unreadable => values.clear(),
+                PatchUpdate::Changed { values: changed } => {
+                    for value in changed {
+                        remember(&mut values, *value);
+                    }
+                }
+            }
+        }
+        (self.publish)(&update);
+    }
+
+    /// Remembers a value the editor sent itself.
+    fn remember(&self, value: ParamValue) {
+        remember(&mut lock(&self.values), value);
+    }
+
+    fn clear(&self) {
+        lock(&self.values).clear();
+    }
+
+    fn values(&self) -> Vec<ParamValue> {
+        lock(&self.values).clone()
+    }
+}
+
+fn remember(values: &mut Vec<ParamValue>, value: ParamValue) {
+    match values
+        .iter_mut()
+        .find(|known| known.block == value.block && known.param == value.param)
+    {
+        Some(known) => known.value = value.value,
+        None => values.push(value),
+    }
+}
+
 /// The app's connection to the SH-201: at most one session at a time.
 pub struct Connection {
     /// Held while connecting or disconnecting, so those take turns.
     session: Mutex<Option<Session>>,
     board: Arc<Board>,
-    emulator_unplugged: Arc<AtomicBool>,
+    patch: Arc<PatchBoard>,
+    emulator: EmulatorHandle,
 }
 
 impl Connection {
-    /// `publish` gets every status change.
-    pub fn new(publish: impl Fn(&StatusUpdate) + Send + Sync + 'static) -> Self {
+    /// `publish_status` gets every status change, `publish_patch` every
+    /// update of the temporary patch.
+    pub fn new(
+        publish_status: impl Fn(&StatusUpdate) + Send + Sync + 'static,
+        publish_patch: impl Fn(&PatchUpdate) + Send + Sync + 'static,
+    ) -> Self {
         Self {
             session: Mutex::new(None),
             board: Arc::new(Board {
                 latest: Mutex::new(StatusUpdate::default()),
-                publish: Box::new(publish),
+                publish: Box::new(publish_status),
             }),
-            emulator_unplugged: Arc::default(),
+            patch: Arc::new(PatchBoard {
+                values: Mutex::new(Vec::new()),
+                publish: Box::new(publish_patch),
+            }),
+            emulator: EmulatorHandle::default(),
         }
     }
 
@@ -169,11 +264,25 @@ impl Connection {
         self.board.set(Status::Connecting {
             connection: target.label(),
         });
+        self.patch.clear();
         let board = Arc::clone(&self.board);
+        let patch = Arc::clone(&self.patch);
         let started = self.open(&target).and_then(|transport| {
-            Session::start(transport, target.label(), move |status| {
-                board.set(status);
-            })
+            Session::start(
+                transport,
+                target.label(),
+                Timing::default(),
+                move |event| match event {
+                    SessionEvent::Status(status) => {
+                        board.set(status);
+                    }
+                    SessionEvent::Patch(values) => patch.publish(PatchUpdate::Loaded { values }),
+                    SessionEvent::PatchUnreadable => patch.publish(PatchUpdate::Unreadable),
+                    SessionEvent::Changed(values) => {
+                        patch.publish(PatchUpdate::Changed { values });
+                    }
+                },
+            )
         });
         match started {
             Ok(started) => {
@@ -199,7 +308,79 @@ impl Connection {
 
     /// Makes the emulator act as if its cable was pulled.
     pub fn unplug_emulator(&self) {
-        self.emulator_unplugged.store(true, Ordering::Relaxed);
+        self.emulator.unplug();
+    }
+
+    /// Sends a parameter of the temporary patch to the synth. It is refused
+    /// when no session runs, the parameter is unknown, or the value is out of
+    /// range. It never waits for a connection attempt to finish, because the
+    /// frontend calls it on the main thread while a knob is dragged.
+    pub fn set_param(&self, block: Block, id: &str, value: u16) -> Result<(), String> {
+        let param = params::lookup(block, id)
+            .ok_or_else(|| format!("{block:?} has no parameter {id:?}"))?;
+        let session = match self.session.try_lock() {
+            Ok(session) => session,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return Err("the connection is changing".to_string()),
+        };
+        let session = session.as_ref().ok_or("not connected")?;
+        if !session.set(block, param, value) {
+            return Err(format!("{value} does not fit {id}, or the session ended"));
+        }
+        self.patch.remember(ParamValue {
+            block,
+            param: param.id,
+            value,
+        });
+        Ok(())
+    }
+
+    /// The values the editor knows of the temporary patch.
+    pub fn patch_values(&self) -> Vec<ParamValue> {
+        self.patch.values()
+    }
+
+    /// Names, ranges and value labels of parameters. Unknown ones are left
+    /// out.
+    pub fn param_info(keys: &[ParamKey]) -> Vec<ParamInfo> {
+        keys.iter()
+            .filter_map(|key| {
+                let param = params::lookup(key.block, &key.param)?;
+                Some(ParamInfo {
+                    block: key.block,
+                    param: param.id,
+                    name: param.name,
+                    min: param.min,
+                    max: param.max,
+                    labels: (param.min..=param.max)
+                        .map(|value| param.format(value))
+                        .collect(),
+                })
+            })
+            .collect()
+    }
+
+    /// Moves a control on the emulated panel, for the smoke test.
+    pub fn emulator_panel_change(&self, block: Block, id: &str, value: u16) -> Result<(), String> {
+        let param = params::lookup(block, id)
+            .ok_or_else(|| format!("{block:?} has no parameter {id:?}"))?;
+        self.emulator
+            .panel_change(block.patch_block(), param, value)
+            .map_err(|error| error.to_string())
+    }
+
+    /// A value in the emulator's temporary patch, for the smoke test.
+    pub fn emulator_value(&self, block: Block, id: &str) -> Option<u16> {
+        let param = params::lookup(block, id)?;
+        self.emulator.value(block.patch_block(), param)
+    }
+
+    /// Chooses user patch `number` (1–32) on the emulated panel, for the
+    /// smoke test.
+    pub fn emulator_choose_patch(&self, number: u8) -> Result<(), String> {
+        let patch = UserPatch::new(number).ok_or_else(|| format!("no user patch {number}"))?;
+        self.emulator.choose_patch(patch);
+        Ok(())
     }
 
     fn open(&self, target: &Target) -> Result<Box<dyn MidiTransport + Send>, SessionError> {
@@ -209,10 +390,7 @@ impl Connection {
                 error => SessionError::Transport(error),
             })?),
             Target::Midi(port) => Box::new(MidirTransport::open(port, port)?),
-            Target::Emulator => {
-                self.emulator_unplugged.store(false, Ordering::Relaxed);
-                Box::new(EmulatorTransport::new(Arc::clone(&self.emulator_unplugged)))
-            }
+            Target::Emulator => Box::new(self.emulator.connect()),
         })
     }
 }
@@ -298,6 +476,55 @@ pub fn unplug_emulator(connection: State<'_, Connection>) {
     connection.unplug_emulator();
 }
 
+/// A knob moved. Called for every step of a drag; the session sends the
+/// newest value of each parameter, paced.
+#[tauri::command]
+pub fn set_param(
+    connection: State<'_, Connection>,
+    block: Block,
+    param: String,
+    value: u16,
+) -> Result<(), String> {
+    connection.set_param(block, &param, value)
+}
+
+#[tauri::command]
+pub fn param_info(params: Vec<ParamKey>) -> Vec<ParamInfo> {
+    Connection::param_info(&params)
+}
+
+#[tauri::command]
+pub fn patch_values(connection: State<'_, Connection>) -> Vec<ParamValue> {
+    connection.patch_values()
+}
+
+/// For the smoke test: move a control on the emulated panel.
+#[tauri::command]
+pub fn emulator_panel_change(
+    connection: State<'_, Connection>,
+    block: Block,
+    param: String,
+    value: u16,
+) -> Result<(), String> {
+    connection.emulator_panel_change(block, &param, value)
+}
+
+/// For the smoke test: choose a user patch on the emulated panel.
+#[tauri::command]
+pub fn emulator_choose_patch(connection: State<'_, Connection>, number: u8) -> Result<(), String> {
+    connection.emulator_choose_patch(number)
+}
+
+/// For the smoke test: a value in the emulator's temporary patch.
+#[tauri::command]
+pub fn emulator_value(
+    connection: State<'_, Connection>,
+    block: Block,
+    param: String,
+) -> Option<u16> {
+    connection.emulator_value(block, &param)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::{self, Receiver};
@@ -309,10 +536,139 @@ mod tests {
     /// A connection whose published updates arrive on the returned channel.
     fn connection() -> (Connection, Receiver<StatusUpdate>) {
         let (sender, published) = mpsc::channel();
-        let connection = Connection::new(move |update| {
-            let _ignored = sender.send(update.clone());
-        });
+        let connection = Connection::new(
+            move |update| {
+                let _ignored = sender.send(update.clone());
+            },
+            |_| {},
+        );
         (connection, published)
+    }
+
+    /// A connection whose patch updates arrive on the returned channel.
+    fn live_connection() -> (Connection, Receiver<PatchUpdate>) {
+        let (sender, patches) = mpsc::channel();
+        let connection = Connection::new(
+            |_| {},
+            move |update| {
+                let _ignored = sender.send(update.clone());
+            },
+        );
+        (connection, patches)
+    }
+
+    fn next_patch_update(patches: &Receiver<PatchUpdate>) -> PatchUpdate {
+        patches.recv_timeout(Duration::from_secs(3)).unwrap()
+    }
+
+    /// Waits up to three seconds for `condition`.
+    fn wait_until(condition: impl Fn() -> bool) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while !condition() {
+            assert!(std::time::Instant::now() < deadline, "never happened");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn upper(param: &'static str, value: u16) -> ParamValue {
+        ParamValue {
+            block: Block::Upper,
+            param,
+            value,
+        }
+    }
+
+    #[test]
+    fn connecting_to_the_emulator_publishes_its_patch() {
+        let (connection, patches) = live_connection();
+        connection.connect(EMULATOR);
+        let PatchUpdate::Loaded { values } = next_patch_update(&patches) else {
+            panic!("the patch was not loaded");
+        };
+        assert!(values.contains(&upper("filter_cutoff", 0)));
+        assert_eq!(connection.patch_values(), values);
+    }
+
+    #[test]
+    fn a_knob_change_reaches_the_emulator_and_is_remembered() {
+        let (connection, patches) = live_connection();
+        connection.connect(EMULATOR);
+        next_patch_update(&patches);
+        assert_eq!(
+            connection.set_param(Block::Upper, "filter_cutoff", 64),
+            Ok(())
+        );
+        wait_until(|| connection.emulator_value(Block::Upper, "filter_cutoff") == Some(64));
+        assert!(
+            connection
+                .patch_values()
+                .contains(&upper("filter_cutoff", 64))
+        );
+    }
+
+    #[test]
+    fn a_knob_change_is_refused_without_a_session_or_a_valid_parameter() {
+        let (connection, patches) = live_connection();
+        assert!(
+            connection
+                .set_param(Block::Upper, "filter_cutoff", 64)
+                .is_err()
+        );
+        connection.connect(EMULATOR);
+        next_patch_update(&patches);
+        assert!(connection.set_param(Block::Upper, "nothing", 1).is_err());
+        assert!(
+            connection
+                .set_param(Block::Upper, "filter_env_depth", 0)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_control_moved_on_the_emulator_is_published() {
+        let (connection, patches) = live_connection();
+        connection.connect(EMULATOR);
+        next_patch_update(&patches);
+        connection
+            .emulator_panel_change(Block::Upper, "filter_resonance", 100)
+            .unwrap();
+        assert_eq!(
+            next_patch_update(&patches),
+            PatchUpdate::Changed {
+                values: vec![upper("filter_resonance", 100)],
+            }
+        );
+        assert!(
+            connection
+                .patch_values()
+                .contains(&upper("filter_resonance", 100))
+        );
+    }
+
+    #[test]
+    fn describes_a_parameter_with_a_label_for_every_value() {
+        let depth = ParamKey {
+            block: Block::Upper,
+            param: "filter_env_depth".to_string(),
+        };
+        let info = Connection::param_info(&[depth]);
+        assert_eq!(info.len(), 1);
+        assert_eq!(info[0].name, "Filter Env Depth");
+        assert_eq!((info[0].min, info[0].max), (1, 127));
+        assert_eq!(info[0].labels.len(), 127);
+        assert_eq!(
+            [
+                &info[0].labels[0],
+                &info[0].labels[63],
+                &info[0].labels[126]
+            ],
+            ["-63", "0", "+63"]
+        );
+        let unknown = ParamKey {
+            block: Block::Upper,
+            param: "nothing".to_string(),
+        };
+        assert!(Connection::param_info(&[unknown]).is_empty());
     }
 
     /// The statuses published since the last call.
