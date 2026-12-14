@@ -72,7 +72,7 @@ Work starts on two tracks at once:
 - [x] Task 17: WinUSB setup helper with undo
 
 ### Checkpoint C
-- [ ] Backup and restore pass over the loopback (CI), over ALSA on Linux, and over WinUSB on Windows (hardware). Done over the loopback and over WinUSB (hardware session 2, part C); the restore over ALSA on Linux is still open.
+- [x] Backup and restore pass over the loopback (CI), over ALSA on Linux, and over WinUSB on Windows (hardware). The hardware runs were in hardware session 2, part C (2026-12-14).
 
 ### Phase 3: Editor app
 - [x] Task 18: Tauri skeleton and frontend prototype (Svelte vs Solid, knob performance)
@@ -104,7 +104,7 @@ The owner's time with the synth is limited, so the work needing hardware is batc
 | Session | Task | Purpose | Platforms |
 |---|---|---|---|
 | 1 (done 2026-12-13) | 2 | Read-only discovery: descriptors, driver binding, identity, backup capture, panel-change capture | Windows 11, WSL 2 (a separate Ubuntu 26.04 distro + usbipd-win). The laptop part moved to session 2 |
-| 2 (done 2026-12-14) | 15, 16, 17 | USB-MIDI over WinUSB on Windows, and the `midir` backend over ALSA on Linux. Also the native Linux discovery and audio test moved from session 1, plus the CC 83 and Transmit Edit Data checks. Part C: the setup helper with its undo, and backup and restore over WinUSB. The restore over ALSA on Linux (Checkpoint C) still needs the laptop | Windows 11, laptop with Zorin OS |
+| 2 (done 2026-12-14) | 15, 16, 17 | USB-MIDI over WinUSB on Windows, and the `midir` backend over ALSA on Linux. Also the native Linux discovery and audio test moved from session 1, plus the CC 83 and Transmit Edit Data checks. Part C: the setup helper with its undo, and the backup and restore of Checkpoint C over WinUSB and over ALSA | Windows 11, laptop with Zorin OS |
 | 3 | 28 | Full V1 acceptance run | Windows 11 (Secure Boot and Memory Integrity on), laptop with Zorin OS |
 
 The owner's Debian WSL distro is never used. All WSL 2 distros share one kernel and one virtual machine, so the sessions never run `wsl --shutdown`: it would also stop the owner's Debian project.

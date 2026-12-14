@@ -194,9 +194,11 @@ The logs stay local, in `captures/session-2/`.
 - **Tasks:** Task 12 and Task 15 are complete.
 - **V3 audio bridge:** the Windows bridge has to handle the same coupling between recording and playback that Linux uses (implicit feedback). This is still to be worked out.
 
-## Session 2 — 2026-12-14, part C: Windows, the setup helper and the restore
+## Session 2 — 2026-12-14, part C: the setup helper, and the restores on Windows and Linux
 
-**Setup:** the owner's Windows 11 Pro PC (build 26200), with Secure Boot on and Memory Integrity on and running. The SH-201 was on the same USB port as in part A (`Port_#0002.Hub_#0002`), without a driver since the undo of part A (code 28). The editor, `sh201-usb-setup.exe` and `usb_check` were cross-compiled in WSL with MinGW.
+**Setup:**
+- **Windows:** the owner's Windows 11 Pro PC (build 26200), with Secure Boot on and Memory Integrity on and running. The SH-201 was on the same USB port as in part A (`Port_#0002.Hub_#0002`), without a driver since the undo of part A (code 28). The editor, `sh201-usb-setup.exe` and `usb_check` were cross-compiled in WSL with MinGW.
+- **Linux:** afterwards, the SH-201 moved to the laptop of part B, for the restore over ALSA.
 
 ### The setup helper and the editor
 - **Before the setup:** connecting over USB showed "The SH-201 has no USB driver yet", from the PnP check (problem code 28).
@@ -222,9 +224,17 @@ The logs stay local, in `captures/session-2/`.
 - **Opening:** `UsbMidiTransport::open` took 32 to 34 ms, including the device list.
 - **A first restore attempt:** it was cut short by the session's own PowerShell pipeline. `Select-Object -First` stopped reading the tool's output, so the log ended after the first patch. A backup straight after it was still 32 of 32 identical, because the restore writes the data that is already there. The restore was then repeated with full logging.
 
+### Backup and restore over ALSA (the laptop)
+- **Port:** the kernel bound `snd-usb-audio` again by itself, and midir found `SH-201:SH-201 MIDI 1 20:0`.
+- **Backup:** `midi_check backup` read all 32 user patches in 17.1 s. All were complete and byte-identical to the backup from part B.
+- **Restore:**
+  - **Approval:** the owner approved the write first.
+  - **What was written:** `midi_check restore` wrote that backup with the same pauses as on Windows, in 36.3 s.
+  - **Check:** the backup afterwards was byte-identical again, 32 of 32.
+
 ### Consequences
 - **Tasks:**
   - Task 16 and Task 17 are complete.
   - Task 19's "no driver yet" message is verified.
-- **Checkpoint C:** it passes over the loopback (CI) and over WinUSB on Windows. The restore over ALSA on Linux is still open.
-- **Restore timing:** 40 ms after each message is safe. Shorter gaps were not tried.
+- **Checkpoint C:** it passes over the loopback (CI), over ALSA on Linux and over WinUSB on Windows.
+- **Restore timing:** 40 ms after each message is safe over both transports. Shorter gaps were not tried.

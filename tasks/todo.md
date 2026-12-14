@@ -328,7 +328,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 **Scope:** M
 
 ### Checkpoint C
-- [ ] Backup and restore pass over the loopback (CI), over ALSA on Linux, and over WinUSB on Windows (hardware).
+- [x] Backup and restore pass over the loopback (CI), over ALSA on Linux, and over WinUSB on Windows (hardware). Both hardware runs, in hardware session 2, part C, stayed byte-identical (32 of 32), with the owner's approval for each write.
 
 ---
 
