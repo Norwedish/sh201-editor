@@ -9,7 +9,15 @@
 //! midi_check monitor     [--port NAME] [--seconds N]
 //! midi_check check-files --from DIR
 //! midi_check restore     --from DIR [--port NAME] [--gap-ms N]
+//! midi_check temporary   [--port NAME]
+//! midi_check burst       [--port NAME] [--gaps-ms 20,10,5,2]
 //! ```
+//!
+//! `temporary` reads the temporary patch with one RQ1, as the editor does
+//! when it connects (Task 20), and only reads. `burst` writes to the
+//! temporary patch: for each gap, it sends one single-parameter DT1 to every
+//! upper-tone parameter, reads the patch back to count how many arrived, and
+//! writes the original patch back.
 //!
 //! `--port` is part of the port name, "SH-201" by default. A backup folder
 //! holds `user-01.syx` to `user-32.syx`, such as the one
@@ -21,14 +29,25 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use midi_transport::{MidiTransport, MidirTransport, TransportError};
-use sh201_core::map::{PATCH_SPAN, PatchSlot, UserPatch};
+use sh201_core::map::{PATCH_SPAN, PatchBlock, PatchSlot, Tone, UserPatch, locate};
+use sh201_core::params::{Param, address, find, tone};
 use sh201_core::patch::Patch;
-use sh201_core::sysex::{DataRequest, DeviceId, Message, parse};
+use sh201_core::sysex::{DataRequest, DataSet, DeviceId, Message, parse};
 
 type CheckResult<T = ()> = Result<T, Box<dyn Error>>;
 
-const USAGE: &str = "usage: midi_check ports | backup | monitor | check-files | restore \
-                     [--port NAME] [--compare DIR] [--seconds N] [--from DIR] [--gap-ms N]";
+const USAGE: &str = "usage: midi_check ports | backup | monitor | check-files | restore | \
+                     temporary | burst [--port NAME] [--compare DIR] [--seconds N] [--from DIR] \
+                     [--gap-ms N] [--gaps-ms LIST]";
+const UPPER: PatchBlock = PatchBlock::Tone(Tone::Upper);
+/// The five knobs of the editor's live-editing slice (Task 20).
+const KNOBS: [&str; 5] = [
+    "filter_cutoff",
+    "filter_resonance",
+    "filter_env_depth",
+    "amp_level",
+    "amp_overdrive_drive",
+];
 const BLOCKS_PER_PATCH: usize = 22;
 /// The pause after each DT1 message of a restore, as in `usb_check`. The
 /// SH-201 itself sends its blocks about 24 ms apart (hardware session 2).
@@ -54,6 +73,7 @@ fn run() -> CheckResult {
     let mut seconds = 60;
     let mut from = None;
     let mut gap = RESTORE_GAP;
+    let mut gaps = vec![20, 10, 5, 2];
     while let Some(flag) = args.next() {
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
@@ -62,6 +82,9 @@ fn run() -> CheckResult {
             "--seconds" => seconds = value.parse()?,
             "--from" => from = Some(PathBuf::from(value)),
             "--gap-ms" => gap = Duration::from_millis(value.parse()?),
+            "--gaps-ms" => {
+                gaps = value.split(',').map(str::parse).collect::<Result<_, _>>()?;
+            }
             _ => return Err(format!("unknown option: {flag} {value}\n{USAGE}").into()),
         }
     }
@@ -78,8 +101,119 @@ fn run() -> CheckResult {
             let folder = from.ok_or("restore needs --from DIR")?;
             restore(&mut open(&port)?, &folder, gap)
         }
+        "temporary" => temporary(&mut open(&port)?),
+        "burst" => burst(&mut open(&port)?, &gaps),
         _ => Err(USAGE.into()),
     }
+}
+
+/// Reads the temporary patch with one RQ1, as the editor does when it
+/// connects, and shows the editor's five knobs.
+fn temporary(transport: &mut MidirTransport) -> CheckResult {
+    let start = Instant::now();
+    let patch = read_temporary(transport)?;
+    println!(
+        "read the temporary patch ({} blocks) in {} ms",
+        BLOCKS_PER_PATCH,
+        start.elapsed().as_millis()
+    );
+    for id in KNOBS {
+        let param = find(tone::PARAMS, id).ok_or("unknown parameter")?;
+        let value = patch.get(UPPER, param).ok_or("no value")?;
+        println!(
+            "  upper {:<22} {value:>4}  {}",
+            param.name,
+            param.format(value)
+        );
+    }
+    Ok(())
+}
+
+/// For each gap: writes one single-parameter DT1 to every upper-tone
+/// parameter, each a step away from its value, then reads the temporary
+/// patch back and counts the writes that arrived. The original patch is
+/// written back after each round.
+fn burst(transport: &mut MidirTransport, gaps: &[u64]) -> CheckResult {
+    let original = read_temporary(transport)?;
+    let params: Vec<&Param> = tone::PARAMS
+        .iter()
+        .filter(|param| param.max > param.min)
+        .collect();
+    // Every message is built before anything is sent, so a round cannot stop
+    // halfway on a value that does not fit.
+    let mut expected = original.clone();
+    let mut writes = Vec::new();
+    for param in &params {
+        let now = original.get(UPPER, param).ok_or("no value")?;
+        let value = if now < param.max {
+            (now + 1).max(param.min)
+        } else {
+            param.max - 1
+        };
+        expected.set(UPPER, param, value)?;
+        let data = param.encode(value).ok_or("value out of range")?;
+        let target = address(PatchSlot::Temporary, UPPER, param);
+        writes.push(DataSet::new(DeviceId::DEFAULT, target, data)?.to_bytes());
+    }
+    for &gap in gaps {
+        let start = Instant::now();
+        for write in &writes {
+            transport.send(write)?;
+            std::thread::sleep(Duration::from_millis(gap));
+        }
+        let took = start.elapsed().as_millis();
+        std::thread::sleep(PATCH_PAUSE);
+        let read = read_temporary(transport)?;
+        let arrived = params
+            .iter()
+            .filter(|param| read.get(UPPER, param) == expected.get(UPPER, param))
+            .count();
+        println!(
+            "gap {gap:>3} ms: {arrived} of {} writes arrived, sent in {took} ms",
+            params.len()
+        );
+        write_temporary(transport, &original)?;
+    }
+    let after = read_temporary(transport)?;
+    println!(
+        "the temporary patch is back as it was: {}",
+        if after == original { "yes" } else { "NO" }
+    );
+    Ok(())
+}
+
+/// The temporary patch, read with one RQ1. Only whole blocks of the
+/// temporary patch count, so a DT1 from Transmit Edit Data does not.
+fn read_temporary(transport: &mut MidirTransport) -> CheckResult<Patch> {
+    let request = DataRequest::new(DeviceId::DEFAULT, PatchSlot::Temporary.base(), PATCH_SPAN)?;
+    transport.send(&request.to_bytes())?;
+    let mut sets = Vec::new();
+    while sets.len() < BLOCKS_PER_PATCH {
+        let Some(message) = transport.receive(Duration::from_secs(1))? else {
+            break;
+        };
+        if let Ok(Message::DataSet(set)) = parse(&message)
+            && locate(set.address()).is_some_and(|location| {
+                location.slot == PatchSlot::Temporary
+                    && location.offset == 0
+                    && set.data().len() == location.block.size()
+            })
+        {
+            sets.push(set);
+        }
+    }
+    Ok(Patch::from_messages(PatchSlot::Temporary, &sets)?)
+}
+
+/// Writes a whole patch to the temporary patch, block by block, with the
+/// pauses of a restore.
+fn write_temporary(transport: &mut MidirTransport, patch: &Patch) -> CheckResult {
+    for message in patch.to_messages(PatchSlot::Temporary, DeviceId::DEFAULT) {
+        transport.send(&message.to_bytes())?;
+        std::thread::sleep(RESTORE_GAP);
+    }
+    std::thread::sleep(PATCH_PAUSE);
+    Ok(())
 }
 
 /// Reads the 32 files of a backup folder, and checks that each holds exactly
