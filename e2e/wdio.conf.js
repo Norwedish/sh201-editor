@@ -6,12 +6,15 @@
 // WebKitWebDriver (Debian/Ubuntu package webkitgtk-webdriver). Run with
 // `npm run e2e`; on a machine without a display, `xvfb-run -a npm run e2e`.
 
+import { mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+// The specs save their screenshots here; the folder is git-ignored.
+const screenshots = path.join(root, "e2e", "screenshots");
 const targetDir = process.env.CARGO_TARGET_DIR ?? path.join(root, "target");
 const executable = process.platform === "win32" ? "sh201-editor.exe" : "sh201-editor";
 
@@ -35,6 +38,8 @@ export const config = {
   mochaOpts: { ui: "bdd", timeout: 60000 },
 
   onPrepare: () => {
+    // saveScreenshot does not create missing folders, and a fresh checkout has none.
+    mkdirSync(screenshots, { recursive: true });
     const build = spawnSync("npm", ["run", "tauri", "build", "--", "--debug", "--no-bundle"], {
       cwd: root,
       stdio: "inherit",
