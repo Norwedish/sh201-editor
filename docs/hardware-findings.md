@@ -261,3 +261,18 @@ The logs stay local, in `captures/session-2/`.
   - **KEY FOLLOW (raw 44–84):** three CC values per step, with a wider middle step: CC 61–67 gives 64 (0).
   - **OSC1 Coarse Tune (raw 28–100) and Fine Tune (raw 14–114):** steps of one or two CC values, symmetric around CC 64, which falls in a middle step of three values. No simple formula gives every measured step, so the editor keeps the measured steps as tables (`sh201_core::cc`).
 - **HW-UNVERIFIED:** that OSC2's and the lower tone's parameters with the same ranges use the same steps.
+
+## Session 2 — 2026-12-14, part E: the editor with the SH-201 on Windows
+
+**Setup:** the owner's Windows PC, the SH-201 back on `Port_#0002.Hub_#0002` without a driver, and a Windows build of the editor at `bfffb62`.
+
+- **USB setup:** "Set up USB access" installed WinUSB again through a UAC prompt, and the editor connected.
+- **Patch read:** the five knobs showed the temporary patch at once.
+- **Editor to synth:** the owner dragged the knobs while playing, and the sound followed. The editor's 20 ms between parameter writes worked over WinUSB too.
+- **Synth to editor:** turning CUTOFF, RESONANCE and ENV DEPTH on the synth moved the editor's knobs. ENV DEPTH in its middle position showed 0, so the CC mapping of part D holds.
+- **Patch change:** choosing another patch on the synth made the editor read it again. The knobs showed 51, 60, +11, 100 and 100, the values `midi_check temporary` had read from that patch in part D.
+- **AMP Level:**
+  - **What the owner saw:** some jumps, which they put down to the synth's ageing, dirty potentiometers.
+  - **Why the editor shows them:** it shows what the synth sends and sends nothing back for incoming values, so the jumps are the synth's own values.
+  - **Another possible cause:** a first touch of a knob also replaces the stored value with the potentiometer's position.
+- **WinUSB:** it stayed bound after the test.

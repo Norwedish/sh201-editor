@@ -394,8 +394,9 @@ The setup and the undo themselves were tested with the owner in hardware session
   - the SH-201 answers an RQ1 for the temporary patch like one for a user patch: 22 blocks in 534 ms;
   - it took 64 of 64 single-parameter DT1s at gaps of 20, 10, 5 and 2 ms, so the 20 ms gap is safe with room to spare;
   - a panel knob sends its position as the CC value, which the SH-201 maps onto the parameter's range. The mapping was measured for the four kinds of range that have CCs and is kept in `sh201_core::cc`; the editor and the emulator both use it.
+- **Checked with the editor itself, on Windows over WinUSB (part E):** setup, patch read, knobs in both directions with the 20 ms gap, and a patch change on the synth.
 - **HW-UNVERIFIED:**
-  - the same write rates over WinUSB;
+  - write gaps below 20 ms over WinUSB;
   - that OSC2's and the lower tone's parameters map their CCs like the measured upper-tone ones with the same range.
 
 **Dependencies:** Tasks 10 and 19
