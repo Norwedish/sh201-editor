@@ -1,0 +1,20 @@
+[package]
+name = "win-pnp"
+description = "The SH-201's device nodes through Windows' PnP API, including nodes without a driver. The only crate with unsafe code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[target.'cfg(windows)'.dependencies]
+# Approved for Task 17. The version nusb already uses, so the build gains no
+# second copy.
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
+    "Win32_Foundation",
+] }
+
+[lints]
+workspace = true

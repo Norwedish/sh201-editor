@@ -9,7 +9,16 @@ export interface ConnectionOption {
   label: string;
 }
 
-export type Problem = "portNotFound" | "usbNotFound" | "busy" | "noReply" | "notAnSh201" | "lost" | "other";
+export type Problem =
+  | "portNotFound"
+  | "usbNotFound"
+  | "needsSetup"
+  | "otherDriver"
+  | "busy"
+  | "noReply"
+  | "notAnSh201"
+  | "lost"
+  | "other";
 
 export type Status =
   | { state: "disconnected" }
@@ -59,10 +68,19 @@ const FAILURES: Record<Problem, Description> = {
   },
   usbNotFound: {
     headline: "No SH-201 found on USB",
+    advice: "Connect the SH-201 by USB, switch it on, and connect again.",
+  },
+  needsSetup: {
+    headline: "The SH-201 has no USB driver yet",
     advice:
-      "Check that the SH-201 is connected by USB and switched on. If it is, Windows may not have a driver " +
-      "for it yet: the SH-201 needs Windows' own USB driver, WinUSB, set up once for each USB port you use. " +
-      "The setup guide explains how.",
+      "Windows has no driver for the SH-201 on this USB port. The editor uses Windows' own USB driver, " +
+      "WinUSB, which has to be set up once for each USB port you use. The setup guide explains how.",
+  },
+  otherDriver: {
+    headline: "The SH-201 uses another driver",
+    advice:
+      "Windows runs another driver for the SH-201, so the editor cannot reach it over USB. The editor " +
+      "leaves that driver alone. If the SH-201 shows up as a MIDI port, choose that port instead.",
   },
   busy: {
     headline: "Another program is using the SH-201",

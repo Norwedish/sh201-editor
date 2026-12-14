@@ -2747,6 +2747,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "usb-transport",
+ "win-pnp",
 ]
 
 [[package]]
@@ -3824,6 +3825,13 @@ dependencies = [
  "thiserror 2.0.21",
  "windows",
  "windows-core",
+]
+
+[[package]]
+name = "win-pnp"
+version = "0.1.0"
+dependencies = [
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

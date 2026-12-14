@@ -9,6 +9,7 @@ use midi_transport::{MidiTransport, MidirTransport, TransportError};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use usb_transport::UsbMidiTransport;
+use win_pnp::{DeviceNode, Driver};
 
 use crate::emulator::EmulatorTransport;
 use crate::session::{Session, SessionError, Status};
@@ -204,8 +205,7 @@ impl Connection {
     fn open(&self, target: &Target) -> Result<Box<dyn MidiTransport + Send>, SessionError> {
         Ok(match target {
             Target::Usb => Box::new(UsbMidiTransport::open().map_err(|error| match error {
-                // nusb does not list an SH-201 without a WinUSB driver either.
-                TransportError::PortNotFound(_) => SessionError::UsbNotFound,
+                TransportError::PortNotFound(_) => usb_not_found(),
                 error => SessionError::Transport(error),
             })?),
             Target::Midi(port) => Box::new(MidirTransport::open(port, port)?),
@@ -215,6 +215,40 @@ impl Connection {
             }
         })
     }
+}
+
+/// Why nusb found no SH-201. nusb lists only an SH-201 that runs WinUSB,
+/// but Windows' PnP API also shows one without a driver or with another one.
+#[cfg(windows)]
+fn usb_not_found() -> SessionError {
+    win_pnp::present_sh201_nodes().map_or(SessionError::UsbNotFound, |nodes| diagnose(&nodes))
+}
+
+#[cfg(not(windows))]
+fn usb_not_found() -> SessionError {
+    SessionError::UsbNotFound
+}
+
+/// Sorts what the PnP API reports about the SH-201's nodes into the reason
+/// it could not be opened. A node without a driver comes first, because the
+/// setup helps there.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn diagnose(nodes: &[DeviceNode]) -> SessionError {
+    if nodes.iter().any(|node| node.driver == Driver::None) {
+        return SessionError::UsbNeedsSetup;
+    }
+    let other_driver = nodes.iter().find_map(|node| match &node.driver {
+        Driver::Other(service) => Some(service.clone()),
+        Driver::None | Driver::WinUsb => None,
+    });
+    if let Some(service) = other_driver {
+        return SessionError::UsbOtherDriver(service);
+    }
+    // What is left runs WinUSB.
+    nodes
+        .iter()
+        .find_map(|node| node.problem)
+        .map_or(SessionError::UsbNotFound, SessionError::UsbDeviceProblem)
 }
 
 /// The emulator is offered in debug builds, or when `SH201_EMULATOR` is set.
@@ -360,6 +394,53 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    fn sh201_node(driver: Driver, problem: Option<u32>) -> DeviceNode {
+        DeviceNode {
+            instance_id: r"USB\VID_0582&PID_00AD\8&1B878445&0&2".to_string(),
+            location: Some("Port_#0002.Hub_#0002".to_string()),
+            driver,
+            problem,
+        }
+    }
+
+    #[test]
+    fn no_sh201_node_means_it_is_not_plugged_in() {
+        assert_eq!(diagnose(&[]), SessionError::UsbNotFound);
+    }
+
+    #[test]
+    fn an_sh201_without_a_driver_needs_the_setup() {
+        assert_eq!(
+            diagnose(&[sh201_node(Driver::None, Some(28))]),
+            SessionError::UsbNeedsSetup
+        );
+    }
+
+    #[test]
+    fn an_sh201_with_another_driver_is_named() {
+        assert_eq!(
+            diagnose(&[sh201_node(Driver::Other("usbaudio".to_string()), None)]),
+            SessionError::UsbOtherDriver("usbaudio".to_string())
+        );
+    }
+
+    #[test]
+    fn a_node_without_a_driver_comes_first() {
+        let nodes = [
+            sh201_node(Driver::Other("usbaudio".to_string()), None),
+            sh201_node(Driver::None, Some(28)),
+        ];
+        assert_eq!(diagnose(&nodes), SessionError::UsbNeedsSetup);
+    }
+
+    #[test]
+    fn winusb_with_a_problem_reports_the_problem_code() {
+        assert_eq!(
+            diagnose(&[sh201_node(Driver::WinUsb, Some(10))]),
+            SessionError::UsbDeviceProblem(10)
+        );
     }
 
     #[test]

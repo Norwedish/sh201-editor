@@ -22,7 +22,17 @@ group("describe", () => {
   });
 
   it("gives advice for every problem and keeps the detail", () => {
-    const problems: Problem[] = ["portNotFound", "usbNotFound", "busy", "noReply", "notAnSh201", "lost", "other"];
+    const problems: Problem[] = [
+      "portNotFound",
+      "usbNotFound",
+      "needsSetup",
+      "otherDriver",
+      "busy",
+      "noReply",
+      "notAnSh201",
+      "lost",
+      "other",
+    ];
     for (const problem of problems) {
       const description = describe({ state: "failed", problem, detail: "the detail" });
       expect(description.headline).not.toBe("");
@@ -31,10 +41,22 @@ group("describe", () => {
     }
   });
 
-  it("points to the WinUSB setup when no SH-201 is found on USB", () => {
+  it("asks to plug in the SH-201 when none is on USB", () => {
     const advice = describe({ state: "failed", problem: "usbNotFound", detail: "" }).advice;
+    expect(advice).toContain("Connect the SH-201 by USB");
+  });
+
+  it("points to the WinUSB setup when the SH-201 has no driver", () => {
+    const advice = describe({ state: "failed", problem: "needsSetup", detail: "" }).advice;
     expect(advice).toContain("WinUSB");
+    expect(advice).toContain("once for each USB port");
     expect(advice).toContain("setup guide");
+  });
+
+  it("leaves another driver alone and suggests its MIDI port", () => {
+    const advice = describe({ state: "failed", problem: "otherDriver", detail: "" }).advice;
+    expect(advice).toContain("leaves that driver alone");
+    expect(advice).toContain("MIDI port");
   });
 
   it("suggests refreshing the list when a MIDI port is gone", () => {

@@ -76,7 +76,7 @@ Work starts on two tracks at once:
 
 ### Phase 3: Editor app
 - [x] Task 18: Tauri skeleton and frontend prototype (Svelte vs Solid, knob performance)
-- [ ] Task 19: Connection flow (done apart from detecting a driverless SH-201 on Windows, which waits for the decision on `unsafe` code in Task 17, and the link to the setup guide of Task 27)
+- [ ] Task 19: Connection flow (done apart from the link to the setup guide of Task 27; the "no driver yet" message still needs a check with the SH-201 on the Windows PC)
 - [ ] Task 20: Live-editing vertical slice (five knobs end to end)
 - [ ] Task 21: Front panel, tone sections
 - [ ] Task 22: Front panel, common, EXT IN, effects and arpeggio common

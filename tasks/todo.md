@@ -313,6 +313,8 @@ In the same session, on the laptop (Zorin OS):
 **Verification:**
 - [ ] A manual run on Windows 11 with Secure Boot and Memory Integrity on, documented in the PR.
 
+**Unsafe code (the owner's decision of 2026-12-14):** the SetupAPI and Configuration Manager calls need `unsafe`. It is allowed in one module of one crate, `crates/win-pnp`, and nowhere else. Every unsafe block there holds one call and says why it is sound, enforced by `clippy::undocumented_unsafe_blocks` and `clippy::multiple_unsafe_ops_per_block`. The helper and the app use only its safe functions. Finding the SH-201's nodes is done (for Task 19); installing and undoing WinUSB are next.
+
 **Dependencies:** Tasks 14 and 16
 **Files:** set by the design, at most five
 **Scope:** M
@@ -352,8 +354,8 @@ In the same session, on the laptop (Zorin OS):
 **Verification:**
 - [x] A WebdriverIO smoke test against the emulator: connect, a simulated unplug, and a reconnect. It runs on Linux in CI and saves screenshots as an artifact.
 
-**Status:** done apart from two parts that wait for other work:
-- **Driverless SH-201 on Windows:** detecting it needs the PnP API (CfgMgr32 or SetupAPI through `windows-sys`), and so `unsafe` code. The same calls are needed by Task 17, so the decision on `unsafe` there covers this too. Until then, "SH-201 (USB) not found" explains both causes: not connected, or no WinUSB driver yet.
+**Status:** done apart from the link to the setup guide.
+- **Driverless SH-201 on Windows:** when nusb finds no SH-201, the app asks Windows' PnP API through `crates/win-pnp`, and tells apart "not plugged in", "no driver yet" (the WinUSB setup), "another driver" (left alone) and "WinUSB with a problem code". The PnP calls were checked on the owner's Windows PC (the `pnp_list` example and the crate's tests). HW-UNVERIFIED: the "no driver yet" message with the SH-201 itself plugged in, at the next Windows hardware session.
 - **Link to the setup guide:** the errors name the guide, which Task 27 writes. How the app opens it (a web page through Tauri's opener plugin, or a page inside the app) is still open.
 
 **Dependencies:** Tasks 12 and 18. The USB transport is plugged in when Task 16 is ready. Approved by the owner on 2026-12-14: `serde`, Vitest, and for the smoke test WebdriverIO, `tauri-driver` and WebKitWebDriver, with the smoke test running on Linux in CI first. The owner chose to do hardware session 2 before this task.

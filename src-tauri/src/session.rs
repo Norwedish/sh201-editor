@@ -51,9 +51,13 @@ pub enum Status {
 pub enum Problem {
     /// The MIDI port is not there (any more).
     PortNotFound,
-    /// No SH-201 that the app can open is on USB. On Windows that also
-    /// covers an SH-201 that has no WinUSB driver yet.
+    /// No SH-201 is plugged in by USB.
     UsbNotFound,
+    /// Windows: the SH-201 is plugged in but has no driver, so the WinUSB
+    /// setup is needed (for this USB port).
+    NeedsSetup,
+    /// Windows: the SH-201 runs another driver, which the app leaves alone.
+    OtherDriver,
     /// Another program has the device open.
     Busy,
     /// The port opened, but nothing answered the identity request.
@@ -70,6 +74,11 @@ pub enum Problem {
 pub enum SessionError {
     Transport(TransportError),
     UsbNotFound,
+    UsbNeedsSetup,
+    /// The SH-201 runs the driver with this service name.
+    UsbOtherDriver(String),
+    /// The SH-201 runs WinUSB, but Windows reports this problem code.
+    UsbDeviceProblem(u32),
     NoReply,
     NotAnSh201,
 }
@@ -80,8 +89,10 @@ impl SessionError {
             Self::Transport(TransportError::PortNotFound(_)) => Problem::PortNotFound,
             Self::Transport(TransportError::Busy) => Problem::Busy,
             Self::Transport(TransportError::Disconnected) => Problem::Lost,
-            Self::Transport(_) => Problem::Other,
+            Self::Transport(_) | Self::UsbDeviceProblem(_) => Problem::Other,
             Self::UsbNotFound => Problem::UsbNotFound,
+            Self::UsbNeedsSetup => Problem::NeedsSetup,
+            Self::UsbOtherDriver(_) => Problem::OtherDriver,
             Self::NoReply => Problem::NoReply,
             Self::NotAnSh201 => Problem::NotAnSh201,
         }
@@ -99,7 +110,15 @@ impl fmt::Display for SessionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Transport(error) => write!(f, "{error}"),
-            Self::UsbNotFound => write!(f, "no SH-201 that the app can open was found on USB"),
+            Self::UsbNotFound => write!(f, "no SH-201 was found on USB"),
+            Self::UsbNeedsSetup => write!(f, "the SH-201 is plugged in, but has no driver"),
+            Self::UsbOtherDriver(service) => {
+                write!(f, "the SH-201 runs the driver {service:?}, not WinUSB")
+            }
+            Self::UsbDeviceProblem(code) => write!(
+                f,
+                "the SH-201 runs WinUSB, but Windows reports problem code {code}"
+            ),
             Self::NoReply => write!(f, "nothing answered the identity request"),
             Self::NotAnSh201 => write!(f, "the device that answered is not an SH-201"),
         }
@@ -366,6 +385,12 @@ mod tests {
             Problem::PortNotFound
         );
         assert_eq!(SessionError::UsbNotFound.problem(), Problem::UsbNotFound);
+        assert_eq!(SessionError::UsbNeedsSetup.problem(), Problem::NeedsSetup);
+        assert_eq!(
+            SessionError::UsbOtherDriver("usbaudio".into()).problem(),
+            Problem::OtherDriver
+        );
+        assert_eq!(SessionError::UsbDeviceProblem(10).problem(), Problem::Other);
         assert_eq!(
             SessionError::Transport(TransportError::Busy).problem(),
             Problem::Busy
