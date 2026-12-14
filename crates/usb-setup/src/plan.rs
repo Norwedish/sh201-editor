@@ -83,6 +83,16 @@ pub fn undo_step(node: &DeviceNode) -> UndoStep {
     }
 }
 
+/// `text` with a capital first letter, for a message that starts with a
+/// node's name, such as "the SH-201 at Port_#0002.Hub_#0002".
+pub fn sentence(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
 /// How a run ended, from best to worst. When there are several SH-201
 /// nodes, the worst outcome decides the exit code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -231,6 +241,15 @@ mod tests {
             Outcome::NeedsAdmin
         );
         assert_eq!(Outcome::ALL.map(Outcome::exit_code), [0, 2, 3, 4, 5, 6, 1]);
+    }
+
+    #[test]
+    fn starts_a_sentence_with_a_capital() {
+        assert_eq!(
+            sentence("the SH-201 at Port_#0002"),
+            "The SH-201 at Port_#0002"
+        );
+        assert_eq!(sentence(""), "");
     }
 
     #[test]

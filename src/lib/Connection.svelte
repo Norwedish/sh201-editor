@@ -4,6 +4,7 @@
     EMULATOR,
     USB,
     connect,
+    connectButtonLabel,
     connectionOptions,
     connectionStatus,
     describe,
@@ -15,14 +16,15 @@
     unplugEmulator,
     type ConnectionOption,
     type StatusUpdate,
+    type Task,
   } from "./connection";
 
   // Raw state: both are only ever replaced as a whole.
   let options: ConnectionOption[] = $state.raw([]);
   let selected = $state("");
   let latest: StatusUpdate = $state.raw({ seq: 0, status: { state: "disconnected" } });
-  /** A command is running. */
-  let busy = $state(false);
+  /** The command that is running, if any. */
+  let task: Task = $state(null);
   /** The option of the last connection attempt. */
   let attempted = $state("");
   /** What the last USB setup said, until the next connection attempt. */
@@ -31,6 +33,7 @@
   const status = $derived(latest.status);
   const description = $derived(describe(status));
   const connected = $derived(status.state === "connected");
+  const busy = $derived(task !== null);
   const connecting = $derived(busy || status.state === "connecting");
   const needsSetup = $derived(status.state === "failed" && status.problem === "needsSetup");
 
@@ -57,7 +60,7 @@
   }
 
   async function connectOrDisconnect() {
-    busy = true;
+    task = "connect";
     setupMessage = "";
     try {
       if (connected) {
@@ -69,13 +72,13 @@
     } catch (error) {
       commandFailed(error);
     } finally {
-      busy = false;
+      task = null;
     }
   }
 
   /** Runs the WinUSB setup, which shows Windows' UAC prompt, and connects when it worked. */
   async function setUp() {
-    busy = true;
+    task = "setup";
     setupMessage = "Waiting for your permission in Windows' prompt…";
     try {
       const result = await setUpUsb();
@@ -89,7 +92,7 @@
       setupMessage = "";
       commandFailed(error);
     } finally {
-      busy = false;
+      task = null;
     }
   }
 
@@ -121,7 +124,7 @@
       onclick={connectOrDisconnect}
       disabled={connecting || (!connected && selected === "")}
     >
-      {connected ? "Disconnect" : connecting ? "Connecting…" : "Connect"}
+      {connectButtonLabel(status, task)}
     </button>
     {#if connected && attempted === EMULATOR}
       <button type="button" id="unplug-button" onclick={unplugEmulator}>Simulate unplugging</button>

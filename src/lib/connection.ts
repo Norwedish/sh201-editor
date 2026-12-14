@@ -64,6 +64,16 @@ export const setUpUsb = () => invoke<UsbSetup>("set_up_usb");
 export const onStatus = (handler: (update: StatusUpdate) => void): Promise<UnlistenFn> =>
   listen<StatusUpdate>("connection-status", (event) => handler(event.payload));
 
+/** What the connection panel is busy with, if anything. */
+export type Task = "connect" | "setup" | null;
+
+/** The connect button's text: it says "Connecting…" only while a connection is being made. */
+export function connectButtonLabel(status: Status, task: Task): string {
+  if (status.state === "connected") return "Disconnect";
+  if (task === "connect" || status.state === "connecting") return "Connecting…";
+  return "Connect";
+}
+
 /** The later of two updates: an update that arrives late must not win. */
 export function newest(current: StatusUpdate, update: StatusUpdate): StatusUpdate {
   return update.seq > current.seq ? update : current;

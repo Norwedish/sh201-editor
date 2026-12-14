@@ -1,6 +1,6 @@
 //! The actions, carried out with Windows' PnP API through win-pnp.
 
-use usb_setup::plan::{Action, Outcome, SetupStep, UndoStep, setup_step, undo_step};
+use usb_setup::plan::{Action, Outcome, SetupStep, UndoStep, sentence, setup_step, undo_step};
 use win_pnp::{DeviceNode, Driver, PnpError};
 
 pub fn perform(action: Action) -> Outcome {
@@ -26,7 +26,10 @@ fn set_up(node: &DeviceNode) -> Outcome {
         SetupStep::Install => install(node, &name),
         SetupStep::AlreadySetUp => already_set_up(node, &name),
         SetupStep::OtherDriver(service) => {
-            println!("{name} runs the driver {service:?}. The setup leaves it alone.");
+            println!(
+                "{} runs the driver {service:?}. The setup leaves it alone.",
+                sentence(&name)
+            );
             Outcome::OtherDriver
         }
         SetupStep::Skip => Outcome::Done,
@@ -63,7 +66,10 @@ fn install(node: &DeviceNode, name: &str) -> Outcome {
             Outcome::Failed
         }
         None => {
-            eprintln!("{name} went away during the setup. Plug it in again and repeat it.");
+            eprintln!(
+                "{} went away during the setup. Plug it in again and repeat it.",
+                sentence(name)
+            );
             Outcome::Failed
         }
     }
@@ -72,11 +78,14 @@ fn install(node: &DeviceNode, name: &str) -> Outcome {
 fn already_set_up(node: &DeviceNode, name: &str) -> Outcome {
     match node.problem {
         None => {
-            println!("{name} is set up already: it runs WinUSB.");
+            println!("{} is set up already: it runs WinUSB.", sentence(name));
             Outcome::Done
         }
         Some(problem) => {
-            eprintln!("{name} runs WinUSB, but Windows reports problem code {problem}.");
+            eprintln!(
+                "{} runs WinUSB, but Windows reports problem code {problem}.",
+                sentence(name)
+            );
             Outcome::Failed
         }
     }
@@ -109,8 +118,9 @@ fn undo() -> Outcome {
                 }
             },
             UndoStep::OtherBinding(inf) => println!(
-                "{name} runs WinUSB through {inf}, which another tool such as Zadig \
-                 installed. Undo that with the same tool."
+                "{} runs WinUSB through {inf}, which another tool such as Zadig \
+                 installed. Undo that with the same tool.",
+                sentence(&name)
             ),
             UndoStep::Nothing => {}
         }
@@ -148,8 +158,10 @@ fn check() -> Outcome {
             SetupStep::Install => match win_pnp::winusb_driver(&node.instance_id) {
                 Ok(driver) => {
                     println!(
-                        "{name} has no driver. The setup would install \"{}\" from {}.",
-                        driver.description, driver.inf_file
+                        "{} has no driver. The setup would install \"{}\" from {}.",
+                        sentence(&name),
+                        driver.description,
+                        driver.inf_file
                     );
                     Outcome::Done
                 }
@@ -157,7 +169,10 @@ fn check() -> Outcome {
             },
             SetupStep::AlreadySetUp => already_set_up(node, &name),
             SetupStep::OtherDriver(service) => {
-                println!("{name} runs the driver {service:?}. The setup would leave it alone.");
+                println!(
+                    "{} runs the driver {service:?}. The setup would leave it alone.",
+                    sentence(&name)
+                );
                 Outcome::OtherDriver
             }
             SetupStep::Skip => Outcome::Done,

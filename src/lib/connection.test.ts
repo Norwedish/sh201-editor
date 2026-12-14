@@ -1,5 +1,14 @@
 import { describe as group, expect, it } from "vitest";
-import { describe, describeSetup, newest, type Problem, type StatusUpdate, type UsbSetup } from "./connection";
+import {
+  connectButtonLabel,
+  describe,
+  describeSetup,
+  newest,
+  type Problem,
+  type Status,
+  type StatusUpdate,
+  type UsbSetup,
+} from "./connection";
 
 group("describe", () => {
   it("says when nothing is connected", () => {
@@ -91,6 +100,25 @@ group("describeSetup", () => {
       expect(describeSetup(result)).toContain("setup guide");
       expect(describeSetup(result)).toContain("MIDI interface");
     }
+  });
+});
+
+group("connectButtonLabel", () => {
+  const needsSetup: Status = { state: "failed", problem: "needsSetup", detail: "" };
+
+  it("offers to disconnect when connected", () => {
+    const connected: Status = { state: "connected", connection: "SH-201 (USB)", deviceId: 0x10, revision: [0, 3, 0, 0] };
+    expect(connectButtonLabel(connected, null)).toBe("Disconnect");
+  });
+
+  it("says connecting only while a connection is being made", () => {
+    expect(connectButtonLabel(needsSetup, "connect")).toBe("Connecting…");
+    expect(connectButtonLabel({ state: "connecting", connection: "SH-201 (USB)" }, "setup")).toBe("Connecting…");
+  });
+
+  it("keeps saying connect while the USB setup waits for Windows", () => {
+    expect(connectButtonLabel(needsSetup, "setup")).toBe("Connect");
+    expect(connectButtonLabel({ state: "disconnected" }, null)).toBe("Connect");
   });
 });
 
