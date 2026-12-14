@@ -69,6 +69,7 @@ crates/sh201-emulator/    virtual SH-201 for tests
 crates/midi-transport/    MidiTransport trait + midir implementation
 crates/usb-transport/     userspace USB-MIDI over WinUSB with nusb (Windows)
 crates/win-pnp/           the SH-201's device nodes through Windows' PnP API (the only unsafe code)
+crates/usb-setup/         sh201-usb-setup.exe: the WinUSB setup helper and its undo
 src-tauri/                Tauri backend (commands)
 src/                      frontend (panel UI)
 tools/                    hardware discovery scripts

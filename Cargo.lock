@@ -3540,6 +3540,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "usb-setup"
+version = "0.1.0"
+dependencies = [
+ "win-pnp",
+]
+
+[[package]]
 name = "usb-transport"
 version = "0.1.0"
 dependencies = [

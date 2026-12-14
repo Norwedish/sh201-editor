@@ -69,7 +69,7 @@ Work starts on two tracks at once:
 - [x] Task 14: WinUSB setup design and security review (approved by the owner on 2026-12-13)
 - [x] Task 15: Windows USB spike (hardware session 2, done on 2026-12-14; USB crate: nusb)
 - [ ] Task 16: `UsbMidiTransport` over nusb (code and mock tests done; the hardware backup and restore is part of Checkpoint C)
-- [ ] Task 17: WinUSB setup helper with undo
+- [ ] Task 17: WinUSB setup helper with undo (code written and the read-only steps checked; the setup and the undo themselves are tested with the owner, with UAC and the SH-201 on the PC)
 
 ### Checkpoint C
 - [ ] Backup and restore pass over the loopback (CI), over ALSA on Linux, and over WinUSB on Windows (hardware).

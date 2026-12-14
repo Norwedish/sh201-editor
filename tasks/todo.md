@@ -313,10 +313,16 @@ In the same session, on the laptop (Zorin OS):
 **Verification:**
 - [ ] A manual run on Windows 11 with Secure Boot and Memory Integrity on, documented in the PR.
 
-**Unsafe code (the owner's decision of 2026-12-14):** the SetupAPI and Configuration Manager calls need `unsafe`. It is allowed in one module of one crate, `crates/win-pnp`, and nowhere else. Every unsafe block there holds one call and says why it is sound, enforced by `clippy::undocumented_unsafe_blocks` and `clippy::multiple_unsafe_ops_per_block`. The helper and the app use only its safe functions. Finding the SH-201's nodes is done (for Task 19); installing and undoing WinUSB are next.
+**Unsafe code (the owner's decision of 2026-12-14):** the SetupAPI and Configuration Manager calls need `unsafe`. It is allowed in one module of one crate, `crates/win-pnp`, and nowhere else. Every unsafe block there holds one call and says why it is sound, enforced by `clippy::undocumented_unsafe_blocks` and `clippy::multiple_unsafe_ops_per_block`. The helper and the app use only its safe functions.
+
+**Status (2026-12-14):** the helper is written: `sh201-usb-setup` (setup), `--undo` and `--check` (read-only), with exit codes for the editor. The decisions are pure functions with tests: only the exact hardware ID, never replace a driver, and undo only a binding from Windows' own `winusb.inf` (not one made with Zadig). Checked on the owner's PC without administrator rights:
+- the SetupAPI sequence finds "WinUsb Device" (`C:\Windows\INF\winusb.inf`, section `WINUSB`) for the SH-201's node, which has no setup class (the `winusb_driver` example);
+- `--help`, `--check` and the exit code for a wrong argument.
+
+Still to do, with the owner: the setup and the undo themselves (administrator rights, UAC, the SH-201 on the PC), and how the editor starts the helper with a UAC prompt.
 
 **Dependencies:** Tasks 14 and 16
-**Files:** set by the design, at most five
+**Files:** `crates/win-pnp/src/sys/setupapi.rs`, `crates/win-pnp/src/sys/cfgmgr.rs`, `crates/usb-setup/src/main.rs`, `crates/usb-setup/src/plan.rs`, `crates/usb-setup/src/run.rs`
 **Scope:** M
 
 ### Checkpoint C

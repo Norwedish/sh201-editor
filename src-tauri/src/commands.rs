@@ -399,8 +399,11 @@ mod tests {
     fn sh201_node(driver: Driver, problem: Option<u32>) -> DeviceNode {
         DeviceNode {
             instance_id: r"USB\VID_0582&PID_00AD\8&1B878445&0&2".to_string(),
+            present: true,
+            hardware_ids: vec![r"USB\VID_0582&PID_00AD".to_string()],
             location: Some("Port_#0002.Hub_#0002".to_string()),
             driver,
+            driver_inf: None,
             problem,
         }
     }

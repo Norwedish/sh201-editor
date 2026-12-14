@@ -8,6 +8,12 @@ pub const SH201_DEVICE_ID: &str = r"USB\VID_0582&PID_00AD";
 
 /// The service name of Windows' WinUSB driver.
 const WINUSB_SERVICE: &str = "WinUSB";
+/// Windows' own INF for WinUSB, and the install section of its generic
+/// "WinUsb Device" model.
+pub(crate) const WINUSB_INF: &str = "winusb.inf";
+const WINUSB_SECTION: &str = "WINUSB";
+/// Windows' error code for missing administrator rights.
+const ERROR_ACCESS_DENIED: u32 = 5;
 
 /// A device node, as the PnP API reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,12 +21,40 @@ pub struct DeviceNode {
     /// Such as `USB\VID_0582&PID_00AD\8&1B878445&0&2`. The part after the
     /// last backslash depends on the USB port.
     pub instance_id: String,
+    /// Whether the device is plugged in. Windows keeps the nodes of devices
+    /// that were plugged in before.
+    pub present: bool,
+    /// Such as `USB\VID_0582&PID_00AD&REV_0100` and `USB\VID_0582&PID_00AD`.
+    pub hardware_ids: Vec<String>,
     /// Where it is plugged in, such as `Port_#0002.Hub_#0002`.
     pub location: Option<String>,
     pub driver: Driver,
+    /// The INF the driver was installed from, such as `winusb.inf`, or
+    /// `oem12.inf` for a driver package that another tool added.
+    pub driver_inf: Option<String>,
     /// Windows' problem code, if the node has one. 28 means that no driver
     /// is installed.
     pub problem: Option<u32>,
+}
+
+impl DeviceNode {
+    /// Whether one of the node's hardware IDs is exactly the SH-201's.
+    pub fn has_sh201_hardware_id(&self) -> bool {
+        self.hardware_ids
+            .iter()
+            .any(|id| id.eq_ignore_ascii_case(SH201_DEVICE_ID))
+    }
+
+    /// Whether the node runs WinUSB from Windows' own `winusb.inf`, as the
+    /// setup installs it. A binding made with Zadig comes from an INF of
+    /// Zadig's own, and is not ours to undo.
+    pub fn is_our_winusb_binding(&self) -> bool {
+        self.driver == Driver::WinUsb
+            && self
+                .driver_inf
+                .as_deref()
+                .is_some_and(|inf| inf.eq_ignore_ascii_case(WINUSB_INF))
+    }
 }
 
 /// The driver a device node runs.
@@ -52,17 +86,53 @@ pub fn is_sh201(instance_id: &str) -> bool {
         .is_some_and(|(device, _)| device.eq_ignore_ascii_case(SH201_DEVICE_ID))
 }
 
-/// A Configuration Manager call that failed.
+/// Whether `ids` holds `id`. Device instance IDs are not case-sensitive, and
+/// Windows' list of all nodes can spell an ID differently from its list of
+/// the nodes that are plugged in.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn lists_id(ids: &[String], id: &str) -> bool {
+    ids.iter().any(|listed| listed.eq_ignore_ascii_case(id))
+}
+
+/// Whether a driver from a driver list is the generic "WinUsb Device" of
+/// Windows' own `winusb.inf`, at `expected_inf`. It is recognised by its
+/// install section, because the description is translated.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn is_winusb_model(section: &str, inf_file: &str, expected_inf: &str) -> bool {
+    section.eq_ignore_ascii_case(WINUSB_SECTION) && inf_file.eq_ignore_ascii_case(expected_inf)
+}
+
+/// A Windows call that failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PnpError {
-    pub call: &'static str,
-    /// The `CONFIGRET` code it returned.
-    pub code: u32,
+pub enum PnpError {
+    /// A Configuration Manager call, with the `CONFIGRET` code it returned.
+    ConfigManager { call: &'static str, code: u32 },
+    /// A SetupAPI call, with Windows' error code.
+    Setup { call: &'static str, code: u32 },
+    /// Windows' `winusb.inf` offered no "WinUsb Device" for the device.
+    NoWinUsbDriver,
+}
+
+impl PnpError {
+    /// Whether the call needed administrator rights.
+    pub fn is_access_denied(&self) -> bool {
+        matches!(
+            self,
+            Self::Setup {
+                code: ERROR_ACCESS_DENIED,
+                ..
+            }
+        )
+    }
 }
 
 impl fmt::Display for PnpError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} failed (CONFIGRET {})", self.call, self.code)
+        match self {
+            Self::ConfigManager { call, code } => write!(f, "{call} failed (CONFIGRET {code})"),
+            Self::Setup { call, code } => write!(f, "{call} failed (Windows error {code})"),
+            Self::NoWinUsbDriver => write!(f, "winusb.inf offered no WinUSB driver for the device"),
+        }
     }
 }
 
@@ -140,13 +210,74 @@ mod tests {
 
     #[test]
     fn errors_name_the_call_and_its_code() {
-        let error = PnpError {
+        let config_manager = PnpError::ConfigManager {
             call: "CM_Locate_DevNodeW",
             code: 13,
         };
         assert_eq!(
-            error.to_string(),
+            config_manager.to_string(),
             "CM_Locate_DevNodeW failed (CONFIGRET 13)"
         );
+        let setup = PnpError::Setup {
+            call: "DiInstallDevice",
+            code: 5,
+        };
+        assert_eq!(
+            setup.to_string(),
+            "DiInstallDevice failed (Windows error 5)"
+        );
+        assert!(setup.is_access_denied());
+        assert!(!config_manager.is_access_denied());
+    }
+
+    fn node(driver: Driver, driver_inf: Option<&str>) -> DeviceNode {
+        DeviceNode {
+            instance_id: r"USB\VID_0582&PID_00AD\8&1B878445&0&2".to_string(),
+            present: true,
+            hardware_ids: vec![
+                r"USB\VID_0582&PID_00AD&REV_0100".to_string(),
+                r"USB\VID_0582&PID_00AD".to_string(),
+            ],
+            location: Some("Port_#0002.Hub_#0002".to_string()),
+            driver,
+            driver_inf: driver_inf.map(str::to_string),
+            problem: None,
+        }
+    }
+
+    #[test]
+    fn checks_for_the_exact_hardware_id() {
+        assert!(node(Driver::None, None).has_sh201_hardware_id());
+        let mut other = node(Driver::None, None);
+        other.hardware_ids = vec![r"USB\VID_0582&PID_00AD&MI_02".to_string()];
+        assert!(!other.has_sh201_hardware_id());
+        other.hardware_ids.clear();
+        assert!(!other.has_sh201_hardware_id());
+    }
+
+    #[test]
+    fn only_a_winusb_binding_through_winusb_inf_is_ours() {
+        assert!(node(Driver::WinUsb, Some("winusb.inf")).is_our_winusb_binding());
+        assert!(node(Driver::WinUsb, Some("WINUSB.INF")).is_our_winusb_binding());
+        // Zadig installs WinUSB through an INF of its own.
+        assert!(!node(Driver::WinUsb, Some("oem12.inf")).is_our_winusb_binding());
+        assert!(!node(Driver::None, None).is_our_winusb_binding());
+    }
+
+    #[test]
+    fn finds_an_instance_id_in_any_case() {
+        // Windows' two device lists can spell the same ID differently.
+        let present = vec![r"USB\VID_0582&PID_00AD\8&1B878445&0&2".to_string()];
+        assert!(lists_id(&present, r"USB\VID_0582&PID_00AD\8&1b878445&0&2"));
+        assert!(!lists_id(&present, r"USB\VID_0582&PID_00AD\8&1b878445&0&3"));
+    }
+
+    #[test]
+    fn recognises_the_winusb_model_of_winusb_inf() {
+        let inf = r"C:\Windows\INF\winusb.inf";
+        assert!(is_winusb_model("WINUSB", inf, inf));
+        assert!(is_winusb_model("winusb", r"c:\windows\inf\WINUSB.INF", inf));
+        assert!(!is_winusb_model("ADB", inf, inf));
+        assert!(!is_winusb_model("WINUSB", r"C:\Users\x\winusb.inf", inf));
     }
 }

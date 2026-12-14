@@ -1,0 +1,18 @@
+[package]
+name = "usb-setup"
+description = "sh201-usb-setup.exe: lets Windows use its own WinUSB driver for the SH-201, and undoes that again (docs/design/winusb-setup.md)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "sh201-usb-setup"
+path = "src/main.rs"
+
+[dependencies]
+win-pnp = { path = "../win-pnp" }
+
+[lints]
+workspace = true

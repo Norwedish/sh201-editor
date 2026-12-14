@@ -3,6 +3,7 @@ members = [
     "crates/midi-transport",
     "crates/sh201-core",
     "crates/sh201-emulator",
+    "crates/usb-setup",
     "crates/usb-transport",
     "crates/win-pnp",
     "src-tauri",
