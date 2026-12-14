@@ -64,10 +64,10 @@ Work starts on two tracks at once:
 - [x] Core and emulator tests pass in CI on both platforms.
 
 ### Phase 2: Transports
-- [x] Task 12: `MidiTransport` trait, loopback and `midir` backend (the ALSA tests moved to Task 15)
+- [x] Task 12: `MidiTransport` trait, loopback and `midir` backend (the ALSA tests passed natively in hardware session 2)
 - [x] Task 13: USB-MIDI packet codec
 - [x] Task 14: WinUSB setup design and security review (approved by the owner on 2026-12-13)
-- [ ] Task 15: Windows USB spike (hardware session 2)
+- [x] Task 15: Windows USB spike (hardware session 2, done on 2026-12-14; USB crate: nusb)
 - [ ] Task 16: `UsbMidiTransport` over nusb
 - [ ] Task 17: WinUSB setup helper with undo
 
@@ -104,7 +104,7 @@ The owner's time with the synth is limited, so the work needing hardware is batc
 | Session | Task | Purpose | Platforms |
 |---|---|---|---|
 | 1 (done 2026-12-13) | 2 | Read-only discovery: descriptors, driver binding, identity, backup capture, panel-change capture | Windows 11, WSL 2 (a separate Ubuntu 26.04 distro + usbipd-win). The laptop part moved to session 2 |
-| 2 | 15 (+ Checkpoint C) | USB-MIDI over WinUSB on Windows, and the `midir` backend over ALSA on Linux. Also the native Linux discovery and audio test moved from session 1, plus the CC 83 and Transmit Edit Data checks | Windows 11, laptop with Zorin OS |
+| 2 (done 2026-12-14) | 15 | USB-MIDI over WinUSB on Windows, and the `midir` backend over ALSA on Linux. Also the native Linux discovery and audio test moved from session 1, plus the CC 83 and Transmit Edit Data checks. The restore checks of Checkpoint C still need the hardware | Windows 11, laptop with Zorin OS |
 | 3 | 28 | Full V1 acceptance run | Windows 11 (Secure Boot and Memory Integrity on), laptop with Zorin OS |
 
 The owner's Debian WSL distro is never used. All WSL 2 distros share one kernel and one virtual machine, so the sessions never run `wsl --shutdown`: it would also stop the owner's Debian project.

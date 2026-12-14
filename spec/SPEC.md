@@ -16,10 +16,10 @@ Success: on both platforms you can connect the synth over USB, control it live, 
 Details are in `docs/legacy-software-analysis.md`.
 - **Roland's driver is not usable.** The last version (for Windows 8) refuses to install on Windows 8.1 and later. It is not compatible with Memory Integrity, and it falls under Microsoft's 2026 withdrawal of trust for cross-signed kernel drivers.
 - **The SH-201 is not USB class-compliant** (confirmed in hardware session 1). Its device and interface classes are vendor-specific, and it has no AudioControl interface. Inside those interfaces it uses standard USB Audio Class 1 format descriptors and standard USB-MIDI 1.0 event packets. Windows 11 shows it as one unknown device with no driver.
-- **Linux supports it.** Since kernel 3.11, generic Roland support in `snd-usb-audio` binds all three interfaces and creates the MIDI port and the playback and capture devices. Confirmed on kernel 6.18 in WSL 2; the native test is in session 2.
+- **Linux supports it.** Since kernel 3.11, generic Roland support in `snd-usb-audio` binds all three interfaces and creates the MIDI port and the playback and capture devices. Confirmed on kernel 6.18 in WSL 2, and natively on Zorin OS 18.2 with kernel 7.0 in session 2, where MIDI, playback and recording all worked without any setup.
 
 ### Decisions
-1. **Linux:** no driver. The app uses ALSA MIDI through `midir`, and audio works natively through ALSA/PipeWire. The deliverable is documentation, plus a udev rule only if one turns out to be needed.
+1. **Linux:** no driver. The app uses ALSA MIDI through `midir`, and audio works natively through ALSA/PipeWire. The deliverable is documentation. Session 2 showed that no udev rule is needed.
 2. **Windows MIDI (V1):** a userspace USB transport. Microsoft's own WinUSB driver is bound to the SH-201 once per USB port, and the app then talks USB-MIDI to it through `nusb`. How it is bound and undone: `docs/design/winusb-setup.md`. This works with Secure Boot and Memory Integrity on. DIN MIDI through any USB-MIDI interface remains a fallback, through `midir`.
 3. **Windows audio (V3):** everything runs in user mode over WinUSB isochronous transfers.
    - **First, an audio bridge inside the editor:** the synth's sound goes to the PC's sound card, and PC audio goes to the synth's outputs.

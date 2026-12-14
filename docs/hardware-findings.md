@@ -89,7 +89,7 @@ In a 30-second capture the owner moved filter cutoff and resonance, filter-envel
 - **Initialisation:** Linux needed no vendor-specific initialisation for MIDI.
 
 ### Moved to session 2
-- Native Linux on the laptop (Zorin OS): driver binding, audio playback and recording. Session 2, part B.
+- Native Linux on the laptop (Zorin OS): driver binding, audio playback and recording. Answered in session 2, part B.
 - The CC 83 confirmation and the behaviour with Transmit Edit Data on: answered in session 2, part A.
 - Restore behaviour: DT1 write timing, and whether a DT1 to a user slot is stored without pressing WRITE. This writes to the synth and needs the owner's explicit approval. Moved on to Checkpoint C, where restore is tested on hardware; session 2 only reads.
 - The remaining PDF ambiguities, all answered in session 2, part A:
@@ -159,3 +159,37 @@ The logs stay local, in `captures/session-2/`.
   - send the identity request again if the reply is incomplete;
   - keep the device open for the whole session, since nothing else can open it.
 - **Editor:** recommend Transmit Edit Data on, and mirror the DT1 edits and patch changes it reports.
+
+## Session 2 — 2026-12-14, part B: the laptop (native Linux)
+
+**Setup:** the owner's laptop with Zorin OS 18.2 (based on Ubuntu 24.04) and kernel 7.0.0-44, reached over SSH. The SH-201 was plugged straight into a USB port.
+
+### Driver binding
+- **No setup needed:** the kernel bound `snd-usb-audio` by itself.
+  - **ALSA card:** card 1, "SH201" ("Roland SH-201 at usb-0000:00:14.0-5, full speed").
+  - **MIDI ports:** raw MIDI port `hw:1,0,0`, "SH-201 MIDI 1", and sequencer client 20 with port "SH-201 MIDI 1".
+  - **Kernel log:** "Quirk or no altset; falling back to MIDI 1.0".
+- **ALSA sequencer:** present (`/dev/snd/seq`), unlike in WSL 2.
+- **Access:** the owner's account had access to MIDI and audio through the desktop session's device permissions. It is not in the `audio` group, and no udev rule was needed.
+
+### MIDI
+- **ALSA tests of the midir backend (Task 12):** both pass. SysEx round-trips through a virtual device that the port list shows, and removing that device is reported as Disconnected.
+- **Backup:**
+  - `tools/hw-discovery.sh --backup` (amidi) read all 32 user patches: 704 DT1 messages, no checksum errors.
+  - `midi_check backup` read them through midir in 17.1 s. All arrived complete, and all are byte-identical to the amidi backup.
+- **Unplugging:** with `midi_check monitor` running, the owner played notes and then pulled the USB cable. The transport reported Disconnected 2.5 s after the last note and ended normally.
+- **Port name:** midir names the port `SH-201:SH-201 MIDI 1 20:0`, including the sequencer client and port numbers.
+
+### Audio
+- **Formats:**
+  - **Playback:** interface 0 alt 1, 24-bit (S24_3LE) stereo at 44 100 Hz, adaptive, in packets of up to 288 bytes.
+  - **Recording:** interface 1 alt 1, same format, asynchronous.
+  - **Coupling:** the kernel runs recording in implicit-feedback mode and lists playback endpoint 0x01 as its sync endpoint, so the two streams are coupled.
+- **Playback:** a 440 Hz test tone at −20 dBFS played cleanly, first on the left and then on the right.
+- **Recording:** 20 s of the owner's playing arrived with peaks around −11 dBFS and an RMS level around −25 dBFS on both channels. Played back through the SH-201, it sounded clean.
+- **Volume:** the VOLUME knob does not change the USB audio level (Owner's Manual p. 55).
+
+### Consequences
+- **Linux:** needs no driver, no setup and no udev rule, for MIDI or audio. The Linux setup guide (Task 27) can say so.
+- **Tasks:** Task 12 and Task 15 are complete.
+- **V3 audio bridge:** the Windows bridge has to handle the same coupling between recording and playback that Linux uses (implicit feedback). This is still to be worked out.

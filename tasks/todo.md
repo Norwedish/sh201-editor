@@ -216,11 +216,11 @@ Sizes: XS = 1 file, S = 1–2 files, M = 3–5 files.
 
 **Acceptance criteria:**
 - [x] A full 32-patch backup and restore over the loopback is byte-identical.
-- [ ] The `midir` backend lists ports and survives a device disappearing mid-session. The tests exist (`tests/midir_backend.rs`, a virtual echo device that is removed mid-session) but need the ALSA sequencer, so they run in hardware session 2 (Task 15). The WinMM side compiles in CI.
+- [x] The `midir` backend lists ports and survives a device disappearing mid-session. In hardware session 2 on the laptop, the virtual-device tests passed, and pulling the SH-201's cable was reported as Disconnected without a crash. The WinMM side compiles in CI.
 
 **Verification:**
 - [x] `cargo test -p midi-transport` (loopback) in CI.
-- [ ] Manual: `cargo test -p midi-transport -- --ignored` on native Linux, moved to Task 15. WSL cannot run it, because its kernel is built without the ALSA sequencer, and neither can GitHub's runners, whose kernel (7.0 azure) has no sound modules.
+- [x] Manual: `cargo test -p midi-transport -- --ignored` passed on native Linux (Zorin OS 18.2, kernel 7.0) on 2026-12-14. WSL cannot run it, because its kernel is built without the ALSA sequencer, and neither can GitHub's runners, whose kernel (7.0 azure) has no sound modules.
 
 **Dependencies:** Task 11
 **Files:** `crates/midi-transport/Cargo.toml`, `crates/midi-transport/src/lib.rs`, `crates/midi-transport/src/loopback.rs`, `crates/midi-transport/src/midir_backend.rs`, tests
@@ -272,10 +272,10 @@ In the same session, on the laptop (Zorin OS):
 **Acceptance criteria:**
 - [x] An identity request and a single-patch RQ1 succeed over USB on Windows. In part A, on 2026-12-14, all 32 user patches were read.
 - [x] The crate choice is recorded in the spec: `nusb`, chosen by the owner.
-- [ ] The Linux ALSA backup works (part B).
+- [x] The Linux ALSA backup works. In part B, all 32 patches were read through midir, byte-identical to the amidi backup.
 
 **Verification:**
-- [ ] Session notes are added to `docs/hardware-findings.md`. Part A is recorded; part B is still to come.
+- [x] Session notes are added to `docs/hardware-findings.md`, for parts A and B.
 
 **Dependencies:** Tasks 3, 13 and 14, with the binding done by the approved method.
 **Files:** `crates/usb-transport/examples/spike.rs`, `crates/midi-transport/examples/midi_check.rs`, `docs/hardware-session-2.md` (the session kit, ready), `docs/hardware-findings.md`, `spec/SPEC.md`
