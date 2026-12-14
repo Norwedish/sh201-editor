@@ -193,3 +193,38 @@ The logs stay local, in `captures/session-2/`.
 - **Linux:** needs no driver, no setup and no udev rule, for MIDI or audio. The Linux setup guide (Task 27) can say so.
 - **Tasks:** Task 12 and Task 15 are complete.
 - **V3 audio bridge:** the Windows bridge has to handle the same coupling between recording and playback that Linux uses (implicit feedback). This is still to be worked out.
+
+## Session 2 — 2026-12-14, part C: Windows, the setup helper and the restore
+
+**Setup:** the owner's Windows 11 Pro PC (build 26200), with Secure Boot on and Memory Integrity on and running. The SH-201 was on the same USB port as in part A (`Port_#0002.Hub_#0002`), without a driver since the undo of part A (code 28). The editor, `sh201-usb-setup.exe` and `usb_check` were cross-compiled in WSL with MinGW.
+
+### The setup helper and the editor
+- **Before the setup:** connecting over USB showed "The SH-201 has no USB driver yet", from the PnP check (problem code 28).
+- **Setup:**
+  - **Start:** "Set up USB access" started `sh201-usb-setup.exe` through a UAC prompt. The helper is unsigned, so the prompt names no publisher.
+  - **Result:** after the owner approved, the node ran WinUSB from `winusb.inf` without a problem code.
+  - **Connection:** the editor connected at once. Identity: `F0 7E 10 06 02 41 16 02 00 00 00 03 00 00 F7`, device ID 17.
+- **Driver selection:**
+  - **The list:** the node has no setup class while it has no driver. Its class driver list, built from `winusb.inf` alone with excluded drivers allowed, offers "WinUsb Device" (install section `WINUSB`).
+  - **The install:** `DiInstallDevice` installed that driver.
+- **Undo:** `sh201-usb-setup --undo`, through a UAC prompt, uninstalled the node and scanned for hardware once. The SH-201 was back without a driver (code 28) at once. The manual undo in part A had needed a second scan or plugging in again.
+- **Device IDs:** Windows spells the same instance ID differently in its two device lists.
+  - **All nodes:** lower case, `8&1b878445&0&2`.
+  - **Present nodes:** upper case, `8&1B878445&0&2`.
+  - **The code:** it compares them without regard to case.
+
+### Backup and restore over WinUSB (Checkpoint C)
+- **Backup:** `usb_check backup` read all 32 user patches in 17.1 s. All were complete, and all were byte-identical to the Linux backup from part B.
+- **Restore:**
+  - **Approval:** the owner approved the write first.
+  - **What was written:** `usb_check restore` wrote the same backup: 704 DT1 messages, with 40 ms after each message and 250 ms after each patch, in 38.5 s.
+  - **Check:** the backup afterwards was byte-identical again, 32 of 32.
+- **Opening:** `UsbMidiTransport::open` took 32 to 34 ms, including the device list.
+- **A first restore attempt:** it was cut short by the session's own PowerShell pipeline. `Select-Object -First` stopped reading the tool's output, so the log ended after the first patch. A backup straight after it was still 32 of 32 identical, because the restore writes the data that is already there. The restore was then repeated with full logging.
+
+### Consequences
+- **Tasks:**
+  - Task 16 and Task 17 are complete.
+  - Task 19's "no driver yet" message is verified.
+- **Checkpoint C:** it passes over the loopback (CI) and over WinUSB on Windows. The restore over ALSA on Linux is still open.
+- **Restore timing:** 40 ms after each message is safe. Shorter gaps were not tried.

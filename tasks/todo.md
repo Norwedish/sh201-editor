@@ -292,11 +292,11 @@ In the same session, on the laptop (Zorin OS):
 - [x] Unit tests pass against a mock USB layer:
   - 10 transport tests;
   - an emulator behind a pipe that answers one event per transfer, with which a 32-patch backup and restore stays byte-identical, also while notes and Clock arrive in between.
-- [ ] On hardware (Windows), a full backup and restore is byte-identical. The backup half: `cargo run -p usb-transport --example usb_check -- backup --compare <backup folder>`. The restore writes to the synth and needs the owner's approval at Checkpoint C.
+- [x] On hardware (Windows), a full backup and restore is byte-identical: `usb_check backup --compare <backup folder>`, then `usb_check restore --from <backup folder>` with the owner's approval, then the backup again. 32 of 32 identical (hardware session 2, part C).
 
 **Verification:**
 - [x] `cargo test -p usb-transport` in CI.
-- [ ] Manual hardware check at Checkpoint C.
+- [x] Manual hardware check at Checkpoint C (`docs/hardware-findings.md`, session 2, part C).
 
 **Dependencies:** Tasks 12 and 15
 **Files:** `crates/usb-transport/src/transport.rs`, `crates/usb-transport/src/nusb_pipe.rs`, `crates/usb-transport/src/lib.rs`, `crates/usb-transport/tests/backup_restore.rs`, `crates/usb-transport/examples/usb_check.rs`
@@ -306,12 +306,12 @@ In the same session, on the laptop (Zorin OS):
 **Description:** Implement the design approved in Task 14 (`docs/design/winusb-setup.md`): a small console helper, `sh201-usb-setup.exe`, that selects Windows' own WinUSB driver for SH-201 device nodes without a driver, and removes that binding again with `--undo`. The editor starts it through a UAC prompt.
 
 **Acceptance criteria:**
-- [ ] On the dev machine: install → the device works → undo → the device is back to having no driver.
-- [ ] It never asks the user to lower any security setting.
-- [ ] It acts only on the SH-201's exact hardware ID and never replaces an existing driver.
+- [x] On the dev machine: install → the device works → undo → the device is back to having no driver. The install went through the editor's button and a UAC prompt; the device then passed an identity check and a 32-patch backup and restore; after the undo it was back at code 28.
+- [x] It never asks the user to lower any security setting. It asks only for administrator rights, through UAC.
+- [x] It acts only on the SH-201's exact hardware ID and never replaces an existing driver (pure functions with tests, see the status below).
 
 **Verification:**
-- [ ] A manual run on Windows 11 with Secure Boot and Memory Integrity on, documented in the PR.
+- [x] A manual run on Windows 11 Pro with Secure Boot and Memory Integrity on, in hardware session 2, part C (`docs/hardware-findings.md`).
 
 **Unsafe code (the owner's decision of 2026-12-14):** the SetupAPI and Configuration Manager calls need `unsafe`. It is allowed in one module of one crate, `crates/win-pnp`, and nowhere else. Every unsafe block there holds one call and says why it is sound, enforced by `clippy::undocumented_unsafe_blocks` and `clippy::multiple_unsafe_ops_per_block`. The helper and the app use only its safe functions.
 
@@ -321,7 +321,7 @@ In the same session, on the laptop (Zorin OS):
 
 **The editor's side:** when the SH-201 has no driver, the connection panel offers **Set up USB access**. The editor starts the helper next to its own program through `ShellExecuteExW` with the `runas` verb, which shows the UAC prompt (the owner's choice of 2026-12-14; the call lives in win-pnp's unsafe module). It waits for the helper, reads its exit code, and connects over USB when the setup worked. Checked on the owner's PC: a Windows build of the editor (cross-compiled in WSL with MinGW) starts and shows the panel, and a missing program fails without a prompt or an error dialog. Not there yet: the design's **Use a MIDI interface instead** and **More about this** buttons (the latter needs the setup guide of Task 27), and the undo in the editor's settings.
 
-Still to do, with the owner: the setup and the undo themselves (administrator rights, UAC, the SH-201 on the PC).
+The setup and the undo themselves were tested with the owner in hardware session 2, part C. Left for later tasks: the two other buttons of the design, the undo in the editor's settings, and installing the helper next to the editor (Task 26).
 
 **Dependencies:** Tasks 14 and 16
 **Files:** `crates/win-pnp/src/sys/setupapi.rs`, `crates/win-pnp/src/sys/cfgmgr.rs`, `crates/usb-setup/src/main.rs`, `crates/usb-setup/src/plan.rs`, `crates/usb-setup/src/run.rs`
@@ -363,7 +363,7 @@ Still to do, with the owner: the setup and the undo themselves (administrator ri
 - [x] A WebdriverIO smoke test against the emulator: connect, a simulated unplug, and a reconnect. It runs on Linux in CI and saves screenshots as an artifact.
 
 **Status:** done apart from the link to the setup guide.
-- **Driverless SH-201 on Windows:** when nusb finds no SH-201, the app asks Windows' PnP API through `crates/win-pnp`, and tells apart "not plugged in", "no driver yet" (the WinUSB setup), "another driver" (left alone) and "WinUSB with a problem code". The PnP calls were checked on the owner's Windows PC (the `pnp_list` example and the crate's tests). HW-UNVERIFIED: the "no driver yet" message with the SH-201 itself plugged in, at the next Windows hardware session.
+- **Driverless SH-201 on Windows:** when nusb finds no SH-201, the app asks Windows' PnP API through `crates/win-pnp`, and tells apart "not plugged in", "no driver yet" (the WinUSB setup), "another driver" (left alone) and "WinUSB with a problem code". Verified with the SH-201 on the owner's Windows PC in hardware session 2, part C: "no driver yet" before the setup, then a USB connection with the identity after it.
 - **Link to the setup guide:** the errors name the guide, which Task 27 writes. How the app opens it (a web page through Tauri's opener plugin, or a page inside the app) is still open.
 
 **Dependencies:** Tasks 12 and 18. The USB transport is plugged in when Task 16 is ready. Approved by the owner on 2026-12-14: `serde`, Vitest, and for the smoke test WebdriverIO, `tauri-driver` and WebKitWebDriver, with the smoke test running on Linux in CI first. The owner chose to do hardware session 2 before this task.

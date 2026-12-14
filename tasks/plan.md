@@ -68,15 +68,15 @@ Work starts on two tracks at once:
 - [x] Task 13: USB-MIDI packet codec
 - [x] Task 14: WinUSB setup design and security review (approved by the owner on 2026-12-13)
 - [x] Task 15: Windows USB spike (hardware session 2, done on 2026-12-14; USB crate: nusb)
-- [ ] Task 16: `UsbMidiTransport` over nusb (code and mock tests done; the hardware backup and restore is part of Checkpoint C)
-- [ ] Task 17: WinUSB setup helper with undo (code written and the read-only steps checked; the setup and the undo themselves are tested with the owner, with UAC and the SH-201 on the PC)
+- [x] Task 16: `UsbMidiTransport` over nusb
+- [x] Task 17: WinUSB setup helper with undo
 
 ### Checkpoint C
-- [ ] Backup and restore pass over the loopback (CI), over ALSA on Linux, and over WinUSB on Windows (hardware).
+- [ ] Backup and restore pass over the loopback (CI), over ALSA on Linux, and over WinUSB on Windows (hardware). Done over the loopback and over WinUSB (hardware session 2, part C); the restore over ALSA on Linux is still open.
 
 ### Phase 3: Editor app
 - [x] Task 18: Tauri skeleton and frontend prototype (Svelte vs Solid, knob performance)
-- [ ] Task 19: Connection flow (done apart from the link to the setup guide of Task 27; the "no driver yet" message still needs a check with the SH-201 on the Windows PC)
+- [ ] Task 19: Connection flow (done apart from the link to the setup guide of Task 27)
 - [ ] Task 20: Live-editing vertical slice (five knobs end to end)
 - [ ] Task 21: Front panel, tone sections
 - [ ] Task 22: Front panel, common, EXT IN, effects and arpeggio common
@@ -104,7 +104,7 @@ The owner's time with the synth is limited, so the work needing hardware is batc
 | Session | Task | Purpose | Platforms |
 |---|---|---|---|
 | 1 (done 2026-12-13) | 2 | Read-only discovery: descriptors, driver binding, identity, backup capture, panel-change capture | Windows 11, WSL 2 (a separate Ubuntu 26.04 distro + usbipd-win). The laptop part moved to session 2 |
-| 2 (done 2026-12-14) | 15 | USB-MIDI over WinUSB on Windows, and the `midir` backend over ALSA on Linux. Also the native Linux discovery and audio test moved from session 1, plus the CC 83 and Transmit Edit Data checks. The restore checks of Checkpoint C still need the hardware | Windows 11, laptop with Zorin OS |
+| 2 (done 2026-12-14) | 15, 16, 17 | USB-MIDI over WinUSB on Windows, and the `midir` backend over ALSA on Linux. Also the native Linux discovery and audio test moved from session 1, plus the CC 83 and Transmit Edit Data checks. Part C: the setup helper with its undo, and backup and restore over WinUSB. The restore over ALSA on Linux (Checkpoint C) still needs the laptop | Windows 11, laptop with Zorin OS |
 | 3 | 28 | Full V1 acceptance run | Windows 11 (Secure Boot and Memory Integrity on), laptop with Zorin OS |
 
 The owner's Debian WSL distro is never used. All WSL 2 distros share one kernel and one virtual machine, so the sessions never run `wsl --shutdown`: it would also stop the owner's Debian project.

@@ -118,9 +118,9 @@ With B, the trust in libwdi's certificates rests on the private key really being
   - [x] a second program cannot open it at the same time;
   - [x] identity requests and reads of all 32 user patches;
   - [x] undo by hand, after which the synth is back at code 28.
-- **Task 17 (helper):** setup → the synth works → undo → no driver again, on Windows 11 with Secure Boot and Memory Integrity on.
+- [x] **Task 17 (helper):** setup → the synth works → undo → no driver again, on Windows 11 with Secure Boot and Memory Integrity on.
   - [x] 2026-12-14, read-only, on the owner's PC: the SH-201's node has no setup class while it has no driver. `SetupDiBuildDriverInfoList` with `SPDIT_CLASSDRIVER`, `DI_ENUMSINGLEINF` (only `C:\Windows\INF\winusb.inf`) and `DI_FLAGSEX_ALLOWEXCLUDEDDRVS` then lists "WinUsb Device" with install section `WINUSB`. The helper picks that entry by its section and INF path, because the description is translated, and hands it to `DiInstallDevice`.
-  - [ ] the setup and the undo themselves, with UAC.
+  - [x] 2026-12-14, hardware session 2, part C: setup through the editor's button and a UAC prompt → the synth works (identity, and a 32-patch backup and restore that stay byte-identical) → undo through a UAC prompt → code 28 again after a single scan. Windows 11 Pro with Secure Boot and Memory Integrity on.
 
 ## Sign-off
 
