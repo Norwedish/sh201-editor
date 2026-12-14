@@ -20,7 +20,7 @@ Details are in `docs/legacy-software-analysis.md`.
 
 ### Decisions
 1. **Linux:** no driver. The app uses ALSA MIDI through `midir`, and audio works natively through ALSA/PipeWire. The deliverable is documentation, plus a udev rule only if one turns out to be needed.
-2. **Windows MIDI (V1):** a userspace USB transport. Microsoft's own WinUSB driver is bound to the SH-201 once per USB port, and the app then talks USB-MIDI to it through libusb. How it is bound and undone: `docs/design/winusb-setup.md`. This works with Secure Boot and Memory Integrity on. DIN MIDI through any USB-MIDI interface remains a fallback, through `midir`.
+2. **Windows MIDI (V1):** a userspace USB transport. Microsoft's own WinUSB driver is bound to the SH-201 once per USB port, and the app then talks USB-MIDI to it through `nusb`. How it is bound and undone: `docs/design/winusb-setup.md`. This works with Secure Boot and Memory Integrity on. DIN MIDI through any USB-MIDI interface remains a fallback, through `midir`.
 3. **Windows audio (V3):** everything runs in user mode over WinUSB isochronous transfers.
    - **First, an audio bridge inside the editor:** the synth's sound goes to the PC's sound card, and PC audio goes to the synth's outputs.
    - **Then, a user-mode ASIO driver for DAWs.**
@@ -35,7 +35,7 @@ All git-facing material is written in English: code, comments, docs, specs, comm
 2. **USB layout:** confirmed in session 1 (`docs/hardware-findings.md`). The device runs at USB 1.1 full speed.
    - Interfaces 0 and 1 are audio streaming: 24-bit stereo at 44.1 kHz, isochronous OUT `0x01` (adaptive) and IN `0x82` (asynchronous).
    - Interface 2 is MIDI, with Roland's `F1 02` descriptor (1 input, 1 output port), bulk OUT `0x03` and IN `0x84`.
-3. **MIDI path:** on Linux, ALSA through `midir`. On Windows, libusb/WinUSB, or `midir` for DIN interfaces. Not Web MIDI.
+3. **MIDI path:** on Linux, ALSA through `midir`. On Windows, `nusb` over WinUSB, or `midir` for DIN interfaces. Not Web MIDI.
 4. **Clean-room sources:** the only protocol sources are Roland's public MIDI Implementation PDF and the public USB-MIDI and USB Audio specifications. We take no code or data from:
    - Roland's driver or editor, including the editor's XML definition file;
    - KnobKraft Orm (AGPL);
@@ -46,7 +46,7 @@ All git-facing material is written in English: code, comments, docs, specs, comm
 
 ## Tech Stack
 - Rust (stable), Tauri 2.13.x, `midir` 0.11.x (ALSA; WinMM for DIN interfaces). Own SysEx codec.
-- USB on Windows: libusb (≥ 1.0.26 for the later isochronous audio work) through a Rust binding (`rusb`), or `nusb`. Chosen after a spike.
+- USB on Windows: `nusb` 0.2 over Microsoft's WinUSB, chosen by the owner on 2026-12-14 after the Task 15 spike. Isochronous transfers for the V3 audio work are still open (Open Question 7).
 - Frontend: TypeScript + Svelte 5 + Vite, with SVG knobs. Chosen by the owner on 2026-12-14 after the Task 18 prototype (see Open Question 9).
 - Tests: `cargo test`, Vitest, and WebdriverIO (`tauri-driver`, alpha) for smoke tests.
 - CI: GitHub Actions (windows-latest, ubuntu-latest).
@@ -67,7 +67,7 @@ Hardware tools: pwsh tools/hw-discovery.ps1   |  bash tools/hw-discovery.sh
 crates/sh201-core/        SysEx codec, parameter table, patch model
 crates/sh201-emulator/    virtual SH-201 for tests
 crates/midi-transport/    MidiTransport trait + midir implementation
-crates/usb-transport/     userspace USB-MIDI over WinUSB/libusb (Windows)
+crates/usb-transport/     userspace USB-MIDI over WinUSB with nusb (Windows)
 src-tauri/                Tauri backend (commands)
 src/                      frontend (panel UI)
 tools/                    hardware discovery scripts
@@ -165,19 +165,19 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
 
 ## Open Questions
 1. **Descriptor dump:** answered in session 1 (`docs/hardware-findings.md`).
-2. **Hardware behaviour:** the reply structure of a whole-patch RQ1 is answered: 22 DT1 messages, one per block. Still open: how DT1 to user slots is committed, and the receive timing for a restore.
-3. **PDF inconsistencies:**
-   - Bank Select;
-   - the delay feedback range, read for now as −98…+98 in steps of 2;
-   - the LFO sync polarity: printed as 0 = ON, but read as 0 = OFF, because 60 of the 64 tones in the session 1 backup store 0;
-   - the D Beam Assign order;
-   - the lower-tone CC numbers 102–119, which the Owner's Manual uses but the MIDI Implementation chart does not list.
+2. **Hardware behaviour:** the reply structure of a whole-patch RQ1 is answered: 22 DT1 messages, one per block, about 24 ms apart (session 2). Still open: how DT1 to user slots is committed, and the receive timing for a restore. Both are checked at Checkpoint C.
+3. **PDF inconsistencies:** answered in hardware session 2 (`docs/hardware-findings.md`).
+   - **Bank Select:** MSB 87, then LSB 0 for USER or LSB 64 for PRESET, then Program Change 0–31 for A-1 to D-8.
+   - **Delay feedback:** raw 0–98 is −98…+98 % in steps of 2; the panel sets raw 49–98, which is 0…+98 %.
+   - **LFO sync polarity:** 1 = ON. The PDF prints the values in the wrong order.
+   - **D Beam Assign order:** as printed, confirmed at three points.
+   - **Lower-tone CC numbers:** 102, 104, 106, 110 and 114 confirmed; the others were not tried.
 
-   On CC#88, session 1 points to CC 83 for the upper filter envelope decay; still to be confirmed.
+   CC 83, not the manual's CC 88, is the upper filter-envelope decay.
 4. **WinUSB installation:** answered in Task 14 and approved by the owner on 2026-12-13. Windows' own WinUSB driver is selected for the SH-201 by a small helper, the same way Device Manager does it by hand. There are no certificates and no INF of our own. Details are in `docs/design/winusb-setup.md`.
-5. **Shared access:** whether several processes can use the device over WinUSB at once. If not, the shared device service becomes a V3 prerequisite.
+5. **Shared access:** answered in hardware session 2. Over WinUSB only one program at a time can open the device, so the shared device service is a V3 prerequisite.
 6. **Initialisation:** answered. Linux needed no vendor-specific start-up sequence for MIDI.
-7. **USB crate:** `rusb` (libusb) or `nusb`, including isochronous support on Windows for V3.
+7. **USB crate:** answered for V1. The owner chose `nusb` on 2026-12-14, after the Task 15 spike in which `nusb` and `rusb` behaved the same. `nusb` is pure Rust under MIT/Apache, is maintained, and opens in 2–6 ms instead of 20–23 ms. Still open for V3: isochronous transfers, which `nusb` 0.2.9 lacks (its issue #47). The options are `nusb` once it has them, or a small layer over WinUSB's own isochronous functions.
 8. **ASIO SDK licence:** GPLv3 for the ASIO component, or Steinberg's proprietary licence.
 9. **Frontend:** answered in Task 18. The owner chose Svelte 5 on 2026-12-14.
    - **The test:** the same panel of 100 SVG knobs was built in Svelte 5.61 and in Solid 1.9.21. It was measured as a release build for 5 seconds per scenario. "Update" is the mean time to change the knobs and update the DOM in one frame. The frame budget at 60 Hz is 16.7 ms.
@@ -192,7 +192,11 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
    - **Bundle sizes:** Svelte 43 kB (17 kB gzipped), Solid 14 kB (6 kB gzipped). Both are negligible for a desktop app.
    - **Open:** WebKitGTK ran with software rendering in WSLg. The laptop with Zorin OS uses its GPU and is expected to be faster. The benchmark stays in the app (`SH201_BENCH=auto`) to catch regressions once the real panel exists.
 10. **Installer signing:** cost and options for signing the user-mode installer against SmartScreen warnings, for an open-source project.
-11. **Panel mirroring:** whether "Transmit Edit Data" reports panel edits without a CC number (for example the waveform buttons) as DT1, and whether the editor should recommend turning it on.
+11. **Panel mirroring:** answered in hardware session 2.
+    - **Parameters without a CC number:** with "Transmit Edit Data" on, the panel sends a single-parameter DT1 to the temporary patch, for example for the waveform buttons.
+    - **Parameters with a CC number:** these still send only the CC.
+    - **Patch selection:** sends Bank Select and Program Change, followed by a DT1 to System Common 0x00–0x02.
+    - **Recommendation:** the editor recommends turning it on. The owner keeps it on.
 12. **Audio bridge (V3):**
     - the real latency, and the clock-drift correction between the synth's 44.1 kHz clock and the PC's sound card;
     - the library for WASAPI loopback capture: the unreleased `cpal` API, or the `wasapi` crate.

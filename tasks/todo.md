@@ -266,23 +266,29 @@ In the same session, on the laptop (Zorin OS):
 - run the `midir` backend's ALSA tests, moved here from Task 12: `cargo test -p midi-transport -- --ignored`;
 - check the `midir` backend against the real synth;
 - run the session 1 laptop part that was moved here: `sudo bash tools/hw-discovery.sh --audio-test`, for native driver binding plus audio playback and recording;
-- confirm CC 83 by moving only the filter-envelope decay slider;
-- check what "Transmit Edit Data" reports for the waveform buttons.
+- confirm CC 83 by moving only the filter-envelope decay slider (done on Windows in part A);
+- check what "Transmit Edit Data" reports for the waveform buttons (done on Windows in part A).
 
 **Acceptance criteria:**
-- [ ] An identity request and a single-patch RQ1 succeed over USB on Windows.
-- [ ] The crate choice is recorded in the spec.
-- [ ] The Linux ALSA backup works.
+- [x] An identity request and a single-patch RQ1 succeed over USB on Windows. In part A, on 2026-12-14, all 32 user patches were read.
+- [x] The crate choice is recorded in the spec: `nusb`, chosen by the owner.
+- [ ] The Linux ALSA backup works (part B).
 
 **Verification:**
-- [ ] Session notes are added to `docs/hardware-findings.md`.
+- [ ] Session notes are added to `docs/hardware-findings.md`. Part A is recorded; part B is still to come.
 
 **Dependencies:** Tasks 3, 13 and 14, with the binding done by the approved method.
 **Files:** `crates/usb-transport/examples/spike.rs`, `crates/midi-transport/examples/midi_check.rs`, `docs/hardware-session-2.md` (the session kit, ready), `docs/hardware-findings.md`, `spec/SPEC.md`
 **Scope:** M
 
-### Task 16: `UsbMidiTransport` over libusb
-**Description:** A `MidiTransport` implementation built on the codec from Task 13 and the chosen crate. It handles hot-plug and reconnect, and maps errors to user-facing messages.
+### Task 16: `UsbMidiTransport` over nusb
+**Description:** A `MidiTransport` implementation built on the codec from Task 13 and `nusb`, the crate chosen in Task 15. It handles hot-plug and reconnect, and maps errors to user-facing messages. Requirements from hardware session 2 (`docs/hardware-findings.md`):
+- **Alternate setting:** stay on alt 0 (bulk IN) and never change it. A change loses the next IN packet.
+- **Connect:**
+  - read and discard what the synth queued (up to 64 events);
+  - then send the identity request, and send it again if the reply is incomplete.
+- **Open:** keep the device open for the whole session, since no other program can open it then. Report "in use by another program" clearly.
+- **Incoming events:** expect one event per USB packet, and interleaved channel messages during SysEx replies.
 
 **Acceptance criteria:**
 - [ ] Unit tests pass against a mock USB layer.

@@ -18,8 +18,9 @@ const fn upper(param: &'static str) -> CcTarget {
     }
 }
 
-// HW-UNVERIFIED: the MIDI Implementation chart does not list CC 102–119, which
-// the Owner's Manual uses for several lower-tone parameters.
+// The MIDI Implementation chart does not list CC 102–119, which the Owner's
+// Manual uses for several lower-tone parameters. Hardware session 2 confirmed
+// 102, 104, 106, 110 and 114; HW-UNVERIFIED for the others.
 const fn lower(param: &'static str) -> CcTarget {
     CcTarget {
         block: PatchBlock::Tone(Tone::Lower),
@@ -68,8 +69,8 @@ pub const CC_MAP: &[(u8, CcTarget)] = &[
     (104, lower("filter_resonance")),
     (82, upper("filter_env_attack")),
     (105, lower("filter_env_attack")),
-    // HW-UNVERIFIED: the Owner's Manual prints 88, which it also uses for the
-    // lower OSC2 pitch env depth; hardware session 1 points to 83.
+    // The Owner's Manual prints 88, which it also uses for the lower OSC2 pitch
+    // env depth. Hardware session 2 confirmed 83: the decay slider sends it alone.
     (83, upper("filter_env_decay")),
     (106, lower("filter_env_decay")),
     (28, upper("filter_env_sustain")),

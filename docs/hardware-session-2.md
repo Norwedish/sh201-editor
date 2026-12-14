@@ -80,7 +80,7 @@ Claude runs the spike commands. Each command prints its results; nothing is sent
 7. **Undo the binding by hand:**
    1. Device Manager → **View** → **Show hidden devices**.
    2. Under "Universal Serial Bus devices", right-click every **SH-201** → **Uninstall device**. If the dialog offers to remove the driver, leave that unticked: WinUSB belongs to Windows.
-   3. **Action** → **Scan for hardware changes**. The SH-201 is back with the yellow warning, code 28. Claude checks this.
+   3. **Action** → **Scan for hardware changes**. The SH-201 is back with the yellow warning, code 28. If it does not appear, scan again or plug the cable in again. Claude checks this.
 
 ## Part B: laptop with Zorin OS (about 30 minutes, on your own)
 

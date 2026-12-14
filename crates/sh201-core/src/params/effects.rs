@@ -6,7 +6,8 @@ use super::{Param, byte};
 /// Patch Delay parameters.
 pub const DELAY: &[Param] = &[
     byte("time", "Delay Time", 0x00, 0, 127, Plain),
-    // HW-UNVERIFIED: raw 0–98 is printed as −98…+98 %; read here as steps of 2 around 49.
+    // Raw 0–98 is −98…+98 % in steps of 2 around 49. The panel sets raw 49–98,
+    // which it documents as 0…+98 % (hardware session 2).
     byte(
         "feedback",
         "Delay Feedback",

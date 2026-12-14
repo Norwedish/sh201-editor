@@ -21,7 +21,7 @@ The SH-201's USB port carries both audio and MIDI. Roland's last driver (for Win
 The plan:
 
 - **Linux:** the kernel's generic Roland support should handle both MIDI and audio without any driver. This still has to be confirmed on hardware.
-- **Windows 11, MIDI:** the editor talks to the SH-201 over USB itself, through Microsoft's own WinUSB driver and libusb. There is no kernel driver of our own, and Secure Boot and Memory Integrity stay on. DIN MIDI through any USB-MIDI interface also works.
+- **Windows 11, MIDI:** the editor talks to the SH-201 over USB itself, through Microsoft's own WinUSB driver and the `nusb` library. There is no kernel driver of our own, and Secure Boot and Memory Integrity stay on. DIN MIDI through any USB-MIDI interface also works.
 - **Windows 11, audio (V3):** first an audio bridge in the editor, so you hear the synth through the PC's sound card and can play PC audio through the synth. Then a user-mode ASIO driver for DAWs. A system-wide kernel audio driver is not planned, because it would need Microsoft certification and a paid EV certificate.
 
 See [`spec/SPEC.md`](spec/SPEC.md).
@@ -37,7 +37,7 @@ See [`spec/SPEC.md`](spec/SPEC.md).
 
 ## Planned stack
 
-Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN MIDI, libusb over WinUSB for USB on Windows, and a [Tauri](https://tauri.app/) v2 app with a TypeScript and Svelte 5 front end. A software emulator of the SH-201 allows testing without hardware.
+Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN MIDI, `nusb` over WinUSB for USB on Windows, and a [Tauri](https://tauri.app/) v2 app with a TypeScript and Svelte 5 front end. A software emulator of the SH-201 allows testing without hardware.
 
 ## Repository layout
 

@@ -17,8 +17,9 @@ The spec's limits apply:
 - **No serial number.** Windows identifies the synth partly by the USB port it is plugged into. The same SH-201 on another port, or behind a hub, is a new device node without a driver. Microsoft's manual procedure says as much: "If you change the physical port, you must repeat" it.
 - **Windows will never pick WinUSB on its own.** Windows installs WinUSB automatically only for devices whose firmware reports Microsoft OS descriptors. The SH-201's firmware does not, and it cannot be changed.
 - **Windows ships a generic "WinUsb Device" driver.** It lives in Windows' own `winusb.inf`, and Device Manager can install it on any USB device by hand: Update driver → Browse my computer → Let me pick → Universal Serial Bus devices → WinUsb Device ([Microsoft: WinUSB installation](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/winusb-installation)). The SetupAPI function `DiInstallDevice` does the same from a program: it installs "a specific driver on a specific device" ([Microsoft: DiInstallDevice](https://learn.microsoft.com/en-us/windows/win32/api/newdev/nf-newdev-diinstalldevice)).
-- **The USB libraries need nothing more.** Microsoft notes that this manual route adds no device interface GUID, which programs that call the WinUSB API directly need. nusb and libusb do not need it for a device that is not composite: both open it through the standard USB device interface, `GUID_DEVINTERFACE_USB_DEVICE`. Sources: nusb's `get_winusb_device_path` in [`enumeration.rs`](https://github.com/kevinmehall/nusb/blob/main/src/platform/windows_winusb/enumeration.rs), and libusb's device pass in [`windows_winusb.c`](https://github.com/libusb/libusb/blob/master/libusb/os/windows_winusb.c). HW-UNVERIFIED: this is from reading the source code and is tested in session 2 (Task 15).
-- **WinUSB gives one program the device at a time.** WinUSB devices are exclusive ([OSR forum](https://community.osr.com/t/multiple-app-device-access-limitations-using-winusb-dll/27705)). HW-UNVERIFIED: to be confirmed in Task 15.
+- **The USB libraries need nothing more.** Microsoft notes that this manual route adds no device interface GUID, which programs that call the WinUSB API directly need. nusb and libusb do not need it for a device that is not composite: both open it through the standard USB device interface, `GUID_DEVINTERFACE_USB_DEVICE`. Sources: nusb's `get_winusb_device_path` in [`enumeration.rs`](https://github.com/kevinmehall/nusb/blob/main/src/platform/windows_winusb/enumeration.rs), and libusb's device pass in [`windows_winusb.c`](https://github.com/libusb/libusb/blob/master/libusb/os/windows_winusb.c). Confirmed in hardware session 2: both opened the SH-201 without one.
+- **WinUSB gives one program the device at a time.** WinUSB devices are exclusive ([OSR forum](https://community.osr.com/t/multiple-app-device-access-limitations-using-winusb-dll/27705)). Confirmed in hardware session 2: a second program gets Windows error 5, "Access denied".
+- **A USB library cannot see the SH-201 before the setup.** nusb lists only devices that have a driver (session 2). The editor and the helper therefore look for the SH-201 through Windows' PnP API, which also shows devices without a driver.
 
 ## Options
 
@@ -49,14 +50,14 @@ It copies no files, creates no certificates and touches no other device. HW-UNVE
 `sh201-usb-setup.exe --undo` (also through a UAC prompt):
 
 1. Finds every SH-201 device node that runs WinUSB, including nodes for ports the synth is not plugged into right now.
-2. Uninstalls each node, then asks Windows to scan for hardware. A connected SH-201 comes back without a driver (code 28), as before the setup, because no driver in Windows lists it.
+2. Uninstalls each node, then asks Windows to scan for hardware. A connected SH-201 comes back without a driver (code 28), as before the setup, because no driver in Windows lists it. In hardware session 2 this needed a second scan, or plugging the cable in again. Windows did not bind WinUSB again.
 
 WinUSB itself is part of Windows and stays. Nothing else has to be removed. The Windows uninstaller of the editor offers to run the undo.
 
 Manual undo, for the setup guide:
 1. Device Manager → View → Show hidden devices.
 2. Under "Universal Serial Bus devices", right-click every "SH-201" → Uninstall device. If the dialog offers to remove the driver, leave that unticked: WinUSB belongs to Windows.
-3. Action → Scan for hardware changes.
+3. Action → Scan for hardware changes. If the SH-201 does not appear under "Other devices", scan again or plug the cable in again.
 
 ### Manual fallback
 
@@ -111,12 +112,12 @@ With B, the trust in libwdi's certificates rests on the private key really being
 
 ## Verification
 
-- **Task 15 (hardware session 2):**
-  - set up by hand with the Device Manager route;
-  - check that nusb or rusb opens the device without a device interface GUID;
-  - check that a second program cannot open it at the same time;
-  - an identity request and a patch read;
-  - undo by hand, after which the synth is back at code 28.
+- **Task 15 (hardware session 2), done on 2026-12-14:**
+  - [x] set up by hand with the Device Manager route;
+  - [x] nusb and rusb open the device without a device interface GUID;
+  - [x] a second program cannot open it at the same time;
+  - [x] identity requests and reads of all 32 user patches;
+  - [x] undo by hand, after which the synth is back at code 28.
 - **Task 17 (helper):** setup → the synth works → undo → no driver again, on Windows 11 with Secure Boot and Memory Integrity on.
 
 ## Sign-off

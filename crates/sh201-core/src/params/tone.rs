@@ -196,8 +196,9 @@ pub const PARAMS: &[Param] = &[
     // LFO 1
     byte("lfo1_shape", "LFO1 Shape", 0x27, 0, 6, Choice(LFO_SHAPES)),
     byte("lfo1_rate", "LFO1 Rate", 0x28, 0, 127, Plain),
-    // HW-UNVERIFIED: the MIDI Implementation prints this switch as "ON, OFF" (0 = ON),
-    // but 60 of the 64 tones in the hardware session 1 backup store 0, which fits 0 = OFF.
+    // The MIDI Implementation prints this switch as "ON, OFF" (0 = ON), but the
+    // panel sends 1 when TEMPO SYNC lights up and 0 when it goes off (hardware
+    // session 2), so 0 = OFF.
     byte("lfo1_tempo_sync", "LFO1 Tempo Sync", 0x29, 0, 1, Switch),
     byte(
         "lfo1_sync_note",
@@ -230,7 +231,7 @@ pub const PARAMS: &[Param] = &[
     // LFO 2
     byte("lfo2_shape", "LFO2 Shape", 0x31, 0, 6, Choice(LFO_SHAPES)),
     byte("lfo2_rate", "LFO2 Rate", 0x32, 0, 127, Plain),
-    // HW-UNVERIFIED: see lfo1_tempo_sync.
+    // 0 = OFF, as for lfo1_tempo_sync. Session 2 tested LFO 1 only.
     byte("lfo2_tempo_sync", "LFO2 Tempo Sync", 0x33, 0, 1, Switch),
     byte(
         "lfo2_sync_note",

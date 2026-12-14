@@ -96,7 +96,9 @@ pub const PARAMS: &[Param] = &[
             "AUDIO-FILTER",
         ]),
     ),
-    // HW-UNVERIFIED: the order of the 37 targets is taken as printed in the MIDI Implementation.
+    // The order of the 37 targets is taken as printed in the MIDI Implementation.
+    // Hardware session 2 confirmed it at three points: filter cutoff 7,
+    // resonance 8, LFO1 rate 17.
     byte(
         "d_beam_assign",
         "D Beam Assign",

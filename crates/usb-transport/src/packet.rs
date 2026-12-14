@@ -3,10 +3,10 @@
 //! Code Index Number (CIN), then up to 3 MIDI bytes padded with zeros. The CIN
 //! says how many of those bytes count.
 //!
-//! The SH-201's MIDI interface has a Roland-specific descriptor, but Linux
-//! drives it with its standard USB-MIDI packet code (hardware session 1), so
-//! it uses these packets on cable 0. HW-UNVERIFIED: which CINs the SH-201
-//! itself sends is checked in the Windows USB spike (Task 15).
+//! The SH-201's MIDI interface has a Roland-specific descriptor, but it uses
+//! these packets on cable 0. Hardware session 2 saw it send CIN 0x4 to 0x7
+//! for SysEx and 0x8, 0x9, 0xB and 0xC for channel messages, one event per
+//! USB packet.
 
 use std::fmt;
 

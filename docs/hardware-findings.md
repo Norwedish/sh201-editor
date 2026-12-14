@@ -89,12 +89,73 @@ In a 30-second capture the owner moved filter cutoff and resonance, filter-envel
 - **Initialisation:** Linux needed no vendor-specific initialisation for MIDI.
 
 ### Moved to session 2
-- Native Linux on the laptop (Zorin OS): driver binding, audio playback and recording.
-- The CC 83 confirmation (move only the filter-envelope decay slider) and the behaviour with Transmit Edit Data on.
+- Native Linux on the laptop (Zorin OS): driver binding, audio playback and recording. Session 2, part B.
+- The CC 83 confirmation and the behaviour with Transmit Edit Data on: answered in session 2, part A.
 - Restore behaviour: DT1 write timing, and whether a DT1 to a user slot is stored without pressing WRITE. This writes to the synth and needs the owner's explicit approval. Moved on to Checkpoint C, where restore is tested on hardware; session 2 only reads.
-- The remaining PDF ambiguities:
+- The remaining PDF ambiguities, all answered in session 2, part A:
   - Bank Select and Program Change numbering;
   - the delay feedback display;
   - the LFO tempo sync polarity;
   - the D Beam Assign order;
   - whether the lower-tone CC numbers 102–119 work, since the MIDI Implementation chart does not list them.
+
+## Session 2 — 2026-12-14, part A: Windows over WinUSB
+
+**Setup:**
+- **PC:** the owner's, Windows 11 Pro 25H2 (build 26200). Secure Boot and Memory Integrity were on; both were read from the system before the session.
+- **Connection:** the SH-201 was on USB port `Port_#0002.Hub_#0002` (device instance `USB\VID_0582&PID_00AD\8&1B878445&0&2`).
+- **Tools:** the spike (`crates/usb-transport/examples/spike.rs`) compared nusb 0.2.9 and rusb 0.9.4.
+
+The logs stay local, in `captures/session-2/`.
+
+### Binding WinUSB by hand, following the approved design
+- **Compatible IDs without a driver:** `USB\COMPAT_VID_0582&Class_FF&SubClass_02&Prot_02` and its shorter forms, and `USB\Class_FF&SubClass_02&Prot_02` and its shorter forms. There is no `USB\MS_COMP_WINUSB`, so Windows never picks WinUSB on its own.
+- **The manual route:** Device Manager's "Let me pick" route offered "Universal Serial Bus devices → WinUsb Device", as the design assumed. Afterwards the device had:
+  - service `WINUSB`;
+  - `winusb.inf` from Microsoft, version 10.0.26100.9818;
+  - class USBDevice;
+  - no problem code and no DeviceInterfaceGUIDs.
+- **Opening:** nusb and rusb both opened the device without a DeviceInterfaceGUID.
+- **Detection:** nusb does not list the SH-201 while it has no driver. The editor and the setup helper have to find a driverless SH-201 through Windows' PnP API.
+- **Undo:** uninstalling the device in Device Manager removed its node. The SH-201 came back without a driver (code 28) after a second hardware scan or after the cable was plugged in again. Windows did not bind WinUSB again.
+
+### MIDI over USB
+- **Identity and patches:** the identity reply arrives after 7 ms. A whole-patch RQ1 returns 22 DT1 messages: the first after about 21 ms, then about one every 24 ms, so about 530 ms in total.
+- **All 32 user patches:** all arrived complete. 31 are byte-identical to the session 1 backup. Patch D-3 differs in one parameter (upper MIX/MOD balance), which the owner had changed and saved since session 1. With the spike started once per patch, the 32 patches took 19.7 s.
+- **One event per USB packet:** the SH-201 sends every 4-byte USB-MIDI event in a USB packet of its own. A patch takes 521 packets.
+- **Code Index Numbers:** SysEx uses 0x4 and ends with 0x5, 0x6 or 0x7. Channel messages use 0x8, 0x9, 0xB and 0xC. Note Off arrives as status 8n, not as Note On with velocity 0.
+- **Exclusive access:** while one program has the SH-201 open, a second cannot open it at all. Windows reports error 5, "Access denied", whichever crate either program uses.
+- **The device buffers events:** while no program reads, the SH-201 keeps up to 64 events, or 65 counting the one in the USB endpoint. It sends them as soon as reading starts. Further events are lost, but the output does not stall after an overflow.
+- **Changing the alternate setting loses one packet:**
+  - Right after the MIDI interface switches between alt 0 (bulk IN) and alt 1 (interrupt IN), the first IN packet is lost when the device's data toggle does not match.
+  - This happened 40 times out of 40 when switching every time, and 0 times out of 40 without a switch.
+  - The SH-201 apparently does not reset its data toggle on SET_INTERFACE, while Windows does.
+  - WinUSB also appears to select alt 0 when the interface is opened.
+- **No Active Sensing:** System Common has Transmit Active Sensing off (offset 0x16), so none arrives.
+
+### The panel
+- **CC 83** is the upper filter-envelope decay. Moving only that slider sent CC 83 alone, 0–127 on channel 1. The Owner's Manual's CC 88 is a misprint.
+- **Lower-tone CCs:** with the lower tone selected for editing, these controls sent CC 102, 104, 106, 110 and 114, as the Owner's Manual says:
+  - filter cutoff;
+  - resonance;
+  - filter-envelope decay;
+  - amp-envelope attack;
+  - LFO1 rate.
+
+  The other lower-tone numbers were not tried.
+- **Transmit switches:** these are System Common 0x11, 0x14 and 0x15. On the panel (Owner's Manual p. 69): hold CANCEL and press TAP, press PRESET and then BANK C, and press NUMBER 5–7. The owner turned on Transmit Edit Data, Program Change and Bank Select, and keeps them on.
+- **Transmit Edit Data:** editing a parameter without a CC number on the panel sends a DT1 for that one parameter of the temporary patch. Examples are the OSC1 waveform (Tone offset 0x00) and the LFO1 shape (0x27). Parameters with a CC number still send only the CC.
+- **Patch selection:** it sends CC 0 = 87, then CC 32 = 0 for USER or 64 for PRESET, then Program Change 0–31 for A-1 to D-8. With Transmit Edit Data on, a DT1 to System Common 0x00–0x02 (bank MSB, bank LSB, program) follows 5 ms later.
+- **LFO tempo sync:** lighting the TEMPO SYNC button sent 1, and turning it off sent 0. So 1 means ON; the MIDI Implementation prints the values in the wrong order.
+- **Delay feedback:** on the panel you hold FX ON and turn TIME. That sets raw values 49–98, which the tables read as 0 to +98 %, in steps of 2 around 49. Negative values cannot be set from the panel.
+- **D Beam assign:** assigning filter cutoff, resonance and LFO1 rate stored 7, 8 and 17. That matches the order of the 37 targets in the tables. D Beam polarity stayed 0 (normal).
+
+### Consequences
+- **Design:** the approved WinUSB setup works as designed, including the undo.
+- **USB crate:** nusb, chosen by the owner. Both crates behaved the same. nusb is pure Rust, is maintained, and opens in 2–6 ms instead of 20–23 ms. It does not support isochronous transfers yet, which the V3 audio work needs.
+- **Transport (Task 16):**
+  - stay on alt 0 and never change the alternate setting;
+  - on connect, read and discard what the synth queued, then send the identity request;
+  - send the identity request again if the reply is incomplete;
+  - keep the device open for the whole session, since nothing else can open it.
+- **Editor:** recommend Transmit Edit Data on, and mirror the DT1 edits and patch changes it reports.

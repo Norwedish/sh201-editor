@@ -7,7 +7,7 @@ Tasks: `tasks/todo.md`
 
 V1 delivers a Tauri desktop app for Windows 11 and Linux. It connects to the SH-201 in three ways:
 - over USB on Linux, through ALSA;
-- over USB on Windows, through WinUSB and libusb;
+- over USB on Windows, through WinUSB and `nusb`;
 - through DIN MIDI on both platforms.
 
 The app edits all patch parameters live, backs up and restores the 32 user patches, and manages a patch library.
@@ -22,7 +22,7 @@ Work starts on two tracks at once:
   - `sh201-core` has no I/O: SysEx codec, address map, parameter table, patch model, `.syx`;
   - `sh201-emulator`;
   - `midi-transport` holds the `MidiTransport` trait, an in-process loopback and the `midir` backend;
-  - `usb-transport` holds the USB-MIDI packet codec and the libusb backend.
+  - `usb-transport` holds the USB-MIDI packet codec and the USB backend (`nusb` over WinUSB).
 - **One transport contract.** Every backend delivers complete MIDI messages to the core, with SysEx already reassembled. The loopback backend lets every flow run against the emulator in CI, without hardware or virtual MIDI drivers.
 - **USB-MIDI packetization** (4-byte event packets) is built as pure functions in `usb-transport`. It is fully unit-testable on any OS.
 - **Parameters are data.** There is one table, transcribed from Roland's PDF by hand. It is checked by self-consistency tests: no overlapping addresses, everything within the block size, valid ranges.
@@ -68,7 +68,7 @@ Work starts on two tracks at once:
 - [x] Task 13: USB-MIDI packet codec
 - [x] Task 14: WinUSB setup design and security review (approved by the owner on 2026-12-13)
 - [ ] Task 15: Windows USB spike (hardware session 2)
-- [ ] Task 16: `UsbMidiTransport` over libusb
+- [ ] Task 16: `UsbMidiTransport` over nusb
 - [ ] Task 17: WinUSB setup helper with undo
 
 ### Checkpoint C
@@ -121,7 +121,7 @@ The owner's Debian WSL distro is never used. All WSL 2 distros share one kernel 
 |---|---|---|
 | Session 1 contradicts the kernel-history assumptions, for example the MIDI interface is not standard | High | Task 3 re-plans the transport before any transport code exists. A libusb path can also serve Linux |
 | WinUSB installation is awkward or raises security concerns | High | Design and review done (Task 14, `docs/design/winusb-setup.md`). Fallback: Microsoft's documented Device Manager route |
-| libusb bulk/SysEx timing quirks on Windows | Medium | Spike (Task 15), configurable timing, emulator tests with simulated delays |
+| USB bulk/SysEx timing quirks on Windows | Medium | The spike (Task 15) found them: a lost packet after an alternate-setting change, and a 64-event device buffer. Task 16 handles them; configurable timing and emulator tests with simulated delays remain |
 | Hardware is rarely available | Medium | Emulator first, three batched sessions, scripts that keep sessions short |
 | Inconsistencies in the Roland PDF lead to wrong values | Medium | `HW-UNVERIFIED` markers, with checks scheduled in the sessions |
 | Knob performance in WebKitGTK | Medium | Prototype measurement (Task 18) before committing to a framework |
@@ -132,5 +132,5 @@ The owner's Debian WSL distro is never used. All WSL 2 distros share one kernel 
 
 - Code signing for the user-mode installer: options and cost for an open-source project. Decide before the first release.
 - Frontend framework: decided in Task 18.
-- USB crate (`rusb` or `nusb`): decided in Task 15.
+- USB crate: decided in Task 15. The owner chose `nusb` on 2026-12-14. Isochronous transfers for V3 are still open.
 - WinUSB installation method: decided in Task 14 and approved by the owner on 2026-12-13. Windows' own WinUSB driver is selected by a small helper (`docs/design/winusb-setup.md`).
