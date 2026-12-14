@@ -392,10 +392,11 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **The emulator:** it can now act out a panel change (a CC, or a DT1 for a parameter without a CC) and a patch choice. The smoke test uses this through dev commands.
 - **Checked on the hardware (laptop, over ALSA; hardware session 2, part D):**
   - the SH-201 answers an RQ1 for the temporary patch like one for a user patch: 22 blocks in 534 ms;
-  - it took 64 of 64 single-parameter DT1s at gaps of 20, 10, 5 and 2 ms, so the 20 ms gap is safe with room to spare.
+  - it took 64 of 64 single-parameter DT1s at gaps of 20, 10, 5 and 2 ms, so the 20 ms gap is safe with room to spare;
+  - a panel knob sends its position as the CC value, which the SH-201 maps onto the parameter's range. The mapping was measured for the four kinds of range that have CCs and is kept in `sh201_core::cc`; the editor and the emulator both use it.
 - **HW-UNVERIFIED:**
   - the same write rates over WinUSB;
-  - how the SH-201 maps CC values for parameters whose raw range is not 0–127 (they are clamped).
+  - that OSC2's and the lower tone's parameters map their CCs like the measured upper-tone ones with the same range.
 
 **Dependencies:** Tasks 10 and 19
 **Files:** `src-tauri/src/params.rs`, `src-tauri/src/session.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/emulator.rs`, `crates/sh201-emulator/src/lib.rs`, `src/lib/knob.ts`, `src/lib/params.ts`, `src/lib/Knob.svelte`, `src/lib/Panel.svelte`, `e2e/specs/live-editing.e2e.js`

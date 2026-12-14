@@ -249,3 +249,15 @@ The logs stay local, in `captures/session-2/`.
   - **Result:** all 64 writes arrived at gaps of 20, 10, 5 and 2 ms. At 2 ms, the 64 writes took 138 ms.
   - **Afterwards:** the temporary patch was exactly as before.
 - **Consequence:** the editor's 20 ms between parameter writes is safe over ALSA with room to spare. Over WinUSB the same rates are not measured yet, so the 20 ms stays.
+- **Panel knobs (`midi_check monitor`):** with the upper tone chosen, the owner turned KEY FOLLOW and ENV DEPTH from one end to the other.
+  - **CC values:** both sent CC values across the whole 0–127, CC 30 and CC 81, although KEY FOLLOW's raw range is 44–84 and ENV DEPTH's is 1–127.
+  - **The CC value is not the raw value:** it is the knob position, which the SH-201 maps onto the parameter's range.
+- **Other messages in the same run:**
+  - **Choosing the upper tone:** a single-parameter DT1 to Common 0x12, "Keyboard Part" (Transmit Edit Data).
+  - **Choosing a patch:** Bank Select 87/0, a Program Change, and a DT1 to System Common 0x00–0x02 with bank and program (`57 00 02` for user patch 3).
+- **The mapping (`midi_check ccmap`):**
+  - **Method:** with the owner's approval, it sent every CC value of four upper-tone parameters to the synth, read the tone block back after each, and wrote the original patch back. The temporary patch was exactly as before afterwards.
+  - **ENV DEPTH (raw 1–127):** CC 0 and 1 give 1; from 2 on, the raw value is the CC value.
+  - **KEY FOLLOW (raw 44–84):** three CC values per step, with a wider middle step: CC 61–67 gives 64 (0).
+  - **OSC1 Coarse Tune (raw 28–100) and Fine Tune (raw 14–114):** steps of one or two CC values, symmetric around CC 64, which falls in a middle step of three values. No simple formula gives every measured step, so the editor keeps the measured steps as tables (`sh201_core::cc`).
+- **HW-UNVERIFIED:** that OSC2's and the lower tone's parameters with the same ranges use the same steps.

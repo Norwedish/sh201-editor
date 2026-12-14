@@ -14,7 +14,7 @@
 use std::time::Duration;
 
 use sh201_core::Address;
-use sh201_core::cc::cc_for;
+use sh201_core::cc::{cc_for, cc_value};
 use sh201_core::map::{
     PatchBlock, PatchSlot, SYSTEM_COMMON, SYSTEM_COMMON_SIZE, UserPatch, locate,
 };
@@ -136,10 +136,10 @@ impl Emulator {
 
     /// What the synth does when a control on its panel, or a parameter in its
     /// menus, changes a value of the temporary patch: it stores the value and
-    /// sends it. A parameter with a CC number goes out as that Control Change
-    /// with the raw value; any other parameter as a DT1, as Transmit Edit
-    /// Data does (hardware session 2). HW-UNVERIFIED: the CC value of
-    /// parameters whose raw range is not 0–127.
+    /// sends it. A parameter with a CC number goes out as that Control Change,
+    /// with a CC value that the SH-201 maps back to the raw value
+    /// (`cc::cc_value`); any other parameter as a DT1, as Transmit Edit Data
+    /// does (hardware session 2).
     pub fn panel_change(
         &mut self,
         block: PatchBlock,
@@ -152,10 +152,7 @@ impl Emulator {
         };
         self.temporary.set(block, param, value)?;
         if let Some(cc) = cc_for(block, param.id) {
-            let value = u8::try_from(value)
-                .ok()
-                .filter(|&value| value <= 0x7F)
-                .ok_or(out_of_range)?;
+            let value = cc_value(param, value).ok_or(out_of_range)?;
             return Ok(vec![CONTROL_CHANGE, cc, value]);
         }
         let data = param.encode(value).ok_or(out_of_range)?;
@@ -495,6 +492,18 @@ mod tests {
         assert_eq!(
             synth.patch(PatchSlot::Temporary).get(UPPER, cutoff),
             Some(90)
+        );
+    }
+
+    #[test]
+    fn a_panel_knob_sends_the_cc_value_the_synth_would() {
+        // Filter keyfollow 65 is the step that starts at CC value 68
+        // (hardware session 2, part D).
+        let mut synth = Emulator::new();
+        let keyfollow = find(tone::PARAMS, "filter_keyfollow").unwrap();
+        assert_eq!(
+            synth.panel_change(UPPER, keyfollow, 65),
+            Ok(vec![0xB0, 30, 68])
         );
     }
 

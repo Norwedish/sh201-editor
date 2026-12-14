@@ -125,9 +125,8 @@ pub fn incoming(patch: &mut Patch, bytes: &[u8]) -> Incoming {
     }
 }
 
-/// A panel control: the SH-201 sends a Control Change, on any channel, with
-/// the raw value. HW-UNVERIFIED: how it maps the values of parameters whose
-/// raw range is not 0–127; values outside the range are clamped.
+/// A panel control: the SH-201 sends a Control Change, on any channel. Its
+/// value becomes the raw value the way the SH-201 maps it (`cc::raw_value`).
 fn control_change(patch: &mut Patch, number: u8, value: u8) -> Incoming {
     let Some(target) = cc::target(number) else {
         return Incoming::Other;
@@ -138,7 +137,7 @@ fn control_change(patch: &mut Patch, number: u8, value: u8) -> Incoming {
     ) else {
         return Incoming::Other;
     };
-    let value = u16::from(value).clamp(param.min, param.max);
+    let value = cc::raw_value(param, value);
     if patch.get(target.block, param) == Some(value)
         || patch.set(target.block, param, value).is_err()
     {
@@ -277,15 +276,16 @@ mod tests {
     }
 
     #[test]
-    fn a_cc_value_outside_the_range_is_clamped() {
-        // Filter keyfollow runs from 44 to 84.
+    fn a_cc_value_becomes_the_raw_value_the_synth_stores() {
+        // Filter keyfollow runs from 44 to 84; the SH-201 stores 75 for CC
+        // value 100 (hardware session 2, part D).
         let mut patch = Patch::new();
         assert_eq!(
             incoming(&mut patch, &[0xB0, 30, 100]),
             Incoming::Changed(vec![ParamValue {
                 block: Block::Upper,
                 param: "filter_keyfollow",
-                value: 84,
+                value: 75,
             }])
         );
     }
