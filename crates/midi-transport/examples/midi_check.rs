@@ -11,7 +11,13 @@
 //! midi_check restore     --from DIR [--port NAME] [--gap-ms N]
 //! midi_check temporary   [--port NAME]
 //! midi_check burst       [--port NAME] [--gaps-ms 20,10,5,2]
+//! midi_check ccmap       [--port NAME]
 //! ```
+//!
+//! `ccmap` writes to the temporary patch too: it sends every value of the
+//! Control Changes of four upper-tone parameters whose raw range is not
+//! 0–127, reads back the raw value after each, and writes the original patch
+//! back.
 //!
 //! `temporary` reads the temporary patch with one RQ1, as the editor does
 //! when it connects (Task 20), and only reads. `burst` writes to the
@@ -103,6 +109,7 @@ fn run() -> CheckResult {
         }
         "temporary" => temporary(&mut open(&port)?),
         "burst" => burst(&mut open(&port)?, &gaps),
+        "ccmap" => cc_map(&mut open(&port)?),
         _ => Err(USAGE.into()),
     }
 }
@@ -180,6 +187,68 @@ fn burst(transport: &mut MidirTransport, gaps: &[u64]) -> CheckResult {
         if after == original { "yes" } else { "NO" }
     );
     Ok(())
+}
+
+/// For four upper-tone parameters with a CC and a raw range other than
+/// 0–127: sends every CC value and reads the raw value the synth stores for
+/// it, then writes the original patch back. Prints, per parameter, the CC
+/// values that give each raw value.
+fn cc_map(transport: &mut MidirTransport) -> CheckResult {
+    const MAPPED: [(&str, u8); 4] = [
+        ("filter_keyfollow", 30),
+        ("filter_env_depth", 81),
+        ("osc1_coarse_tune", 20),
+        ("osc1_fine_tune", 76),
+    ];
+    let original = read_temporary(transport)?;
+    let block_address = PatchSlot::Temporary.block_address(UPPER);
+    let block_size = u32::try_from(UPPER.size())?;
+    let request = DataRequest::new(DeviceId::DEFAULT, block_address, block_size)?.to_bytes();
+    for (id, cc) in MAPPED {
+        let param = find(tone::PARAMS, id).ok_or("unknown parameter")?;
+        let mut raw_values = Vec::new();
+        for value in 0..=127_u8 {
+            transport.send(&[0xB0, cc, value])?;
+            std::thread::sleep(Duration::from_millis(10));
+            transport.send(&request)?;
+            let mut raw = None;
+            while raw.is_none() {
+                let Some(message) = transport.receive(Duration::from_secs(1))? else {
+                    break;
+                };
+                if let Ok(Message::DataSet(set)) = parse(&message)
+                    && set.address() == block_address
+                {
+                    raw = param.read(set.data());
+                }
+            }
+            raw_values.push(raw.ok_or("no answer to the block request")?);
+        }
+        println!(
+            "{} (CC {cc}, raw {}..{}):",
+            param.name, param.min, param.max
+        );
+        print_runs(&raw_values);
+    }
+    write_temporary(transport, &original)?;
+    let after = read_temporary(transport)?;
+    println!(
+        "the temporary patch is back as it was: {}",
+        if after == original { "yes" } else { "NO" }
+    );
+    Ok(())
+}
+
+/// Prints which CC values gave each raw value, as runs: "cc 0-3 -> 44".
+fn print_runs(raw_values: &[u16]) {
+    let mut start = 0;
+    for index in 1..=raw_values.len() {
+        if index == raw_values.len() || raw_values[index] != raw_values[start] {
+            let end = index - 1;
+            println!("  cc {start:>3}-{end:<3} -> {}", raw_values[start]);
+            start = index;
+        }
+    }
 }
 
 /// The temporary patch, read with one RQ1. Only whole blocks of the
