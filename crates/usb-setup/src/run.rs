@@ -1,8 +1,7 @@
 //! The actions, carried out with Windows' PnP API through win-pnp.
 
+use usb_setup::plan::{Action, Outcome, SetupStep, UndoStep, setup_step, undo_step};
 use win_pnp::{DeviceNode, Driver, PnpError};
-
-use crate::plan::{Action, Outcome, SetupStep, UndoStep, setup_step, undo_step};
 
 pub fn perform(action: Action) -> Outcome {
     match action {

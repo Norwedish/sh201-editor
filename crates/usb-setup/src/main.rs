@@ -3,11 +3,10 @@
 //! administrator rights; the editor starts it through a UAC prompt. See
 //! `docs/design/winusb-setup.md`.
 
-mod plan;
 #[cfg(windows)]
 mod run;
 
-use plan::{Action, Outcome};
+use usb_setup::plan::{Action, Outcome};
 
 const HELP: &str = "\
 sh201-usb-setup lets Windows use its own USB driver, WinUSB, for the Roland
@@ -38,7 +37,7 @@ fn main() {
             Outcome::Usage
         }
     };
-    std::process::exit(outcome.exit_code());
+    std::process::exit(i32::from(outcome.exit_code()));
 }
 
 #[cfg(windows)]

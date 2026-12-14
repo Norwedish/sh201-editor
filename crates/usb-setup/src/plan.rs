@@ -1,9 +1,6 @@
 //! What the helper decides, apart from the Windows calls: the action asked
 //! for, what to do with each SH-201 device node, and the exit code.
 
-// Outside Windows only the tests use the steps.
-#![cfg_attr(not(windows), allow(dead_code))]
-
 use win_pnp::{DeviceNode, Driver};
 
 /// What the helper was asked to do. It takes no other input: it finds the
@@ -105,8 +102,19 @@ pub enum Outcome {
 }
 
 impl Outcome {
+    /// Every outcome, from best to worst.
+    pub const ALL: [Self; 7] = [
+        Self::Done,
+        Self::NeedsRestart,
+        Self::NotFound,
+        Self::OtherDriver,
+        Self::NeedsAdmin,
+        Self::Failed,
+        Self::Usage,
+    ];
+
     /// The process exit code, which the editor reads.
-    pub fn exit_code(self) -> i32 {
+    pub fn exit_code(self) -> u8 {
         match self {
             Self::Done => 0,
             Self::Usage => 1,
@@ -116,6 +124,14 @@ impl Outcome {
             Self::NeedsAdmin => 5,
             Self::Failed => 6,
         }
+    }
+
+    /// The outcome behind one of the helper's exit codes, as Windows reports
+    /// the code of a finished process.
+    pub fn from_exit_code(code: u32) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|outcome| u32::from(outcome.exit_code()) == code)
     }
 }
 
@@ -214,16 +230,17 @@ mod tests {
             Outcome::OtherDriver.max(Outcome::NeedsAdmin),
             Outcome::NeedsAdmin
         );
-        let codes = [
-            Outcome::Done,
-            Outcome::NeedsRestart,
-            Outcome::NotFound,
-            Outcome::OtherDriver,
-            Outcome::NeedsAdmin,
-            Outcome::Failed,
-            Outcome::Usage,
-        ]
-        .map(Outcome::exit_code);
-        assert_eq!(codes, [0, 2, 3, 4, 5, 6, 1]);
+        assert_eq!(Outcome::ALL.map(Outcome::exit_code), [0, 2, 3, 4, 5, 6, 1]);
+    }
+
+    #[test]
+    fn reads_an_exit_code_back() {
+        for outcome in Outcome::ALL {
+            assert_eq!(
+                Outcome::from_exit_code(u32::from(outcome.exit_code())),
+                Some(outcome)
+            );
+        }
+        assert_eq!(Outcome::from_exit_code(99), None);
     }
 }

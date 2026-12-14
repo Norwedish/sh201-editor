@@ -43,7 +43,7 @@ Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN 
 
 | Path | Contents |
 |---|---|
-| `crates/` | Rust crates: `sh201-core` (protocol core, parameter tables, patch model, `.syx`), `sh201-emulator` (a software SH-201 for tests), `midi-transport` (the `MidiTransport` trait, a loopback for tests and the `midir` backend), `usb-transport` (the USB-MIDI packet codec and the USB-MIDI transport over WinUSB with `nusb`), `win-pnp` (the SH-201's device nodes through Windows' PnP API, also without a driver, and the WinUSB installation; the only crate with unsafe code) and `usb-setup` (`sh201-usb-setup.exe`, the WinUSB setup helper with its undo) |
+| `crates/` | Rust crates: `sh201-core` (protocol core, parameter tables, patch model, `.syx`), `sh201-emulator` (a software SH-201 for tests), `midi-transport` (the `MidiTransport` trait, a loopback for tests and the `midir` backend), `usb-transport` (the USB-MIDI packet codec and the USB-MIDI transport over WinUSB with `nusb`), `win-pnp` (the SH-201's device nodes through Windows' PnP API, also without a driver, the WinUSB installation, and starting the setup helper through a UAC prompt; the only crate with unsafe code) and `usb-setup` (`sh201-usb-setup.exe`, the WinUSB setup helper with its undo) |
 | `src-tauri/` | The Tauri app (Rust side): the connection session and its commands |
 | `src/`, `index.html`, `prototype/` | The frontend (Svelte 5): the connection panel, and the knob prototype of Task 18 |
 | `e2e/` | The WebdriverIO smoke test |

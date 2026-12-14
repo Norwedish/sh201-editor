@@ -13,13 +13,11 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiDestroyDeviceInfoList, SetupDiEnumDriverInfoW, SetupDiGetDeviceInstallParamsW,
     SetupDiGetDriverInfoDetailW, SetupDiOpenDeviceInfoW, SetupDiSetDeviceInstallParamsW,
 };
-use windows_sys::Win32::Foundation::{
-    ERROR_INSUFFICIENT_BUFFER, ERROR_NO_MORE_ITEMS, GetLastError,
-};
+use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_NO_MORE_ITEMS};
 use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
 use windows_sys::core::BOOL;
 
-use super::wide;
+use super::{last_error, succeeded, wide};
 use crate::node::{PnpError, WINUSB_INF, is_winusb_model, string_until_nul};
 
 /// What `SetupDiCreateDeviceInfoList` returns when it fails.
@@ -188,7 +186,7 @@ fn find_winusb_driver(
         };
         if found == 0 {
             return Err(match last_error("SetupDiEnumDriverInfoW") {
-                PnpError::Setup {
+                PnpError::Windows {
                     code: ERROR_NO_MORE_ITEMS,
                     ..
                 } => PnpError::NoWinUsbDriver,
@@ -229,7 +227,7 @@ fn driver_detail(info: &DeviceInfo, driver: &SP_DRVINFO_DATA_V2_W) -> Result<Dri
     if let Err(error) = succeeded(read, "SetupDiGetDriverInfoDetailW")
         && !matches!(
             error,
-            PnpError::Setup {
+            PnpError::Windows {
                 code: ERROR_INSUFFICIENT_BUFFER,
                 ..
             }
@@ -272,25 +270,10 @@ fn path_buffer(path: &str) -> Result<[u16; MAX_PATH], PnpError> {
     let mut buffer = [0_u16; MAX_PATH];
     buffer
         .get_mut(..units.len())
-        .ok_or(PnpError::Setup {
+        .ok_or(PnpError::Windows {
             call: "SetupDiSetDeviceInstallParamsW",
             code: ERROR_INSUFFICIENT_BUFFER,
         })?
         .copy_from_slice(&units);
     Ok(buffer)
-}
-
-fn succeeded(result: BOOL, call: &'static str) -> Result<(), PnpError> {
-    if result != 0 {
-        Ok(())
-    } else {
-        Err(last_error(call))
-    }
-}
-
-/// The error of the SetupAPI call just made on this thread.
-fn last_error(call: &'static str) -> PnpError {
-    // SAFETY: GetLastError only reads this thread's last error code.
-    let code = unsafe { GetLastError() };
-    PnpError::Setup { call, code }
 }

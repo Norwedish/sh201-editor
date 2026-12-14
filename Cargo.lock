@@ -2746,6 +2746,7 @@ dependencies = [
  "sh201-emulator",
  "tauri",
  "tauri-build",
+ "usb-setup",
  "usb-transport",
  "win-pnp",
 ]

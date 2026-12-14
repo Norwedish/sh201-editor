@@ -14,6 +14,8 @@ pub(crate) const WINUSB_INF: &str = "winusb.inf";
 const WINUSB_SECTION: &str = "WINUSB";
 /// Windows' error code for missing administrator rights.
 const ERROR_ACCESS_DENIED: u32 = 5;
+/// Windows' error code when the user cancels, such as a UAC prompt.
+const ERROR_CANCELLED: u32 = 1223;
 
 /// A device node, as the PnP API reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,8 +109,8 @@ pub(crate) fn is_winusb_model(section: &str, inf_file: &str, expected_inf: &str)
 pub enum PnpError {
     /// A Configuration Manager call, with the `CONFIGRET` code it returned.
     ConfigManager { call: &'static str, code: u32 },
-    /// A SetupAPI call, with Windows' error code.
-    Setup { call: &'static str, code: u32 },
+    /// Another Windows call, such as SetupAPI's, with Windows' error code.
+    Windows { call: &'static str, code: u32 },
     /// Windows' `winusb.inf` offered no "WinUsb Device" for the device.
     NoWinUsbDriver,
 }
@@ -118,8 +120,19 @@ impl PnpError {
     pub fn is_access_denied(&self) -> bool {
         matches!(
             self,
-            Self::Setup {
+            Self::Windows {
                 code: ERROR_ACCESS_DENIED,
+                ..
+            }
+        )
+    }
+
+    /// Whether the user said no, such as to a UAC prompt.
+    pub fn is_cancelled(&self) -> bool {
+        matches!(
+            self,
+            Self::Windows {
+                code: ERROR_CANCELLED,
                 ..
             }
         )
@@ -130,7 +143,7 @@ impl fmt::Display for PnpError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::ConfigManager { call, code } => write!(f, "{call} failed (CONFIGRET {code})"),
-            Self::Setup { call, code } => write!(f, "{call} failed (Windows error {code})"),
+            Self::Windows { call, code } => write!(f, "{call} failed (Windows error {code})"),
             Self::NoWinUsbDriver => write!(f, "winusb.inf offered no WinUSB driver for the device"),
         }
     }
@@ -218,7 +231,7 @@ mod tests {
             config_manager.to_string(),
             "CM_Locate_DevNodeW failed (CONFIGRET 13)"
         );
-        let setup = PnpError::Setup {
+        let setup = PnpError::Windows {
             call: "DiInstallDevice",
             code: 5,
         };
@@ -228,6 +241,12 @@ mod tests {
         );
         assert!(setup.is_access_denied());
         assert!(!config_manager.is_access_denied());
+        let declined = PnpError::Windows {
+            call: "ShellExecuteExW",
+            code: 1223,
+        };
+        assert!(declined.is_cancelled());
+        assert!(!setup.is_cancelled());
     }
 
     fn node(driver: Driver, driver_inf: Option<&str>) -> DeviceNode {

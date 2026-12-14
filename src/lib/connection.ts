@@ -37,12 +37,28 @@ export interface StatusUpdate {
 
 /** The id of the emulator option, offered in development builds. */
 export const EMULATOR = "emulator";
+/** The id of the USB option, offered on Windows. */
+export const USB = "usb";
+
+/** How the WinUSB setup went (Windows). */
+export type UsbSetup =
+  | "done"
+  | "needsRestart"
+  | "notFound"
+  | "otherDriver"
+  | "needsAdmin"
+  | "declined"
+  | "helperMissing"
+  | "failed"
+  | "notWindows";
 
 export const connectionOptions = () => invoke<ConnectionOption[]>("connection_options");
 export const connect = (id: string) => invoke<StatusUpdate>("connect", { id });
 export const disconnect = () => invoke<StatusUpdate>("disconnect");
 export const connectionStatus = () => invoke<StatusUpdate>("connection_status");
 export const unplugEmulator = () => invoke<void>("unplug_emulator");
+/** Runs the WinUSB setup, which shows Windows' UAC prompt. */
+export const setUpUsb = () => invoke<UsbSetup>("set_up_usb");
 
 /** Calls `handler` with every status change the backend publishes. */
 export const onStatus = (handler: (update: StatusUpdate) => void): Promise<UnlistenFn> =>
@@ -73,8 +89,9 @@ const FAILURES: Record<Problem, Description> = {
   needsSetup: {
     headline: "The SH-201 has no USB driver yet",
     advice:
-      "Windows has no driver for the SH-201 on this USB port. The editor uses Windows' own USB driver, " +
-      "WinUSB, which has to be set up once for each USB port you use. The setup guide explains how.",
+      "Windows has no driver for the SH-201 on this USB port. The editor can let Windows use its own USB " +
+      "driver for it (WinUSB, part of Windows). Windows asks for administrator permission once for every " +
+      "USB port you use. Secure Boot and your other security settings stay on.",
   },
   otherDriver: {
     headline: "The SH-201 uses another driver",
@@ -121,6 +138,25 @@ export function describe(status: Status): Description {
     case "failed":
       return { ...FAILURES[status.problem], detail: status.detail };
   }
+}
+
+const SETUP_RESULTS: Record<UsbSetup, string> = {
+  done: "USB access is set up.",
+  needsRestart: "USB access is set up, but Windows needs a restart to finish. Restart Windows, then connect again.",
+  notFound: "The setup found no SH-201. Check that it is plugged in and switched on, then try again.",
+  otherDriver: "The SH-201 has another driver now, so the setup left it alone.",
+  needsAdmin:
+    "The setup did not get administrator rights. Without them, the setup guide describes the manual route; " +
+    "a MIDI interface also works.",
+  declined: "Nothing was changed: the setup needs your permission in Windows' prompt.",
+  helperMissing:
+    "The setup helper, sh201-usb-setup.exe, is missing from the editor's folder. Reinstalling the editor brings it back.",
+  failed: "The setup did not work. The setup guide describes the manual route; a MIDI interface also works.",
+  notWindows: "Only Windows needs this setup.",
+};
+
+export function describeSetup(result: UsbSetup): string {
+  return SETUP_RESULTS[result];
 }
 
 function hex(bytes: number[]): string {

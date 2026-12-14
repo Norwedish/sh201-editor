@@ -2,7 +2,8 @@
 //! the SH-201 only once it has a driver. The PnP API also shows it without
 //! one, so the editor can offer the WinUSB setup, and the setup helper can
 //! install Windows' own WinUSB driver on it and undo that again
-//! (`docs/design/winusb-setup.md`).
+//! (`docs/design/winusb-setup.md`). The editor starts the helper through a
+//! UAC prompt with `run_elevated`.
 //!
 //! This is the only crate in the workspace with unsafe code, and only in
 //! its `sys` module: Windows' PnP API has no safe binding (the owner's
@@ -19,6 +20,8 @@ pub use node::{DeviceNode, Driver, PnpError, SH201_DEVICE_ID, is_sh201};
 pub use sys::cfgmgr::scan_for_hardware_changes;
 #[cfg(windows)]
 pub use sys::setupapi::{Done, DriverInfo, install_winusb, uninstall_device, winusb_driver};
+#[cfg(windows)]
+pub use sys::shell::run_elevated;
 
 /// The SH-201 device nodes that are plugged in, with or without a driver.
 #[cfg(windows)]

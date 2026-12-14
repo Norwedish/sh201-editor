@@ -4,6 +4,7 @@
 mod commands;
 mod emulator;
 mod session;
+mod setup;
 
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -37,6 +38,7 @@ pub fn run() {
             commands::disconnect,
             commands::connection_status,
             commands::unplug_emulator,
+            setup::set_up_usb,
         ])
         .build(tauri::generate_context!());
     let app = match built {

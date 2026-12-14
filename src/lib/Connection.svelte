@@ -2,13 +2,16 @@
   import { onMount } from "svelte";
   import {
     EMULATOR,
+    USB,
     connect,
     connectionOptions,
     connectionStatus,
     describe,
+    describeSetup,
     disconnect,
     newest,
     onStatus,
+    setUpUsb,
     unplugEmulator,
     type ConnectionOption,
     type StatusUpdate,
@@ -22,11 +25,14 @@
   let busy = $state(false);
   /** The option of the last connection attempt. */
   let attempted = $state("");
+  /** What the last USB setup said, until the next connection attempt. */
+  let setupMessage = $state("");
 
   const status = $derived(latest.status);
   const description = $derived(describe(status));
   const connected = $derived(status.state === "connected");
   const connecting = $derived(busy || status.state === "connecting");
+  const needsSetup = $derived(status.state === "failed" && status.problem === "needsSetup");
 
   function apply(update: StatusUpdate) {
     const before = latest;
@@ -52,6 +58,7 @@
 
   async function connectOrDisconnect() {
     busy = true;
+    setupMessage = "";
     try {
       if (connected) {
         apply(await disconnect());
@@ -60,6 +67,26 @@
         apply(await connect(selected));
       }
     } catch (error) {
+      commandFailed(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** Runs the WinUSB setup, which shows Windows' UAC prompt, and connects when it worked. */
+  async function setUp() {
+    busy = true;
+    setupMessage = "Waiting for your permission in Windows' prompt…";
+    try {
+      const result = await setUpUsb();
+      setupMessage = describeSetup(result);
+      if (result === "done") {
+        selected = USB;
+        attempted = USB;
+        apply(await connect(USB));
+      }
+    } catch (error) {
+      setupMessage = "";
       commandFailed(error);
     } finally {
       busy = false;
@@ -105,6 +132,14 @@
     {#if description.advice}<p class="advice">{description.advice}</p>{/if}
     {#if description.detail}<p class="detail">{description.detail}</p>{/if}
   </div>
+  {#if needsSetup || setupMessage}
+    <div class="setup">
+      {#if needsSetup}
+        <button type="button" id="setup-button" onclick={setUp} disabled={busy}>Set up USB access</button>
+      {/if}
+      {#if setupMessage}<p id="setup-message" role="status">{setupMessage}</p>{/if}
+    </div>
+  {/if}
 </section>
 
 <style>
@@ -158,5 +193,17 @@
   .detail {
     color: #a8adb4;
     font-size: 0.85rem;
+  }
+
+  .setup {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    margin-top: 0.5rem;
+  }
+
+  .setup p {
+    margin: 0;
   }
 </style>

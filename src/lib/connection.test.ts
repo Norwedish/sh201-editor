@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from "vitest";
-import { describe, newest, type Problem, type StatusUpdate } from "./connection";
+import { describe, describeSetup, newest, type Problem, type StatusUpdate, type UsbSetup } from "./connection";
 
 group("describe", () => {
   it("says when nothing is connected", () => {
@@ -46,11 +46,11 @@ group("describe", () => {
     expect(advice).toContain("Connect the SH-201 by USB");
   });
 
-  it("points to the WinUSB setup when the SH-201 has no driver", () => {
+  it("offers the WinUSB setup when the SH-201 has no driver", () => {
     const advice = describe({ state: "failed", problem: "needsSetup", detail: "" }).advice;
     expect(advice).toContain("WinUSB");
-    expect(advice).toContain("once for each USB port");
-    expect(advice).toContain("setup guide");
+    expect(advice).toContain("once for every USB port");
+    expect(advice).toContain("Secure Boot");
   });
 
   it("leaves another driver alone and suggests its MIDI port", () => {
@@ -62,6 +62,35 @@ group("describe", () => {
   it("suggests refreshing the list when a MIDI port is gone", () => {
     const advice = describe({ state: "failed", problem: "portNotFound", detail: "" }).advice;
     expect(advice).toContain("Refresh");
+  });
+});
+
+group("describeSetup", () => {
+  const results: UsbSetup[] = [
+    "done",
+    "needsRestart",
+    "notFound",
+    "otherDriver",
+    "needsAdmin",
+    "declined",
+    "helperMissing",
+    "failed",
+    "notWindows",
+  ];
+
+  it("says something for every result", () => {
+    for (const result of results) expect(describeSetup(result)).not.toBe("");
+  });
+
+  it("says that nothing changed when the UAC prompt was declined", () => {
+    expect(describeSetup("declined")).toContain("Nothing was changed");
+  });
+
+  it("points to the manual route and the MIDI fallback when the setup cannot run", () => {
+    for (const result of ["needsAdmin", "failed"] as UsbSetup[]) {
+      expect(describeSetup(result)).toContain("setup guide");
+      expect(describeSetup(result)).toContain("MIDI interface");
+    }
   });
 });
 

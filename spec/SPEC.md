@@ -78,7 +78,7 @@ spec/ tasks/ research_notes/ reports/
 ```
 
 ## Code Style
-Rust: standard `rustfmt`, no `unwrap()` in library code. No `unsafe` code, except in one module of `crates/win-pnp`, which calls Windows' PnP API: there every unsafe block holds one operation and says why it is sound, enforced by Clippy (the owner's decision of 2026-12-14). Parameters live in one data table, not scattered constants:
+Rust: standard `rustfmt`, no `unwrap()` in library code. No `unsafe` code, except in one module of `crates/win-pnp`, which calls Windows' PnP API and starts the setup helper through a UAC prompt: there every unsafe block holds one operation and says why it is sound, enforced by Clippy (the owner's decisions of 2026-12-14). Parameters live in one data table, not scattered constants:
 ```rust
 Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, cc: Some(74) }
 ```
