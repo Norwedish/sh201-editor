@@ -41,6 +41,7 @@ pub fn run() {
             commands::unplug_emulator,
             commands::set_param,
             commands::param_info,
+            commands::block_info,
             commands::patch_values,
             commands::emulator_panel_change,
             commands::emulator_choose_patch,

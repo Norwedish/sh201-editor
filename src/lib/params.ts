@@ -44,6 +44,8 @@ export const KNOBS: ParamKey[] = [
 export const setParam = (key: ParamKey, value: number) =>
   invoke<void>("set_param", { block: key.block, param: key.param, value });
 export const paramInfo = (params: ParamKey[]) => invoke<ParamInfo[]>("param_info", { params });
+/** Every parameter of a block, in the order of its table. */
+export const blockInfo = (block: Block) => invoke<ParamInfo[]>("block_info", { block });
 export const patchValues = () => invoke<ParamValue[]>("patch_values");
 
 /** Calls `handler` with every update of the temporary patch. */

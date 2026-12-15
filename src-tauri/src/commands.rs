@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use midi_transport::{MidiTransport, MidirTransport, TransportError};
 use serde::{Deserialize, Serialize};
 use sh201_core::map::UserPatch;
+use sh201_core::params::{Param, table};
 use tauri::{AppHandle, Manager, State};
 use usb_transport::UsbMidiTransport;
 use win_pnp::{DeviceNode, Driver};
@@ -141,6 +142,21 @@ pub struct ParamInfo {
     pub max: u16,
     /// How the panel shows each value from `min` to `max`.
     pub labels: Vec<String>,
+}
+
+impl ParamInfo {
+    fn of(block: Block, param: &'static Param) -> Self {
+        Self {
+            block,
+            param: param.id,
+            name: param.name,
+            min: param.min,
+            max: param.max,
+            labels: (param.min..=param.max)
+                .map(|value| param.format(value))
+                .collect(),
+        }
+    }
 }
 
 /// The values the editor knows of the temporary patch, and where its
@@ -345,18 +361,17 @@ impl Connection {
     pub fn param_info(keys: &[ParamKey]) -> Vec<ParamInfo> {
         keys.iter()
             .filter_map(|key| {
-                let param = params::lookup(key.block, &key.param)?;
-                Some(ParamInfo {
-                    block: key.block,
-                    param: param.id,
-                    name: param.name,
-                    min: param.min,
-                    max: param.max,
-                    labels: (param.min..=param.max)
-                        .map(|value| param.format(value))
-                        .collect(),
-                })
+                params::lookup(key.block, &key.param).map(|param| ParamInfo::of(key.block, param))
             })
+            .collect()
+    }
+
+    /// Names, ranges and value labels of every parameter of a block, in the
+    /// order of its table.
+    pub fn block_info(block: Block) -> Vec<ParamInfo> {
+        table(block.patch_block())
+            .iter()
+            .map(|param| ParamInfo::of(block, param))
             .collect()
     }
 
@@ -491,6 +506,11 @@ pub fn set_param(
 #[tauri::command]
 pub fn param_info(params: Vec<ParamKey>) -> Vec<ParamInfo> {
     Connection::param_info(&params)
+}
+
+#[tauri::command]
+pub fn block_info(block: Block) -> Vec<ParamInfo> {
+    Connection::block_info(block)
 }
 
 #[tauri::command]
@@ -669,6 +689,21 @@ mod tests {
             param: "nothing".to_string(),
         };
         assert!(Connection::param_info(&[unknown]).is_empty());
+    }
+
+    #[test]
+    fn describes_every_parameter_of_a_block_in_table_order() {
+        let upper = Connection::block_info(Block::Upper);
+        assert_eq!(upper.len(), 64);
+        assert!(upper.iter().all(|info| info.block == Block::Upper));
+        assert_eq!(
+            (upper[0].param, upper[0].labels.len()),
+            ("osc1_waveform", 9)
+        );
+        assert_eq!(upper[63].param, "mono_solo");
+        assert_eq!(Connection::block_info(Block::Lower).len(), 64);
+        assert_eq!(Connection::block_info(Block::Common).len(), 19);
+        assert_eq!(Connection::block_info(Block::ArpeggioCommon).len(), 7);
     }
 
     /// The statuses published since the last call.
