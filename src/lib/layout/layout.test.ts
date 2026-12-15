@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+import { settingsArea } from "./settings";
+import { toneArea } from "./tone";
+import { actions, controlKeys, controls, type Area, type Control } from "./types";
+
+function control(area: Area, key: string): Control {
+  const found = controls(area).find((candidate) => candidate.key === key);
+  if (!found) throw new Error(`no control for ${key}`);
+  return found;
+}
+
+/** Whether a control is dimmed with these values; the rest are 0. */
+function dimmed(area: Area, key: string, values: Record<string, number>): boolean {
+  return control(area, key).dim?.((other) => values[other] ?? 0) ?? false;
+}
+
+describe("toneArea", () => {
+  it("gives every control a key of its tone, once", () => {
+    const keys = controlKeys(toneArea("upper"));
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.every((key) => key.startsWith("upper."))).toBe(true);
+    // 64 parameters, of which EFFECTS shows the two send depths.
+    expect(keys).toHaveLength(62);
+  });
+
+  it("lays out the lower tone like the upper one", () => {
+    const upper = controlKeys(toneArea("upper")).map((key) => key.replace("upper.", "lower."));
+    expect(controlKeys(toneArea("lower"))).toEqual(upper);
+  });
+
+  it("leaves the tones' send depths to EFFECTS, which shows both tones'", () => {
+    const sends = controlKeys(settingsArea());
+    expect(sends.sort()).toEqual(
+      ["lower.delay_depth", "lower.reverb_depth", "upper.delay_depth", "upper.reverb_depth"],
+    );
+    for (const tone of ["upper", "lower"] as const) {
+      const all = [...controlKeys(toneArea(tone)), ...sends.filter((key) => key.startsWith(`${tone}.`))];
+      expect(new Set(all).size).toBe(64);
+    }
+  });
+
+  it("puts the parameters without a control on the synth in small controls", () => {
+    const small = controls(toneArea("upper"))
+      .filter((candidate) => candidate.small)
+      .map((candidate) => candidate.key.replace("upper.", ""));
+    expect(small.sort()).toEqual([
+      "amp_overdrive_drive",
+      "amp_pan",
+      "amp_velocity_sens",
+      "filter_velocity_sens",
+      "lfo1_fade_time",
+      "lfo1_key_trigger",
+      "lfo1_sync_note",
+      "lfo2_fade_time",
+      "lfo2_key_trigger",
+      "lfo2_sync_note",
+      "pitch_bend_range",
+      "portamento_time",
+    ]);
+  });
+});
+
+describe("dimmed controls", () => {
+  const upper = toneArea("upper");
+
+  it("dims PW/FEEDBACK unless the waveform is PW-SQU, FB-OSC or SUPER-SAW", () => {
+    expect(dimmed(upper, "upper.osc1_pulse_width", { "upper.osc1_waveform": 0 })).toBe(true);
+    for (const waveform of [2, 6, 7]) {
+      expect(dimmed(upper, "upper.osc1_pulse_width", { "upper.osc1_waveform": waveform })).toBe(false);
+    }
+    expect(dimmed(upper, "upper.osc2_pulse_width", { "upper.osc2_waveform": 6 })).toBe(false);
+  });
+
+  it("dims RATE in tempo sync, and NOTE without it", () => {
+    const synced = { "upper.lfo2_tempo_sync": 1 };
+    expect(dimmed(upper, "upper.lfo2_rate", synced)).toBe(true);
+    expect(dimmed(upper, "upper.lfo2_sync_note", synced)).toBe(false);
+    expect(dimmed(upper, "upper.lfo2_rate", {})).toBe(false);
+    expect(dimmed(upper, "upper.lfo2_sync_note", {})).toBe(true);
+  });
+
+  it("dims DRIVE without overdrive, and the portamento time without portamento", () => {
+    expect(dimmed(upper, "upper.amp_overdrive_drive", {})).toBe(true);
+    expect(dimmed(upper, "upper.amp_overdrive_drive", { "upper.amp_overdrive": 1 })).toBe(false);
+    expect(dimmed(upper, "upper.portamento_time", {})).toBe(true);
+    expect(dimmed(upper, "upper.portamento_time", { "upper.portamento": 1 })).toBe(false);
+  });
+});
+
+describe("the INTERVAL buttons", () => {
+  function press(label: string, osc1: number): number | undefined {
+    const action = actions(toneArea("lower")).find((candidate) => candidate.label === label);
+    if (!action) throw new Error(`no ${label} button`);
+    let written: number | undefined;
+    action.run(
+      (key) => (key === "lower.osc1_coarse_tune" ? osc1 : undefined),
+      (key, value) => {
+        if (key === "lower.osc2_coarse_tune") written = value;
+      },
+    );
+    return written;
+  }
+
+  it("put OSC 2 an octave below OSC 1", () => {
+    expect(press("-OCT", 64)).toBe(52);
+  });
+
+  it("put OSC 2 a fifth above OSC 1", () => {
+    expect(press("5TH", 64)).toBe(71);
+  });
+});
