@@ -77,6 +77,10 @@ The editor follows the design language of the SH-201 itself. A first mockup in t
   - drag knobs and sliders up and down;
   - double-click a knob or slider with a centre to set it to 0;
   - use the arrow keys, Page Up and Down, Home and End.
+- **An app, not a web page:**
+  - text cannot be selected, except in text fields;
+  - a right click opens no menu;
+  - on Windows, the browser's shortcut keys are off, such as F5 and Ctrl+R (reload), Ctrl+F (find) and Ctrl+P (print). The zoom keys are the editor's own and keep working.
 
 ## Patch choice and WRITE
 
@@ -96,6 +100,8 @@ On 2026-12-14 and 2026-12-15, while reviewing the mockups:
 - **Zoom,** after the visual check of Task 21:
   - Auto fills a wide window, the top bar included;
   - a fixed zoom can be chosen with buttons and keys, in fixed steps from 50 % to 300 %, and is remembered.
+- **EXT IN,** while Task 22 was built: the editor sets the audio filter fully open on every connection, rather than showing its knobs as unknown.
+- **An app, not a web page,** after the visual check of Task 22: no text selection, no right-click menu and no browser shortcut keys.
 - **Scope:**
   - the system settings move from V2 to V1;
   - a patch bar with patch choice and WRITE joins V1;

@@ -21,6 +21,18 @@ body {
   background: linear-gradient(#17181a, var(--case) 420px);
 }
 
+/* An app, not a web page: its text cannot be selected (the owner's choice,
+   2026-12-15). Text fields stay selectable, for typing. */
+:root {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:where(input, textarea, [contenteditable]) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 a {
   color: #ff8a6b;
 }

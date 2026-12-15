@@ -15,7 +15,8 @@
         "title": "SH-201 Editor",
         "width": 1480,
         "height": 1000,
-        "maximized": true
+        "maximized": true,
+        "browserAcceleratorKeys": false
       }
     ],
     "security": {

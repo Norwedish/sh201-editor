@@ -461,6 +461,12 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **Display labels:** the ones in the design, where the Owner's Manual prints a value more readably than the tables do. Examples: grid 1/16, motif UP (L), pan L64…R63.
 
 **Status:** done. The owner checked it on Windows with the SH-201 on 2026-12-15: everything worked ("alles werkt fantastisch").
+- **After the check:** the owner noticed that text could be selected as on a web page. At their request the editor now behaves as an app:
+  - no text selection, except in text fields;
+  - no right-click menu;
+  - on Windows, no browser shortcut keys (`browserAcceleratorKeys: false`).
+
+  The smoke test checks the first two on Linux. The shortcut keys, and that the zoom keys still work, are to be checked on Windows with the next build.
 - **Areas:**
   - PATCH: the KEYBOARD section. The name, the patch choice and WRITE follow in Task 22b.
   - PATCH SETTINGS: the effects with the tones' send depths, EXT IN, the arpeggio and the controllers.
