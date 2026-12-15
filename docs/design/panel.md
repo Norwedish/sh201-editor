@@ -1,0 +1,92 @@
+# The editor's panel: design
+
+**Status:** approved by the owner on 2026-12-15, after three rounds of mockups (Task 21). The approved mockup is [`panel-mockup.html`](panel-mockup.html): open it in a browser. It is self-contained, its values are made up, and it sends nothing. It covers Tasks 21, 22, 22a and 22b.
+
+## How it looks
+
+The editor follows the design language of the SH-201 itself. A first mockup in the style of Roland's old SH-201 Editor did not appeal to the owner, who found its colours dull.
+
+- **Case and sections:**
+  - a black case;
+  - white sections with bold black lettering, a rule after each title and a cut top-right corner;
+  - dark sections for the pitch envelope, the filter and amp envelopes and the LFOs;
+  - maroon for EXT IN;
+  - red lights and red accents, and the panel's signal-flow arrows between OSC, MIX/MOD, FILTER and AMP.
+- **Original artwork only:** no Roland bitmaps, logos or typefaces. Labels use a condensed system font (Bahnschrift SemiCondensed on Windows).
+- **Knobs:** silver, with a two-tone top and a black line, inside a printed scale of 21 ticks.
+  - The scale lights red from its start, or from its centre for ± parameters, up to the value.
+  - Its ends carry MIN and MAX, − and +, or what the panel prints there (OSC 1 and OSC 2, SLOW and FAST, L and R).
+- **Sliders:** for the envelopes, with a dark track, a chrome cap and a red fill.
+- **Two kinds of buttons, as on the synth:**
+  - **Small buttons** whose whole face lights red while their function is on: WIDE, OVERDRIVE, TEMPO SYNC, KEY TRIG, FX ON, ACTIVE EXPRESSION and the system switches. Unlit small buttons step through options.
+  - **Larger black buttons** with a stripe in their upper part that lights red: patch choice, WRITE, PORTAMENTO, ARPEGGIO, HOLD, OCTAVE DOWN and UP, and LOWER and UPPER.
+- **Choices:** a column of white dots in a black capsule, with the chosen one red.
+  - The option names can be clicked.
+  - A button beside the capsule steps to the next option, as on the panel.
+- **WAVE and SHAPE:** rotary selectors.
+  - Each is a black plate with a ring of dots and two buttons that step back and forth.
+  - The waveforms sit around the plate as icons, or as words where the panel prints words: NOISE, FB OSC, SUPER SAW, EXT IN and RANDOM.
+- **Other controls:**
+  - dropdowns for long lists (D Beam assign, motif, grid, modulation assign, pedal assign);
+  - steppers for small ranges;
+  - a matrix for the four controller destinations.
+- **Values:** every control shows its value in a small red display.
+
+## What it shows
+
+- **Everything:** every parameter of the patch and of the system has its own control. That includes the ones the synth reaches only through button combinations, or not at all.
+  - Those are smaller, and they sit in the section they belong to: PAN in AMP, FADE and NOTE in the LFO.
+  - A test checks that every table parameter has exactly one control.
+- **Dimmed controls:** a control without effect in the current settings is dimmed but stays usable. For example:
+  - PW/FEEDBACK, except with PW-SQU, FB OSC or SUPER SAW;
+  - RATE while TEMPO SYNC is on, and NOTE while it is off;
+  - DRIVE while OVERDRIVE is off;
+  - SPLIT POINT outside SPLIT mode.
+- **Labels:** where the Owner's Manual prints a value more readably than the parameter tables do, the tables' display strings change to match. Examples: grid 1/16 instead of 16_, motif UP (L) instead of UP/L, pan L64…C…R63, and master tune in Hz.
+- **EXT IN:** of the audio filter, only cutoff and resonance can be reached from outside, as CC 2 and CC 4. They have no address in the synth's memory, so the editor cannot read them.
+  - INPUT VOL, CENTER CANCEL, TYPE, SLOPE and FILTER ON stay on the synth.
+  - HW-UNVERIFIED: that the synth sends CC 2 and CC 4 when their knobs move.
+- **Not in V1:** the arpeggio pattern editor, which is V2. Its button is shown but disabled.
+
+## Layout
+
+- **One long page.** Jump links in the top bar lead to its parts, which run from top to bottom:
+  1. **PATCH:**
+     - name, current patch, GROUP, BANK and NUMBER, and WRITE;
+     - keyboard mode and part, split point, tone balance and patch level.
+  2. **PATCH SETTINGS:**
+     - effects, with the tones' send depths;
+     - the EXT IN audio filter;
+     - the arpeggio, with the patch tempo;
+     - the controllers.
+  3. **UPPER**, then **LOWER:** both tones at once, one under the other.
+     - **First row:** OSC 1 and OSC 2, PITCH ENV, MIX/MOD, FILTER with its envelope, and AMP with its envelope.
+     - **Second row:** VOICE, LFO 1 and LFO 2.
+  4. **SYSTEM:** the settings of the whole synth, which are not stored in a patch.
+- **Side by side:** OSC 1 and OSC 2 have their own controls, and so do LFO 1 and LFO 2. The synth shares one set between each pair.
+- **Width:** each row fits 1433 px, the width of a maximized window on a 1920 px screen at 125 % scaling. Narrower windows wrap sections onto the next line. A section grows to at most 1.6 times its natural width.
+- **Window:** it opens maximized.
+- **Handling:**
+  - drag knobs and sliders up and down;
+  - double-click a knob or slider with a centre to set it to 0;
+  - use the arrow keys, Page Up and Down, Home and End.
+
+## Patch choice and WRITE
+
+- **Choosing a patch:** GROUP, BANK and NUMBER send Bank Select and a Program Change, and the editor then reads the patch.
+- **WRITE:** it stores the edited temporary patch in a USER slot, but only after a confirmation that names the slot and the patch it replaces. Preset patches cannot be overwritten.
+
+## The owner's decisions
+
+On 2026-12-14 and 2026-12-15, while reviewing the mockups:
+
+- **Tones:** both are shown at once, one under the other, rather than one at a time with UPPER and LOWER buttons.
+- **Pairs:** OSC 1 and 2, and LFO 1 and 2, sit side by side.
+- **Parameters without a control on the synth:** they are small, in their own section.
+- **Style:** the synth's, with more red, and the synth's two kinds of buttons and its knobs.
+- **Page order:** PATCH SETTINGS above the tones.
+- **Window:** maximized.
+- **Scope:**
+  - the system settings move from V2 to V1;
+  - a patch bar with patch choice and WRITE joins V1;
+  - the arpeggio pattern editor stays V2.

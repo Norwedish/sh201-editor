@@ -1,0 +1,1846 @@
+<!doctype html>
+<!--
+  Mockup of the SH-201 Editor's panel: the design for Tasks 21, 22, 22a and
+  22b, approved by the owner on 2026-12-15. The decisions behind it are in
+  panel.md, next to this file. It follows the design language of the synth
+  itself: a black case, white sections with bold black lettering, dark
+  sections below, silver knobs, red lights, and the synth's two kinds of
+  buttons. Self-contained: open it in a browser. The values are made up and
+  nothing is sent anywhere. Original artwork only: no Roland bitmaps or logos.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SH-201 Editor: panel mockup</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --case: #0d0e0f;
+    --red: #e8252d;
+    --red-glow: #ff2e35;
+    --maroon: #761b22;
+    --lcd: #0a0505;
+    --lcd-ink: #ff4234;
+    --label: "Bahnschrift SemiCondensed", "Bahnschrift", "Roboto Condensed", "DejaVu Sans Condensed", "Arial Narrow", sans-serif;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: var(--case);
+    color: #eee;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 0 18px 60px;
+    background: linear-gradient(#17181a, var(--case) 420px);
+  }
+
+  /* ---- Top bar: title, connection and jump links ---- */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin: 0 -18px 10px;
+    padding: 10px 18px;
+    border-bottom: 2px solid var(--maroon);
+    background: rgba(13, 14, 15, 0.95);
+    backdrop-filter: blur(4px);
+  }
+
+  .topbar h1 {
+    margin: 0;
+    font: 800 20px/1 var(--label);
+    letter-spacing: 0.04em;
+  }
+
+  .topbar h1 span {
+    color: var(--red);
+  }
+
+  .connection {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+
+  .connection select,
+  .connection button {
+    font: inherit;
+    padding: 4px 10px;
+    border: 1px solid #45474b;
+    border-radius: 3px;
+    background: #26272a;
+    color: inherit;
+  }
+
+  .status .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: #43c97f;
+    box-shadow: 0 0 6px #43c97f;
+  }
+
+  nav.jump {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  nav.jump a {
+    padding: 6px 11px;
+    border-bottom: 2px solid transparent;
+    color: #d7d8da;
+    font: 700 12px/1 var(--label);
+    letter-spacing: 0.08em;
+    text-decoration: none;
+    text-transform: uppercase;
+  }
+
+  nav.jump a:hover {
+    border-bottom-color: var(--red);
+    color: #fff;
+  }
+
+  .note {
+    max-width: 1200px;
+    margin: 0 0 6px;
+    color: #a2a5a9;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  .coverage {
+    margin: 0 0 14px;
+    color: #7fcf9f;
+    font-size: 12px;
+  }
+
+  .coverage.bad {
+    color: #f19c9c;
+  }
+
+  /* ---- Areas: patch, patch settings, tones, system ---- */
+  .area {
+    margin-bottom: 16px;
+    padding: 10px 12px 2px;
+    border: 1px solid #222326;
+    border-bottom: 4px solid var(--maroon);
+    border-radius: 6px;
+    background: #131415;
+    scroll-margin-top: 64px;
+  }
+
+  .area-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 2px 2px 10px;
+  }
+
+  .area-head h2 {
+    margin: 0;
+    font: 800 21px/1 var(--label);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .area-head .sub {
+    color: #a2a5a9;
+    font: 600 12px/1 var(--label);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .area-head .rule {
+    flex: 1;
+    height: 3px;
+    background: linear-gradient(90deg, var(--red), var(--maroon) 45%, #2a1012);
+  }
+
+  .lamp {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--red-glow);
+    box-shadow: 0 0 9px var(--red-glow);
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 7px;
+    margin-bottom: 10px;
+  }
+
+  /* The panel's signal-flow arrows between sections. */
+  .arrow {
+    flex: none;
+    align-self: center;
+    width: 8px;
+    height: 24px;
+    background: #e9e9e6;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+  }
+
+  .measure .row { flex-wrap: nowrap; }
+  .measure .section { flex: none; }
+
+  /* ---- Sections, in the synth's looks ---- */
+  .look-white  { --bg: #edece8; --fg: #0e0e0e; --muted: #4a4b4e; --tick: #161616; }
+  .look-dark   { --bg: #2b2c2f; --fg: #f4f4f4; --muted: #b6b8bb; --tick: #d9dadc; }
+  .look-black  { --bg: #18191b; --fg: #f1f1f1; --muted: #a9abae; --tick: #cfd0d2; }
+  .look-maroon { --bg: var(--maroon); --fg: #fff; --muted: #f3cdd0; --tick: #fff; }
+
+  .section {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .part {
+    flex: 1 1 auto;
+    padding: 9px 10px 11px;
+    background: var(--bg);
+    color: var(--fg);
+  }
+
+  /* The cut top-right corner of the synth's section plates. */
+  .part:first-child {
+    clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+  }
+
+  .part + .part {
+    flex: 0 0 auto;
+  }
+
+  .part > h3,
+  .part > h4 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 18px 9px 0;
+    font: 800 18px/1 var(--label);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .part > h4 {
+    font-size: 15px;
+  }
+
+  .part > h3::after,
+  .part > h4::after {
+    content: "";
+    flex: 1;
+    height: 3px;
+    background: var(--fg);
+  }
+
+  .body.flow {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-around;
+    gap: 12px;
+  }
+
+  .body.stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .group > .gtitle {
+    padding-bottom: 3px;
+    border-bottom: 2px solid var(--fg);
+    font: 800 12px/1 var(--label);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .items {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-around;
+    gap: 9px;
+  }
+
+  .col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 9px;
+  }
+
+  /* ---- Controls ---- */
+  .ctl {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .ctl .lbl {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    min-height: 2.3em;
+    max-width: 74px;
+    font: 800 12px/1.05 var(--label);
+    letter-spacing: 0.01em;
+    text-align: center;
+    text-transform: uppercase;
+  }
+
+  .ctl.small .lbl {
+    max-width: 58px;
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+
+  .ctl.is-slider .lbl,
+  .ctl.is-matrix .lbl {
+    min-height: 0;
+  }
+
+  .info {
+    margin-left: 3px;
+    color: var(--lcd-ink);
+    cursor: help;
+  }
+
+  .readout,
+  .lcd {
+    min-width: 40px;
+    padding: 3px 5px;
+    border: 1px solid #000;
+    border-radius: 2px;
+    background: var(--lcd);
+    box-shadow: inset 0 1px 3px #000;
+    color: var(--lcd-ink);
+    font: 700 11px/1 Consolas, "DejaVu Sans Mono", monospace;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    text-shadow: 0 0 4px #ff42344d;
+    white-space: nowrap;
+  }
+
+  .ctl.small .readout {
+    min-width: 34px;
+    padding: 2px 4px;
+    font-size: 10px;
+  }
+
+  .ctl.is-slider .readout {
+    min-width: 32px;
+    padding: 3px 3px;
+  }
+
+  .dim {
+    opacity: 0.35;
+  }
+
+  .dim:hover {
+    opacity: 0.7;
+  }
+
+  /* Knob: silver, two-tone top, black line, printed scale that lights up red. */
+  .dial-wrap {
+    position: relative;
+  }
+
+  .dial {
+    display: block;
+    width: 50px;
+    height: 50px;
+    cursor: ns-resize;
+    touch-action: none;
+  }
+
+  .ctl.small .dial {
+    width: 38px;
+    height: 38px;
+  }
+
+  .k-tick { stroke: var(--tick); stroke-width: 1.5; }
+  .k-tick.on { stroke: var(--red-glow); stroke-width: 2; }
+  .k-skirt { fill: #080808; }
+  .k-body { fill: url(#kBody); stroke: #000; stroke-width: 0.7; }
+  .k-top { fill: url(#kTop); stroke: #5b5c5f; stroke-width: 0.6; }
+  .k-pointer { stroke: #050505; stroke-width: 2.6; stroke-linecap: round; }
+
+  .ends {
+    position: absolute;
+    right: -4px;
+    bottom: -2px;
+    left: -4px;
+    display: flex;
+    justify-content: space-between;
+    font: 800 8px/1 var(--label);
+    pointer-events: none;
+  }
+
+  /* Slider: dark track, chrome cap. */
+  .fader {
+    display: block;
+    width: 28px;
+    height: 120px;
+    cursor: ns-resize;
+    touch-action: none;
+  }
+
+  .f-tick { stroke: var(--tick); stroke-width: 1; opacity: 0.7; }
+  .f-track { fill: #121212; stroke: #000; }
+  .f-slot { fill: #000; }
+  .f-fill { fill: var(--red-glow); }
+  .f-cap rect { fill: url(#fCap); stroke: #000; stroke-width: 1; }
+  .f-cap .groove { stroke: #1a1a1a; stroke-width: 1.6; }
+  .f-cap .shine { stroke: #fff; stroke-width: 1; opacity: 0.7; }
+
+  /* The synth's two kinds of buttons. A small one whose whole face lights
+     up, and a larger black one with a light stripe in its upper part. */
+  .btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid #000;
+    color: #e9e9e9;
+    font: 800 10px/1 var(--label);
+    cursor: pointer;
+  }
+
+  .btn:active {
+    transform: translateY(1px);
+  }
+
+  .btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .btn.lit {
+    width: 28px;
+    height: 18px;
+    border-radius: 3px;
+    background: linear-gradient(#727478, #3d3f42 55%, #2c2d2f);
+    box-shadow: inset 0 1px 0 #ffffff66, 0 1px 2px #000;
+  }
+
+  .btn.lit[aria-checked="true"] {
+    background: radial-gradient(ellipse at 50% 30%, #ffc4c6 0%, #ff4a50 35%, #d0121b 75%, #9e0c13 100%);
+    box-shadow: 0 0 12px #ff2e35aa, inset 0 1px 0 #ffffffaa, 0 1px 2px #000;
+  }
+
+  .btn.press {
+    width: 42px;
+    height: 28px;
+    border-radius: 3px;
+    background: linear-gradient(#3c3d40, #1b1c1e);
+    box-shadow: inset 0 1px 0 #ffffff33, 0 2px 2px #000;
+  }
+
+  .btn.press::before {
+    content: "";
+    position: absolute;
+    top: 6px;
+    right: 24%;
+    left: 24%;
+    height: 3px;
+    border-radius: 2px;
+    background: #4a4b4e;
+  }
+
+  .btn.press[aria-checked="true"]::before {
+    background: var(--red-glow);
+    box-shadow: 0 0 7px var(--red-glow), 0 0 2px var(--red-glow);
+  }
+
+  .btn.press.narrow {
+    width: 34px;
+  }
+
+  /* A choice with a light per option: white dots in a black capsule. */
+  .choice {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .choice > .btn {
+    margin-top: 2px;
+  }
+
+  .list {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .list::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 1px;
+    width: 14px;
+    border-radius: 7px;
+    background: #070707;
+  }
+
+  .opt {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 5px 2px 4px;
+    border: 0;
+    border-radius: 2px;
+    background: none;
+    color: var(--fg);
+    font: 800 11.5px/1.15 var(--label);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .opt:hover > span {
+    text-decoration: underline;
+    text-decoration-color: var(--red);
+    text-underline-offset: 2px;
+  }
+
+  .dot {
+    display: inline-block;
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #d2d3d5;
+  }
+
+  [aria-checked="true"] > .dot,
+  [aria-checked="true"] .dot {
+    background: var(--red-glow);
+    box-shadow: 0 0 7px var(--red-glow);
+  }
+
+  /* Rotary selector, as WAVE and SHAPE on the panel. */
+  .selector {
+    display: block;
+    width: 140px;
+    height: 104px;
+  }
+
+  .s-plate { fill: #070707; }
+  .s-dot { fill: #d2d3d5; }
+  .s-opt { cursor: pointer; }
+  .s-hit { fill: transparent; }
+  .s-opt:hover .s-hit { fill: color-mix(in srgb, var(--red) 18%, transparent); }
+  .s-opt[aria-checked="true"] .s-dot { fill: var(--red-glow); filter: drop-shadow(0 0 2px var(--red-glow)); }
+  .s-icon { fill: none; stroke: var(--fg); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .s-text { fill: var(--fg); font: 800 8.5px/1 var(--label); }
+  .s-box { fill: var(--fg); }
+  .s-boxtext { fill: var(--bg); font: 800 8px/1 var(--label); }
+  .s-name { fill: #fff; font: 800 12px/1 var(--label); letter-spacing: 0.04em; }
+  .s-btn { cursor: pointer; }
+  .s-btn rect { fill: url(#btnLit); stroke: #000; }
+  .s-btn path { fill: #eee; }
+  .s-btn:active rect { fill: #2c2d2f; }
+
+  /* Stepper, dropdown, matrix, name, patch keys. */
+  .stepper {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .stepper .readout {
+    min-width: 34px;
+  }
+
+  .stepper .btn.lit {
+    width: 22px;
+    font-size: 13px;
+  }
+
+  .keyed {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  .keycol {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    font: 800 12px/1 var(--label);
+    text-transform: uppercase;
+  }
+
+  select.lcd {
+    min-width: 96px;
+    padding: 4px 6px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .matrix {
+    border-collapse: collapse;
+    font: 800 11.5px/1 var(--label);
+    text-transform: uppercase;
+  }
+
+  .matrix th {
+    padding: 2px 6px;
+    color: var(--fg);
+    text-align: left;
+  }
+
+  .matrix thead th {
+    color: var(--muted);
+    font-size: 10.5px;
+    text-align: center;
+  }
+
+  .matrix td {
+    padding: 2px 6px;
+    text-align: center;
+  }
+
+  .cell {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #070707;
+    cursor: pointer;
+  }
+
+  input.lcd.name {
+    width: 140px;
+    padding: 7px 8px;
+    font-size: 15px;
+    letter-spacing: 0.12em;
+    text-align: left;
+  }
+
+  .slot {
+    min-width: 96px;
+    padding: 7px 8px;
+    font-size: 13px;
+  }
+
+  .edited {
+    color: #ff8a5c;
+    font: 800 10px/1 var(--label);
+    letter-spacing: 0.1em;
+  }
+
+  /* Modal and toast. */
+  .modal {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    background: rgba(0, 0, 0, 0.6);
+  }
+
+  .modal[hidden] {
+    display: none;
+  }
+
+  .dialog {
+    width: 430px;
+    padding: 18px 20px;
+    border: 1px solid #3a3b3e;
+    border-top: 3px solid var(--red);
+    border-radius: 6px;
+    background: #1d1e20;
+    box-shadow: 0 12px 40px #000;
+  }
+
+  .dialog h3 {
+    margin: 0 0 8px;
+    font: 800 18px/1.1 var(--label);
+    text-transform: uppercase;
+  }
+
+  .dialog p {
+    margin: 0 0 16px;
+    color: #c9cbce;
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+
+  .dialog .buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .dialog .buttons button {
+    padding: 7px 16px;
+    border: 1px solid #000;
+    border-radius: 3px;
+    background: linear-gradient(#4a4b4e, #26272a);
+    color: #eee;
+    font: 800 13px/1 var(--label);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+
+  .dialog .buttons .danger {
+    background: linear-gradient(#e8252d, #9e0c13);
+  }
+
+  .toast {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 30;
+    padding: 10px 14px;
+    border: 1px solid #3a3b3e;
+    border-left: 3px solid var(--red);
+    border-radius: 4px;
+    background: #222326;
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .toast.show {
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid #ff8a6b;
+    outline-offset: 2px;
+  }
+
+  footer {
+    color: #6c6f73;
+    font-size: 11.5px;
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="kBody" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5f6063"/>
+      <stop offset="0.22" stop-color="#ececed"/>
+      <stop offset="0.5" stop-color="#a3a4a7"/>
+      <stop offset="0.78" stop-color="#f4f4f5"/>
+      <stop offset="1" stop-color="#5c5d60"/>
+    </linearGradient>
+    <linearGradient id="kTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fafafa"/>
+      <stop offset="0.5" stop-color="#d6d6d7"/>
+      <stop offset="0.5" stop-color="#8d8e91"/>
+      <stop offset="1" stop-color="#b9babc"/>
+    </linearGradient>
+    <linearGradient id="fCap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.45" stop-color="#c8c9cb"/>
+      <stop offset="0.55" stop-color="#8a8b8e"/>
+      <stop offset="1" stop-color="#e4e4e5"/>
+    </linearGradient>
+    <linearGradient id="btnLit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#727478"/>
+      <stop offset="0.55" stop-color="#3d3f42"/>
+      <stop offset="1" stop-color="#2c2d2f"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<header class="topbar">
+  <h1>SH-201 <span>EDITOR</span></h1>
+  <div class="connection">
+    <select disabled><option>SH-201 (USB)</option></select>
+    <button disabled>Disconnect</button>
+    <span class="status"><i class="dot"></i>Connected to SH-201 (USB)</span>
+  </div>
+  <nav class="jump" aria-label="Go to">
+    <a href="#patch">Patch</a>
+    <a href="#settings">FX &amp; Arp</a>
+    <a href="#upper">Upper</a>
+    <a href="#lower">Lower</a>
+    <a href="#system">System</a>
+  </nav>
+</header>
+<p class="note">
+  Mockup of the whole editor panel. The values are made up and nothing is sent.
+  Drag knobs and sliders up and down; click buttons, lights, waveforms and
+  option names; try a patch button and WRITE. Small buttons light up when
+  their function is on; the larger black ones light their stripe. Large
+  controls are on the SH-201's panel; small ones are reached on the synth only
+  through button combinations or not at all. A control without effect in the
+  current settings is dimmed. Double-click a knob or slider with a centre to
+  set it to 0.
+</p>
+<p class="coverage" id="coverage"></p>
+<main id="page"></main>
+<footer>Original artwork. No Roland bitmaps or logos.</footer>
+
+<div class="modal" id="modal" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <h3 id="modal-title">Write to USER A-1?</h3>
+    <p id="modal-text"></p>
+    <div class="buttons">
+      <button id="modal-cancel">Cancel</button>
+      <button class="danger" id="modal-write">Write</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+
+// ---- Parameters: copies of the tables in sh201_core::params, plus System ----
+
+const PARAMS = {};
+function def(block, id, name, min, max, fmt) {
+  const ref = `${block}.${id}`;
+  PARAMS[ref] = { ref, block, id, name, min, max, fmt };
+}
+
+const plain = { t: "plain" };
+const signed = { t: "offset", o: 64 };
+const onOff = { t: "switch" };
+const choice = (labels) => ({ t: "choice", labels });
+const offset = (o) => ({ t: "offset", o });
+
+const WAVES = ["SAW", "SQU", "PW-SQU", "TRI", "SINE", "NOISE", "FB-OSC", "SUPER-SAW", "EXT-IN"];
+const SHAPES = ["TRI", "SIN", "SAW", "SQR", "TRP", "S&H", "RND"];
+const NOTES = ["16", "12", "8", "4", "2", "1", "3/4", "2/3", "1/2", "3/8", "1/3", "1/4",
+  "3/16", "1/6", "1/8", "3/32", "1/12", "1/16", "1/24", "1/32"];
+const PARTS = ["UPPER", "LOWER", "BOTH"];
+const STAGES = [["attack", "Attack"], ["decay", "Decay"], ["sustain", "Sustain"], ["release", "Release"]];
+
+for (const block of ["upper", "lower"]) {
+  for (const n of [1, 2]) {
+    def(block, `osc${n}_waveform`, `OSC${n} Waveform`, 0, 8, choice(WAVES));
+    def(block, `osc${n}_pitch_wide`, `OSC${n} Pitch Wide`, 0, 1, onOff);
+    def(block, `osc${n}_coarse_tune`, `OSC${n} Coarse Tune`, 28, 100, signed);
+    def(block, `osc${n}_fine_tune`, `OSC${n} Fine Tune`, 14, 114, signed);
+    def(block, `osc${n}_pulse_width`, `OSC${n} Pulse Width`, 0, 127, plain);
+    def(block, `osc${n}_pitch_env_depth`, `OSC${n} Pitch Env Depth`, 1, 127, signed);
+  }
+  def(block, "pitch_env_attack", "Pitch Env Attack", 0, 127, plain);
+  def(block, "pitch_env_decay", "Pitch Env Decay", 0, 127, plain);
+  def(block, "mix_mod_type", "MIX/MOD Type", 0, 2, choice(["MIX", "SYNC", "RING"]));
+  def(block, "mix_mod_balance", "MIX/MOD Balance", 1, 127, signed);
+  def(block, "mix_mod_low_freq", "MIX/MOD Low Freq", 0, 2, choice(["FLAT", "BOOST", "CUT"]));
+  def(block, "filter_type", "Filter Type", 0, 3, choice(["BYPASS", "LPF", "HPF", "BPF"]));
+  def(block, "filter_slope", "Filter Slope", 0, 1, choice(["-12 dB", "-24 dB"]));
+  def(block, "filter_cutoff", "Filter Cutoff", 0, 127, plain);
+  def(block, "filter_keyfollow", "Filter Keyfollow", 44, 84, { t: "stepped", o: 64, s: 10 });
+  def(block, "filter_velocity_sens", "Filter Velocity Sens", 1, 127, signed);
+  def(block, "filter_resonance", "Filter Resonance", 0, 127, plain);
+  for (const [id, name] of STAGES) def(block, `filter_env_${id}`, `Filter Env ${name}`, 0, 127, plain);
+  def(block, "filter_env_depth", "Filter Env Depth", 1, 127, signed);
+  def(block, "amp_overdrive", "AMP Overdrive", 0, 1, onOff);
+  def(block, "amp_overdrive_drive", "AMP Overdrive Drive", 0, 127, plain);
+  def(block, "amp_level", "AMP Level", 0, 127, plain);
+  def(block, "amp_velocity_sens", "AMP Velocity Sens", 1, 127, signed);
+  def(block, "amp_pan", "AMP Pan", 0, 127, { t: "pan" });
+  for (const [id, name] of STAGES) def(block, `amp_env_${id}`, `AMP Env ${name}`, 0, 127, plain);
+  def(block, "delay_depth", "Delay Depth", 0, 127, plain);
+  def(block, "reverb_depth", "Reverb Depth", 0, 127, plain);
+  for (const n of [1, 2]) {
+    def(block, `lfo${n}_shape`, `LFO${n} Shape`, 0, 6, choice(SHAPES));
+    def(block, `lfo${n}_rate`, `LFO${n} Rate`, 0, 127, plain);
+    def(block, `lfo${n}_tempo_sync`, `LFO${n} Tempo Sync`, 0, 1, onOff);
+    def(block, `lfo${n}_sync_note`, `LFO${n} Sync Note`, 0, 19, choice(NOTES));
+    def(block, `lfo${n}_fade_time`, `LFO${n} Fade Time`, 0, 127, plain);
+    def(block, `lfo${n}_key_trigger`, `LFO${n} Key Trigger`, 0, 1, onOff);
+    def(block, `lfo${n}_destination_1`, `LFO${n} Destination 1`, 0, 3, choice(["PITCH 1", "PW 1", "FILTER", "AUDIO FILTER"]));
+    def(block, `lfo${n}_depth_1`, `LFO${n} Depth 1`, 1, 127, signed);
+    def(block, `lfo${n}_destination_2`, `LFO${n} Destination 2`, 0, 2, choice(["PITCH 2", "PW 2", "AMP"]));
+    def(block, `lfo${n}_depth_2`, `LFO${n} Depth 2`, 1, 127, signed);
+  }
+  def(block, "pitch_bend_range", "Pitch Bend Range", 0, 24, plain);
+  def(block, "octave_shift", "Octave Shift", 61, 67, signed);
+  def(block, "portamento", "Portamento", 0, 1, onOff);
+  def(block, "portamento_time", "Portamento Time", 0, 127, plain);
+  def(block, "mono_solo", "Mono/Solo", 0, 2, choice(["POLY", "SOLO+LEGATO", "SOLO"]));
+}
+
+def("common", "level", "Patch Level", 0, 127, plain);
+def("common", "tone_balance", "Tone Balance", 1, 127, signed);
+def("common", "tempo", "Patch Tempo", 5, 300, plain);
+def("common", "keyboard_mode", "Keyboard Mode", 0, 2, choice(["SINGLE", "DUAL", "SPLIT"]));
+def("common", "keyboard_part", "Keyboard Part (Single Mode)", 0, 1, choice(["UPPER", "LOWER"]));
+def("common", "split_point", "Split Point", 21, 108, { t: "note" });
+def("common", "split_arpeggio", "Split Arpeggio", 0, 2, choice(PARTS));
+def("common", "modulation_destination", "Modulation Destination", 0, 2, choice(PARTS));
+def("common", "d_beam_destination", "D Beam Destination", 0, 2, choice(PARTS));
+def("common", "pitch_bend_destination", "Pitch Bend Destination", 0, 2, choice(PARTS));
+def("common", "expression_destination", "Expression Destination", 0, 2, choice(PARTS));
+def("common", "active_expression", "Active Expression", 0, 1, onOff);
+def("common", "arpeggio_switch", "Arpeggio", 0, 1, onOff);
+def("common", "arpeggio_hold", "Arpeggio Hold", 0, 1, onOff);
+def("common", "delay_switch", "Delay", 0, 1, onOff);
+def("common", "reverb_switch", "Reverb", 0, 1, onOff);
+def("common", "modulation_assign", "Modulation Assign", 0, 7,
+  choice(["OSC1&OSC2", "OSC1", "OSC2", "PW1", "PW2", "FILTER", "AMP", "AUDIO-FILTER"]));
+def("common", "d_beam_assign", "D Beam Assign", 0, 36, choice([
+  "OSC1-PITCH", "OSC1-DETUNE", "OSC1-PW", "OSC2-PITCH", "OSC2-DETUNE", "OSC2-PW", "MIX/MOD-BALANCE",
+  "FILTER-CUTOFF", "FILTER-RESONANCE", "FILTER-CUTOFF-KEYFOLLOW", "AMP-LEVEL", "AUDIO-FILTER-CUTOFF",
+  "AUDIO-FILTER-RESONANCE", "PITCH-ENV-A", "PITCH-ENV-D", "OSC1-PITCH-ENV-DEPTH", "OSC2-PITCH-ENV-DEPTH",
+  "LFO1-RATE", "LFO1-DEPTH1", "LFO1-DEPTH2", "LFO2-RATE", "LFO2-DEPTH1", "LFO2-DEPTH2", "FILTER-ENV-A",
+  "FILTER-ENV-D", "FILTER-ENV-S", "FILTER-ENV-R", "FILTER-ENV-DEPTH", "AMP-ENV-A", "AMP-ENV-D", "AMP-ENV-S",
+  "AMP-ENV-R", "EFFECTS-DELAY-TIME", "EFFECTS-DELAY-DEPTH", "EFFECTS-REVERB-TIME", "EFFECTS-REVERB-DEPTH",
+  "BENDER"]));
+def("common", "d_beam_polarity", "D Beam Polarity", 0, 1, choice(["NORMAL", "REVERSE"]));
+
+def("delay", "time", "Delay Time", 0, 127, plain);
+def("delay", "feedback", "Delay Feedback", 0, 98, { t: "stepped", o: 49, s: 2 });
+def("delay", "hf_damp", "Delay HF Damp", 0, 17, choice(["200", "250", "315", "400", "500", "630", "800",
+  "1000", "1250", "1600", "2000", "2500", "3150", "4000", "5000", "6300", "8000", "BYPASS"]));
+def("delay", "modulation_rate", "Delay Modulation Rate", 0, 127, plain);
+def("delay", "modulation_depth", "Delay Modulation Depth", 0, 127, plain);
+
+def("reverb", "time", "Reverb Time", 0, 127, plain);
+def("reverb", "pre_delay", "Reverb Pre Delay", 0, 125, plain);
+def("reverb", "size", "Reverb Size", 0, 7, offset(-1));
+def("reverb", "high_cut", "Reverb High Cut", 0, 20, choice(["160", "200", "250", "320", "400", "500", "640",
+  "800", "1000", "1250", "1600", "2000", "2500", "3200", "4000", "5000", "6400", "8000", "10000", "12500", "BYPASS"]));
+def("reverb", "density", "Reverb Density", 0, 127, plain);
+def("reverb", "diffusion", "Reverb Diffusion", 0, 127, plain);
+def("reverb", "lf_damp_frequency", "Reverb LF Damp Frequency", 0, 19, choice(["50", "64", "80", "100", "125",
+  "160", "200", "250", "320", "400", "500", "640", "800", "1000", "1250", "1600", "2000", "2500", "3200", "4000"]));
+def("reverb", "lf_damp_gain", "Reverb LF Damp Gain", 0, 36, offset(36));
+def("reverb", "hf_damp_frequency", "Reverb HF Damp Frequency", 0, 5, choice(["4000", "5000", "6400", "8000", "10000", "12500"]));
+def("reverb", "hf_damp_gain", "Reverb HF Damp Gain", 0, 36, offset(36));
+
+def("arp", "grid", "Arpeggio Grid", 0, 8, choice(["1/4", "1/8", "1/8 L", "1/8 H", "1/12", "1/16", "1/16 L", "1/16 H", "1/24"]));
+def("arp", "duration", "Arpeggio Duration", 0, 9, choice(["30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%", "120%", "FULL"]));
+def("arp", "motif", "Arpeggio Motif", 0, 11, choice(["UP (L)", "UP (L&H)", "UP (-)", "DOWN (L)", "DOWN (L&H)",
+  "DOWN (-)", "UP&DOWN (L)", "UP&DOWN (L&H)", "UP&DOWN (-)", "RANDOM (L)", "RANDOM (-)", "PHRASE"]));
+def("arp", "octave_range", "Arpeggio Octave Range", 61, 67, signed);
+def("arp", "accent_rate", "Arpeggio Accent Rate", 0, 100, plain);
+def("arp", "velocity", "Arpeggio Velocity", 0, 127, { t: "zero", label: "REAL" });
+def("arp", "end_step", "Arpeggio End Step", 1, 32, plain);
+
+// The audio filter of EXT IN has no address in the synth's memory; the
+// editor can only send its two Control Changes (CC 2 and CC 4).
+def("audio", "cutoff", "Audio Filter Cutoff (CC 2)", 0, 127, plain);
+def("audio", "resonance", "Audio Filter Resonance (CC 4)", 0, 127, plain);
+
+def("system", "rx_tx_channel", "Rx/Tx Channel", 0, 15, offset(-1));
+def("system", "patch_remain", "Patch Remain", 0, 1, onOff);
+def("system", "master_tune", "Master Tune", 24, 2024, { t: "hz" });
+def("system", "master_key_shift", "Master Key Shift", 40, 88, signed);
+def("system", "master_level", "Master Level", 0, 127, plain);
+def("system", "clock_source", "Clock Source", 0, 3, choice(["PATCH", "SYSTEM", "MIDI", "USB"]));
+def("system", "system_tempo", "System Tempo", 5, 300, plain);
+def("system", "rx_program_change", "Receive Program Change", 0, 1, onOff);
+def("system", "rx_bank_select", "Receive Bank Select", 0, 1, onOff);
+def("system", "tx_edit_data", "Transmit Edit Data", 0, 1, onOff);
+def("system", "soft_thru", "Soft Thru", 0, 1, onOff);
+def("system", "midi_usb_thru", "MIDI-USB Thru", 0, 1, onOff);
+def("system", "tx_program_change", "Transmit Program Change", 0, 1, onOff);
+def("system", "tx_bank_select", "Transmit Bank Select", 0, 1, onOff);
+def("system", "tx_active_sensing", "Transmit Active Sensing", 0, 1, onOff);
+def("system", "octave_shift", "Keyboard Octave Shift", 61, 67, signed);
+def("system", "transpose", "Transpose", 59, 70, signed);
+def("system", "local_switch", "Local Switch", 0, 1, onOff);
+def("system", "remote_keyboard", "Remote Keyboard", 0, 1, onOff);
+def("system", "pedal_polarity", "Pedal Polarity", 0, 1, choice(["STANDARD", "REVERSE"]));
+def("system", "pedal_assign", "Pedal Assign", 0, 7,
+  choice(["HOLD", "MODULATION", "VOLUME", "BALANCE", "PAN", "EXPRESSION", "START/STOP", "ARP-SW"]));
+def("system", "d_beam_sens", "D Beam Sens", 1, 8, plain);
+def("system", "recorder_sync_output", "Recorder Sync Output", 0, 1, onOff);
+def("system", "metronome_mode", "Metronome Mode", 0, 3, choice(["OFF", "REC-ONLY", "REC&PLAY", "ALWAYS"]));
+def("system", "metronome_level", "Metronome Level", 0, 7, plain);
+
+const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+/** A value the way the panel or the manual shows it. */
+function format(p, v) {
+  const f = p.fmt;
+  switch (f.t) {
+    case "plain": return String(v);
+    case "offset": { const d = v - f.o; return (p.min < f.o && d > 0 ? "+" : "") + d; }
+    case "stepped": { const d = (v - f.o) * f.s; return (p.min < f.o && d > 0 ? "+" : "") + d; }
+    case "switch": return v ? "ON" : "OFF";
+    case "choice": return f.labels[v - p.min] ?? "?";
+    case "pan": return v < 64 ? `L${64 - v}` : v > 64 ? `R${v - 64}` : "C";
+    case "note": return `${NOTE_NAMES[v % 12]}${Math.floor(v / 12) - 1}`;
+    case "zero": return v === 0 ? f.label : String(v);
+    case "hz": return (440 * 2 ** ((v - 1024) / 12000)).toFixed(2);
+  }
+  return "?";
+}
+
+/** The raw value that shows 0, for a parameter that goes both ways. */
+function centre(p) {
+  const f = p.fmt;
+  if ((f.t === "offset" || f.t === "stepped") && p.min < f.o) return f.o;
+  if (f.t === "pan") return 64;
+  if (f.t === "hz") return 1024;
+  return null;
+}
+
+/** Labels printed at the ends of a knob's scale. */
+function scaleEnds(p) {
+  if (centre(p) != null) return ["-", "+"];
+  if (p.fmt.t === "plain" && p.max - p.min >= 20) return ["MIN", "MAX"];
+  return null;
+}
+
+// ---- Waveforms around the selectors, drawn for this editor (20 x 12) ----
+// A string that is not a path is printed as text, as the panel does for
+// NOISE, FB OSC, SUPER SAW and RANDOM; "[EXT IN]" is printed in a box.
+
+const WAVE_MARKS = {
+  "SAW": "M1 11 L9 1 V11 L17 1 V11",
+  "SQU": "M1 11 V1 H6 V11 H11 V1 H16 V11 H19",
+  "PW-SQU": "M1 11 V1 H3.5 V11 H10 V1 H12.5 V11 H19",
+  "TRI": "M1 11 L5.5 1 L10 11 L14.5 1 L19 11",
+  "SINE": "M1 6 Q5.5 -4 10 6 T19 6",
+  "NOISE": "NOISE",
+  "FB-OSC": "FB OSC",
+  "SUPER-SAW": "SUPER|SAW",
+  "EXT-IN": "[EXT IN]",
+};
+const SHAPE_MARKS = {
+  "TRI": "M1 11 L5.5 1 L10 11 L14.5 1 L19 11",
+  "SIN": "M1 6 Q5.5 -4 10 6 T19 6",
+  "SAW": "M1 11 L10 1 V11 L19 1 V11",
+  "SQR": "M1 11 V1 H10 V11 H19 V1",
+  "TRP": "M1 11 L4 1 H8 L11 11 H14 L17 1 H19",
+  "S&H": "M1 8 H4 V3 H7 V10 H10 V5 H13 V1 H16 V7 H19",
+  "RND": "RANDOM",
+};
+
+// ---- Layout ----
+
+const K = (ref, label, o = {}) => ({ kind: "knob", ref, label, ...o });
+const S = (ref, label, o = {}) => ({ kind: "slider", ref, label, ...o });
+const SW = (ref, label, o = {}) => ({ kind: "switch", ref, label, ...o });
+const LIST = (ref, label, o = {}) => ({ kind: "list", ref, label, ...o });
+const KEYS = (ref, label, o = {}) => ({ kind: "keys", ref, label, ...o });
+const SEL = (ref, label, marks, name) => ({ kind: "selector", ref, label, marks, name });
+const STEP = (ref, label, o = {}) => ({ kind: "stepper", ref, label, ...o });
+const DROP = (ref, label, o = {}) => ({ kind: "drop", ref, label, ...o });
+const MATRIX = (label, rows) => ({ kind: "matrix", label, rows });
+const FN = (label, action, o = {}) => ({ kind: "fn", label, action, ...o });
+const GROUP = (title, ...items) => ({ kind: "group", title, items });
+const COL = (...items) => ({ kind: "col", items });
+const ROW = (...items) => ({ kind: "row", items });
+
+/** A section: title, look, items; `under` is a part below it in another look. */
+const section = (title, look, items, o = {}) => ({ title, look, items, ...o });
+
+function osc(t, n) {
+  const id = (name) => `${t}.osc${n}_${name}`;
+  const pwWorks = (get) => [2, 6, 7].includes(get(id("waveform")));
+  const interval = n === 2
+    ? [FN("-OCT", (s) => s.set(id("coarse_tune"), s.get(`${t}.osc1_coarse_tune`) - 12), { tip: "OSC 2 one octave below OSC 1" }),
+       FN("5TH", (s) => s.set(id("coarse_tune"), s.get(`${t}.osc1_coarse_tune`) + 7), { tip: "OSC 2 a fifth above OSC 1" })]
+    : [];
+  return GROUP(`OSC ${n}`,
+    SEL(id("waveform"), null, WAVE_MARKS, "WAVE"),
+    COL(SW(id("pitch_wide"), "Wide"), ...interval),
+    K(id("coarse_tune"), "Pitch"),
+    K(id("fine_tune"), "Detune"),
+    K(id("pulse_width"), "PW/Feedback", { dim: (get) => !pwWorks(get) }),
+  );
+}
+
+function lfo(t, n) {
+  const id = (name) => `${t}.lfo${n}_${name}`;
+  const synced = (get) => get(id("tempo_sync")) === 1;
+  return section(`LFO ${n}`, "dark", [
+    SEL(id("shape"), null, SHAPE_MARKS, "SHAPE"),
+    COL(SW(id("tempo_sync"), "Tempo sync"), SW(id("key_trigger"), "Key trig", { small: true })),
+    COL(
+      K(id("rate"), "Rate", { ends: ["SLOW", "FAST"], dim: synced }),
+      ROW(
+        K(id("sync_note"), "Note", { small: true, dim: (get) => !synced(get) }),
+        K(id("fade_time"), "Fade", { small: true }),
+      ),
+    ),
+    GROUP("Destination 1", COL(LIST(id("destination_1"), null, { rows: 4, cycle: true }), K(id("depth_1"), "Depth"))),
+    GROUP("Destination 2", COL(LIST(id("destination_2"), null, { rows: 4, cycle: true }), K(id("depth_2"), "Depth"))),
+  ]);
+}
+
+function toneRows(t) {
+  const r = (name) => `${t}.${name}`;
+  return [
+    {
+      arrows: true, sections: [
+        section("OSC 1 / OSC 2", "white", [osc(t, 1), osc(t, 2)], { stack: true }),
+        section("Pitch env", "dark", [
+          GROUP("Time", S(r("pitch_env_attack"), "A"), S(r("pitch_env_decay"), "D")),
+          GROUP("Depth", S(r("osc1_pitch_env_depth"), "OSC 1"), S(r("osc2_pitch_env_depth"), "OSC 2")),
+        ]),
+        section("Mix/Mod", "white", [
+          LIST(r("mix_mod_type"), "Type", { cycle: true }),
+          K(r("mix_mod_balance"), "Balance", { ends: ["OSC 1", "OSC 2"] }),
+          LIST(r("mix_mod_low_freq"), "Low freq", { order: [2, 0, 1], cycle: true }),
+        ], { stack: true }),
+        section("Filter", "white", [
+          LIST(r("filter_type"), "Type", { order: [1, 2, 3, 0], cycle: true }),
+          LIST(r("filter_slope"), "Slope", { cycle: true }),
+          K(r("filter_cutoff"), "Cutoff"),
+          K(r("filter_resonance"), "Resonance"),
+          K(r("filter_keyfollow"), "Key follow"),
+        ], {
+          under: section("Filter env", "dark", [
+            S(r("filter_env_attack"), "A"), S(r("filter_env_decay"), "D"), S(r("filter_env_sustain"), "S"),
+            S(r("filter_env_release"), "R"), S(r("filter_env_depth"), "Depth"),
+            K(r("filter_velocity_sens"), "Velo sens", { small: true }),
+          ]),
+        }),
+        section("Amp", "white", [
+          K(r("amp_level"), "Level"),
+          COL(SW(r("amp_overdrive"), "Overdrive"),
+            K(r("amp_overdrive_drive"), "Drive", { small: true, dim: (get) => get(r("amp_overdrive")) === 0 })),
+          K(r("amp_pan"), "Pan", { small: true, ends: ["L", "R"] }),
+        ], {
+          under: section("Amp env", "dark", [
+            S(r("amp_env_attack"), "A"), S(r("amp_env_decay"), "D"), S(r("amp_env_sustain"), "S"), S(r("amp_env_release"), "R"),
+            K(r("amp_velocity_sens"), "Velo sens", { small: true }),
+          ]),
+        }),
+      ],
+    },
+    {
+      sections: [
+        section("Voice", "black", [
+          ROW(STEP(r("octave_shift"), "Octave", { press: true }), LIST(r("mono_solo"), "Solo", { order: [0, 2, 1], cycle: "press" })),
+          ROW(
+            SW(r("portamento"), "Portamento", { press: true }),
+            K(r("portamento_time"), "Time", { small: true, dim: (get) => get(r("portamento")) === 0 }),
+            K(r("pitch_bend_range"), "Bend range", { small: true }),
+          ),
+        ], { stack: true }),
+        lfo(t, 1),
+        lfo(t, 2),
+      ],
+    },
+  ];
+}
+
+const PATCH_ROWS = [
+  {
+    sections: [
+      section("Patch", "black", [
+        { kind: "name" },
+        { kind: "patchSelect" },
+        FN("Write", () => openWrite(), { press: true, tip: "Store the edited patch in the chosen USER slot" }),
+      ]),
+      section("Keyboard", "black", [
+        LIST("common.keyboard_mode", "Mode", { cycle: "press" }),
+        KEYS("common.keyboard_part", "Part", { order: [1, 0], dim: (get) => get("common.keyboard_mode") !== 0 }),
+        K("common.split_point", "Split point", { dim: (get) => get("common.keyboard_mode") !== 2 }),
+        K("common.tone_balance", "Tone balance", { ends: ["LOWER", "UPPER"] }),
+        K("common.level", "Patch level"),
+      ]),
+    ],
+  },
+];
+
+const SETTINGS_ROWS = [
+  {
+    sections: [
+      section("Effects", "dark", [
+        GROUP("Delay",
+          SW("common.delay_switch", "FX on"),
+          K("delay.time", "Time"),
+          K("delay.feedback", "Feedback"),
+          K("delay.hf_damp", "HF damp Hz", { small: true }),
+          K("delay.modulation_rate", "Mod rate", { small: true }),
+          K("delay.modulation_depth", "Mod depth", { small: true }),
+          K("upper.delay_depth", "Depth upper"),
+          K("lower.delay_depth", "Depth lower"),
+        ),
+        GROUP("Reverb",
+          SW("common.reverb_switch", "FX on"),
+          K("reverb.time", "Time"),
+          K("reverb.pre_delay", "Pre delay", { small: true }),
+          K("reverb.size", "Size", { small: true }),
+          K("reverb.high_cut", "High cut Hz", { small: true }),
+          K("reverb.density", "Density", { small: true }),
+          K("reverb.diffusion", "Diffusion", { small: true }),
+          K("reverb.hf_damp_frequency", "HF damp Hz", { small: true }),
+          K("reverb.hf_damp_gain", "HF damp dB", { small: true }),
+          K("reverb.lf_damp_frequency", "LF damp Hz", { small: true }),
+          K("reverb.lf_damp_gain", "LF damp dB", { small: true }),
+          K("upper.reverb_depth", "Depth upper"),
+          K("lower.reverb_depth", "Depth lower"),
+        ),
+      ], { stack: true }),
+      section("Ext in", "maroon", [
+        GROUP("Audio filter",
+          K("audio.cutoff", "Cutoff", { tip: "Sent as CC 2. The synth cannot report its setting until you move the knob on the synth." }),
+          K("audio.resonance", "Resonance", { tip: "Sent as CC 4." }),
+        ),
+      ]),
+    ],
+  },
+  {
+    sections: [
+      section("Arpeggio", "black", [
+        COL(SW("common.arpeggio_switch", "Arpeggio", { press: true }), SW("common.arpeggio_hold", "Hold", { press: true })),
+        K("common.tempo", "Tempo", { tip: "The patch's tempo, also for LFOs in tempo sync." }),
+        LIST("common.split_arpeggio", "In split", { dim: (get) => get("common.keyboard_mode") !== 2 }),
+        COL(DROP("arp.grid", "Grid"), DROP("arp.motif", "Motif")),
+        K("arp.duration", "Duration"),
+        STEP("arp.octave_range", "Octave range"),
+        K("arp.accent_rate", "Accent"),
+        K("arp.velocity", "Velocity"),
+        K("arp.end_step", "End step"),
+        FN("Pattern", null, { disabled: true, tip: "The pattern editor comes in V2" }),
+      ]),
+      section("Controllers", "black", [
+        MATRIX("Destination", [
+          ["common.modulation_destination", "Modulation"],
+          ["common.pitch_bend_destination", "Pitch bend"],
+          ["common.d_beam_destination", "D Beam"],
+          ["common.expression_destination", "Expression"],
+        ]),
+        COL(DROP("common.modulation_assign", "Modulation assign"), DROP("common.d_beam_assign", "D Beam assign")),
+        COL(LIST("common.d_beam_polarity", "D Beam polarity"), SW("common.active_expression", "Active expression")),
+      ]),
+    ],
+  },
+];
+
+const SYSTEM_ROWS = [
+  {
+    sections: [
+      section("MIDI", "black", [
+        STEP("system.rx_tx_channel", "Channel"),
+        GROUP("Receive", SW("system.rx_program_change", "Prog chg"), SW("system.rx_bank_select", "Bank sel")),
+        GROUP("Transmit",
+          SW("system.tx_program_change", "Prog chg"), SW("system.tx_bank_select", "Bank sel"),
+          SW("system.tx_edit_data", "Edit data", { info: "The editor follows the synth's buttons and menus only while this is on." }),
+          SW("system.tx_active_sensing", "Act sens")),
+        GROUP("Thru", SW("system.soft_thru", "Soft thru"), SW("system.midi_usb_thru", "MIDI-USB")),
+      ]),
+      section("Tune & level", "black", [
+        K("system.master_tune", "Master tune Hz"),
+        K("system.master_key_shift", "Key shift"),
+        STEP("system.transpose", "Transpose"),
+        STEP("system.octave_shift", "Octave"),
+        K("system.master_level", "Master level"),
+      ]),
+      section("Clock", "black", [
+        LIST("system.clock_source", "Source"),
+        K("system.system_tempo", "System tempo", { dim: (get) => get("system.clock_source") !== 1 }),
+      ]),
+    ],
+  },
+  {
+    sections: [
+      section("Keyboard", "black", [
+        SW("system.local_switch", "Local"),
+        SW("system.remote_keyboard", "Remote kbd"),
+        SW("system.patch_remain", "Patch remain"),
+      ]),
+      section("Pedal", "black", [
+        LIST("system.pedal_polarity", "Polarity"),
+        DROP("system.pedal_assign", "Assign"),
+      ]),
+      section("D Beam", "black", [STEP("system.d_beam_sens", "Sensitivity")]),
+      section("Recorder", "black", [
+        SW("system.recorder_sync_output", "Sync out"),
+        LIST("system.metronome_mode", "Metronome"),
+        STEP("system.metronome_level", "Level"),
+      ]),
+    ],
+  },
+];
+
+// ---- Made-up values ----
+
+const VALUES = {};
+for (const p of Object.values(PARAMS)) VALUES[p.ref] = centre(p) ?? p.min;
+Object.assign(VALUES, {
+  "upper.osc1_waveform": 7, "upper.osc1_fine_tune": 71, "upper.osc1_pulse_width": 88,
+  "upper.osc2_waveform": 0, "upper.osc2_coarse_tune": 52, "upper.osc2_fine_tune": 57, "upper.osc2_pulse_width": 64,
+  "upper.pitch_env_decay": 40, "upper.osc2_pitch_env_depth": 70, "upper.mix_mod_balance": 74,
+  "upper.filter_type": 1, "upper.filter_slope": 1, "upper.filter_cutoff": 78, "upper.filter_resonance": 42,
+  "upper.filter_keyfollow": 67, "upper.filter_velocity_sens": 84, "upper.filter_env_attack": 5,
+  "upper.filter_env_decay": 70, "upper.filter_env_sustain": 50, "upper.filter_env_release": 40,
+  "upper.filter_env_depth": 94, "upper.amp_overdrive_drive": 30, "upper.amp_level": 100,
+  "upper.amp_velocity_sens": 74, "upper.amp_env_attack": 2, "upper.amp_env_decay": 60,
+  "upper.amp_env_sustain": 110, "upper.amp_env_release": 45, "upper.delay_depth": 40, "upper.reverb_depth": 60,
+  "upper.lfo1_rate": 70, "upper.lfo1_sync_note": 17, "upper.lfo1_fade_time": 20, "upper.lfo1_depth_1": 70,
+  "upper.lfo1_depth_2": 70, "upper.lfo2_shape": 3, "upper.lfo2_rate": 40, "upper.lfo2_tempo_sync": 1,
+  "upper.lfo2_sync_note": 11, "upper.lfo2_key_trigger": 1, "upper.lfo2_destination_1": 2, "upper.lfo2_depth_1": 84,
+  "upper.lfo2_destination_2": 2, "upper.pitch_bend_range": 2, "upper.portamento": 1, "upper.portamento_time": 30,
+  "upper.mono_solo": 1,
+  "lower.osc1_waveform": 1, "lower.osc1_pitch_wide": 1, "lower.osc1_coarse_tune": 52, "lower.osc2_waveform": 4,
+  "lower.osc2_coarse_tune": 40, "lower.mix_mod_balance": 44, "lower.mix_mod_low_freq": 1, "lower.filter_type": 1,
+  "lower.filter_cutoff": 40, "lower.filter_resonance": 20, "lower.filter_env_decay": 40,
+  "lower.filter_env_release": 20, "lower.filter_env_depth": 104, "lower.amp_overdrive": 1,
+  "lower.amp_overdrive_drive": 50, "lower.amp_level": 110, "lower.amp_pan": 54, "lower.amp_env_decay": 80,
+  "lower.amp_env_sustain": 90, "lower.amp_env_release": 10, "lower.reverb_depth": 10, "lower.lfo1_shape": 1,
+  "lower.lfo1_rate": 30, "lower.lfo1_destination_1": 2, "lower.lfo1_depth_1": 76, "lower.lfo1_destination_2": 2,
+  "lower.lfo2_rate": 50, "lower.lfo2_fade_time": 40, "lower.pitch_bend_range": 12, "lower.octave_shift": 63,
+  "lower.portamento_time": 20, "lower.mono_solo": 2,
+  "common.level": 100, "common.tempo": 120, "common.keyboard_mode": 1, "common.split_point": 60,
+  "common.modulation_destination": 2, "common.pitch_bend_destination": 2, "common.expression_destination": 2,
+  "common.delay_switch": 1, "common.reverb_switch": 1, "common.d_beam_assign": 7,
+  "delay.time": 60, "delay.feedback": 69, "delay.hf_damp": 12, "delay.modulation_rate": 20, "delay.modulation_depth": 10,
+  "reverb.time": 80, "reverb.pre_delay": 10, "reverb.size": 4, "reverb.high_cut": 17, "reverb.density": 90,
+  "reverb.diffusion": 100, "reverb.lf_damp_frequency": 5, "reverb.lf_damp_gain": 30, "reverb.hf_damp_frequency": 3,
+  "reverb.hf_damp_gain": 30,
+  "arp.grid": 5, "arp.duration": 4, "arp.accent_rate": 80, "arp.end_step": 16,
+  "audio.cutoff": 127,
+  "system.master_level": 110, "system.system_tempo": 120, "system.rx_program_change": 1, "system.rx_bank_select": 1,
+  "system.tx_edit_data": 1, "system.tx_program_change": 1, "system.tx_bank_select": 1, "system.tx_active_sensing": 1,
+  "system.local_switch": 1, "system.d_beam_sens": 4, "system.metronome_mode": 1, "system.metronome_level": 4,
+});
+
+// ---- Rendering ----
+
+const START = -135;
+const SWEEP = 270;
+
+const range = (min, max) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
+const frac = (v, min, max) => (max > min ? (v - min) / (max - min) : 0);
+
+function polar(degrees, radius, cx, cy) {
+  const radians = ((degrees - 90) * Math.PI) / 180;
+  return [cx + radius * Math.cos(radians), cy + radius * Math.sin(radians)];
+}
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value == null || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  for (const child of children.flat()) if (child != null) node.append(child);
+  return node;
+}
+
+function svg(markup) {
+  const template = document.createElement("template");
+  template.innerHTML = markup.trim();
+  return template.content.firstElementChild;
+}
+
+/** The values, and what to redraw when one changes. */
+const store = {
+  updaters: [],
+  placed: [],
+  get: (ref) => VALUES[ref],
+  set(ref, value) {
+    const p = PARAMS[ref];
+    const next = Math.max(p.min, Math.min(p.max, Math.round(value)));
+    if (next === VALUES[ref]) return;
+    VALUES[ref] = next;
+    for (const update of this.updaters) update();
+  },
+};
+
+function toast(text) {
+  const node = document.getElementById("toast");
+  node.textContent = text;
+  node.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => node.classList.remove("show"), 2600);
+}
+
+/** A button of either kind; a toggle when `checked` is given. */
+function button(kind, attrs, ...children) {
+  return el("button", { class: `btn ${kind}`, ...attrs }, ...children);
+}
+
+/** Drag up and down, the keyboard, and a double-click to the centre. */
+function adjustable(target, p, pixels) {
+  let start = null;
+  target.addEventListener("pointerdown", (event) => {
+    start = { y: event.clientY, value: store.get(p.ref) };
+    target.setPointerCapture(event.pointerId);
+    target.focus();
+    event.preventDefault();
+  });
+  target.addEventListener("pointermove", (event) => {
+    if (start) store.set(p.ref, start.value + ((start.y - event.clientY) * (p.max - p.min)) / pixels);
+  });
+  const stop = () => (start = null);
+  target.addEventListener("pointerup", stop);
+  target.addEventListener("pointercancel", stop);
+  target.addEventListener("dblclick", () => {
+    const c = centre(p);
+    if (c != null) store.set(p.ref, c);
+  });
+  target.addEventListener("keydown", (event) => {
+    const value = store.get(p.ref);
+    const page = Math.max(1, Math.round((p.max - p.min) / 10));
+    const next = {
+      ArrowUp: value + 1, ArrowRight: value + 1, ArrowDown: value - 1, ArrowLeft: value - 1,
+      PageUp: value + page, PageDown: value - page, Home: p.min, End: p.max,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    store.set(p.ref, next);
+  });
+}
+
+const TICKS = 21;
+
+function knob(wrap, p, item) {
+  let ticks = "";
+  for (let i = 0; i < TICKS; i++) {
+    const a = START + (SWEEP * i) / (TICKS - 1);
+    const [x1, y1] = polar(a, 21.5, 30, 30);
+    const [x2, y2] = polar(a, i % 5 === 0 ? 28 : 25.5, 30, 30);
+    ticks += `<line class="k-tick" x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}"/>`;
+  }
+  const dial = svg(`<svg viewBox="0 0 60 60" class="dial" role="slider" tabindex="0"
+      aria-label="${p.name}" aria-valuemin="${p.min}" aria-valuemax="${p.max}">
+    ${ticks}
+    <circle class="k-skirt" cx="30" cy="30" r="18.5"/>
+    <circle class="k-body" cx="30" cy="30" r="16.6"/>
+    <circle class="k-top" cx="30" cy="30" r="12.2"/>
+    <line class="k-pointer" x1="30" y1="30" x2="30" y2="13.8"/>
+  </svg>`);
+  const holder = el("div", { class: "dial-wrap" }, dial);
+  const ends = item.ends ?? scaleEnds(p);
+  if (ends) holder.append(el("div", { class: "ends" }, el("span", {}, ends[0]), el("span", {}, ends[1])));
+  const out = el("output", { class: "readout" });
+  wrap.append(holder, out);
+  adjustable(dial, p, 220);
+  const c = centre(p);
+  const tickLines = [...dial.querySelectorAll(".k-tick")];
+  const pointer = dial.querySelector(".k-pointer");
+  return () => {
+    const value = store.get(p.ref);
+    const at = frac(value, p.min, p.max);
+    const base = c == null ? 0 : frac(c, p.min, p.max);
+    const [low, high] = [Math.min(at, base), Math.max(at, base)];
+    // The printed scale lights up from the start, or the centre, to the value.
+    tickLines.forEach((line, i) => {
+      const position = i / (TICKS - 1);
+      line.classList.toggle("on", position >= low - 0.001 && position <= high + 0.001 && (high - low > 0.001 || c == null));
+    });
+    pointer.setAttribute("transform", `rotate(${(START + SWEEP * at).toFixed(1)} 30 30)`);
+    dial.setAttribute("aria-valuenow", value);
+    dial.setAttribute("aria-valuetext", format(p, value));
+    out.textContent = format(p, value);
+  };
+}
+
+function slider(wrap, p) {
+  let ticks = "";
+  for (let i = 0; i <= 10; i++) {
+    const y = (10 + 10 * i).toFixed(1);
+    const long = i % 5 === 0;
+    ticks += `<line class="f-tick" x1="${long ? 0 : 2}" x2="7" y1="${y}" y2="${y}"/><line class="f-tick" x1="21" x2="${long ? 28 : 26}" y1="${y}" y2="${y}"/>`;
+  }
+  const fader = svg(`<svg viewBox="0 0 28 120" class="fader" role="slider" tabindex="0"
+      aria-label="${p.name}" aria-valuemin="${p.min}" aria-valuemax="${p.max}">
+    ${ticks}
+    <rect class="f-track" x="8.5" y="2" width="11" height="116" rx="2"/>
+    <rect class="f-slot" x="13" y="8" width="2" height="104"/>
+    <rect class="f-fill" x="13" width="2"/>
+    <g class="f-cap">
+      <rect x="3" y="-7.5" width="22" height="15" rx="2"/>
+      <line class="shine" x1="5" x2="23" y1="-5.4" y2="-5.4"/>
+      <line class="groove" x1="4" x2="24" y1="0" y2="0"/>
+    </g>
+  </svg>`);
+  const out = el("output", { class: "readout" });
+  wrap.append(fader, out);
+  adjustable(fader, p, 100);
+  const c = centre(p);
+  const fill = fader.querySelector(".f-fill");
+  const cap = fader.querySelector(".f-cap");
+  return () => {
+    const value = store.get(p.ref);
+    const y = 110 - 100 * frac(value, p.min, p.max);
+    const base = c == null ? 110 : 110 - 100 * frac(c, p.min, p.max);
+    fill.setAttribute("y", Math.min(y, base).toFixed(1));
+    fill.setAttribute("height", Math.abs(base - y).toFixed(1));
+    cap.setAttribute("transform", `translate(0 ${y.toFixed(1)})`);
+    fader.setAttribute("aria-valuenow", value);
+    fader.setAttribute("aria-valuetext", format(p, value));
+    out.textContent = format(p, value);
+  };
+}
+
+function toggle(wrap, p, item) {
+  const kind = item.press ? "press" : "lit";
+  const node = button(kind, {
+    role: "switch", "aria-label": p.name,
+    onclick: () => store.set(p.ref, store.get(p.ref) ? 0 : 1),
+  });
+  wrap.append(node);
+  return () => node.setAttribute("aria-checked", store.get(p.ref) ? "true" : "false");
+}
+
+function list(wrap, p, item) {
+  const order = item.order ?? range(p.min, p.max);
+  const box = el("div", { class: "list", role: "radiogroup", "aria-label": p.name });
+  if (item.rows) box.style.minHeight = `${item.rows * 19 - 2}px`;
+  const options = order.map((value) => {
+    const option = el("button", { class: "opt", role: "radio", onclick: () => store.set(p.ref, value) },
+      el("i", { class: "dot" }), el("span", {}, format(p, value)));
+    option.dataset.value = value;
+    return option;
+  });
+  box.append(...options);
+  if (item.cycle) {
+    // The synth's button beside the lights steps to the next option.
+    const next = () => store.set(p.ref, order[(order.indexOf(store.get(p.ref)) + 1) % order.length]);
+    const kind = item.cycle === "press" ? "press narrow" : "lit";
+    wrap.append(el("div", { class: "choice" }, button(kind, { "aria-label": `${p.name}: next`, onclick: next }), box));
+  } else {
+    wrap.append(box);
+  }
+  return () => {
+    const value = store.get(p.ref);
+    for (const option of options) option.setAttribute("aria-checked", String(Number(option.dataset.value) === value));
+  };
+}
+
+function keys(wrap, p, item) {
+  const order = item.order ?? range(p.min, p.max);
+  const nodes = order.map((value) => {
+    const node = button("press narrow", { role: "radio", "aria-label": format(p, value), onclick: () => store.set(p.ref, value) });
+    node.dataset.value = value;
+    return el("div", { class: "keycol" }, format(p, value), node);
+  });
+  wrap.append(el("div", { class: "keyed", role: "radiogroup", "aria-label": p.name }, nodes));
+  return () => {
+    for (const column of nodes) {
+      const node = column.querySelector(".btn");
+      node.setAttribute("aria-checked", String(Number(node.dataset.value) === store.get(p.ref)));
+    }
+  };
+}
+
+function selector(wrap, p, item) {
+  const values = range(p.min, p.max);
+  const step = SWEEP / (values.length - 1);
+  const angleOf = (index) => START + step * index;
+  const cx = 66;
+  const cy = 58;
+  let options = "";
+  values.forEach((value, index) => {
+    const a = angleOf(index);
+    const label = format(p, value);
+    const mark = item.marks[label];
+    const [dx, dy] = polar(a, 33.5, cx, cy);
+    const [mx, my] = polar(a, 50.5, cx, cy);
+    let art;
+    if (mark.startsWith("M")) {
+      art = `<path class="s-icon" transform="translate(${(mx - 8.5).toFixed(1)} ${(my - 5.1).toFixed(1)}) scale(0.85)" d="${mark}"/>`;
+    } else if (mark.startsWith("[")) {
+      const text = mark.slice(1, -1);
+      art = `<rect class="s-box" x="${(mx - 6).toFixed(1)}" y="${(my - 6).toFixed(1)}" width="34" height="11" rx="1.5"/>
+        <text class="s-boxtext" x="${(mx - 3.5).toFixed(1)}" y="${(my + 2.6).toFixed(1)}">${text}</text>`;
+    } else {
+      const lines = mark.split("|");
+      const anchor = a < -15 ? "end" : a > 15 ? "start" : "middle";
+      const x = (mx + (anchor === "start" ? -6 : anchor === "end" ? 6 : 0)).toFixed(1);
+      art = lines.map((line, n) =>
+        `<text class="s-text" x="${x}" y="${(my + 3 + (n - (lines.length - 1) / 2) * 8.5).toFixed(1)}" text-anchor="${anchor}">${line}</text>`).join("");
+    }
+    options += `<g class="s-opt" role="radio" aria-label="${label}" data-value="${value}">
+      <circle class="s-hit" cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="9"/>
+      <circle class="s-hit" cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="5"/>
+      <circle class="s-dot" cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="3.4"/>
+      ${art}
+    </g>`;
+  });
+  const dial = svg(`<svg viewBox="0 0 140 104" class="selector" role="radiogroup" aria-label="${p.name}">
+    <circle class="s-plate" cx="${cx}" cy="${cy}" r="41"/>
+    ${options}
+    <g class="s-btn" data-step="-1"><rect x="${cx - 21.5}" y="${cy - 9.5}" width="20" height="15" rx="2"/>
+      <path d="M${cx - 8.5} ${cy - 5} l-6 3 l6 3 z"/></g>
+    <g class="s-btn" data-step="1"><rect x="${cx + 1.5}" y="${cy - 9.5}" width="20" height="15" rx="2"/>
+      <path d="M${cx + 8.5} ${cy - 5} l6 3 l-6 3 z"/></g>
+    <text class="s-name" x="${cx}" y="${cy + 26}" text-anchor="middle">${item.name}</text>
+  </svg>`);
+  for (const option of dial.querySelectorAll(".s-opt")) {
+    option.addEventListener("click", () => store.set(p.ref, Number(option.dataset.value)));
+  }
+  for (const turn of dial.querySelectorAll(".s-btn")) {
+    turn.addEventListener("click", () => {
+      const index = values.indexOf(store.get(p.ref));
+      store.set(p.ref, values[(index + Number(turn.dataset.step) + values.length) % values.length]);
+    });
+  }
+  const out = el("output", { class: "readout" });
+  wrap.append(dial, out);
+  return () => {
+    const value = store.get(p.ref);
+    for (const option of dial.querySelectorAll(".s-opt")) {
+      option.setAttribute("aria-checked", String(Number(option.dataset.value) === value));
+    }
+    out.textContent = format(p, value);
+  };
+}
+
+function stepper(wrap, p, item) {
+  const out = el("output", { class: "readout" });
+  const kind = item.press ? "press narrow" : "lit";
+  const down = button(kind, { "aria-label": `${p.name} down`, onclick: () => store.set(p.ref, store.get(p.ref) - 1) }, item.press ? null : "−");
+  const up = button(kind, { "aria-label": `${p.name} up`, onclick: () => store.set(p.ref, store.get(p.ref) + 1) }, item.press ? null : "+");
+  const row = item.press
+    ? el("div", { class: "keyed" }, el("div", { class: "keycol" }, "Down", down), out, el("div", { class: "keycol" }, "Up", up))
+    : el("div", { class: "stepper" }, down, out, up);
+  wrap.append(row);
+  return () => {
+    const value = store.get(p.ref);
+    out.textContent = format(p, value);
+    down.disabled = value <= p.min;
+    up.disabled = value >= p.max;
+  };
+}
+
+function drop(wrap, p) {
+  const select = el("select", { class: "lcd", "aria-label": p.name, onchange: (event) => store.set(p.ref, Number(event.target.value)) },
+    range(p.min, p.max).map((value) => el("option", { value }, format(p, value))));
+  wrap.append(select);
+  return () => (select.value = String(store.get(p.ref)));
+}
+
+function matrix(wrap, item) {
+  const head = el("thead", {}, el("tr", {}, el("th"), PARTS.map((part) => el("th", {}, part))));
+  const updates = [];
+  const rows = item.rows.map(([ref, label]) => {
+    const p = PARAMS[ref];
+    store.placed.push(ref);
+    const cells = PARTS.map((part, value) => {
+      const cell = el("button", { class: "cell", role: "radio", "aria-label": `${label}: ${part}`, onclick: () => store.set(ref, value) }, el("i", { class: "dot" }));
+      updates.push(() => cell.setAttribute("aria-checked", String(store.get(ref) === value)));
+      return el("td", {}, cell);
+    });
+    return el("tr", { role: "radiogroup", "aria-label": p.name, "data-param": ref }, el("th", {}, label), cells);
+  });
+  wrap.append(el("table", { class: "matrix" }, head, el("tbody", {}, rows)));
+  return () => updates.forEach((update) => update());
+}
+
+const CONTROLS = { knob, slider, switch: toggle, list, keys, selector, stepper, drop };
+
+function renderControl(item) {
+  if (item.kind === "matrix") {
+    const wrap = el("div", { class: "ctl is-matrix" }, el("span", { class: "lbl" }, item.label));
+    store.updaters.push(matrix(wrap, item));
+    return wrap;
+  }
+  if (item.kind === "fn") {
+    return el("div", { class: "ctl is-fn" },
+      el("span", { class: "lbl" }, item.label),
+      button(item.press ? "press" : "lit", {
+        title: item.tip ?? null, disabled: item.disabled ?? false, "aria-label": item.label,
+        onclick: () => item.action && item.action(store),
+      }));
+  }
+  if (item.kind === "name") return renderName();
+  if (item.kind === "patchSelect") return renderPatchSelect();
+  const p = PARAMS[item.ref];
+  if (!p) throw new Error(`unknown parameter ${item.ref}`);
+  store.placed.push(item.ref);
+  const wrap = el("div", {
+    class: `ctl is-${item.kind}${item.small ? " small" : ""}`,
+    title: item.tip ? `${p.name}. ${item.tip}` : p.name,
+    "data-param": item.ref,
+  });
+  if (item.label) {
+    const label = el("span", { class: "lbl" }, item.label);
+    if (item.info) label.append(el("span", { class: "info", title: item.info }, "ⓘ"));
+    wrap.append(label);
+  }
+  const update = CONTROLS[item.kind](wrap, p, item);
+  store.updaters.push(() => {
+    update();
+    if (item.dim) wrap.classList.toggle("dim", item.dim(store.get));
+  });
+  return wrap;
+}
+
+function renderItem(item) {
+  const all = () => item.items.map(renderItem);
+  switch (item.kind) {
+    case "group":
+      return el("div", { class: "group" }, item.title ? el("div", { class: "gtitle" }, item.title) : null, el("div", { class: "items" }, all()));
+    case "col":
+      return el("div", { class: "col" }, all());
+    case "row":
+      return el("div", { class: "items" }, all());
+    default:
+      return renderControl(item);
+  }
+}
+
+function renderPart(part, heading) {
+  return el("div", { class: `part look-${part.look}` },
+    el(heading, {}, part.title),
+    el("div", { class: `body ${part.stack ? "stack" : "flow"}` }, part.items.map(renderItem)));
+}
+
+function renderRows(rows) {
+  return rows.map((row) => {
+    const children = [];
+    row.sections.forEach((part, index) => {
+      if (row.arrows && index > 0) children.push(el("div", { class: "arrow", "aria-hidden": "true" }));
+      children.push(el("section", { class: "section" }, renderPart(part, "h3"), part.under ? renderPart(part.under, "h4") : null));
+    });
+    return el("div", { class: "row" }, children);
+  });
+}
+
+function renderArea(id, title, sub, rows, lamp) {
+  return el("article", { class: "area", id },
+    el("div", { class: "area-head" }, lamp ? el("i", { class: "lamp" }) : null, el("h2", {}, title),
+      sub ? el("span", { class: "sub" }, sub) : null, el("span", { class: "rule" })),
+    renderRows(rows));
+}
+
+// ---- Patch name, patch choice and WRITE ----
+
+const patch = { name: "Brass Pad", group: "USER", bank: "A", number: 1, edited: true };
+
+function slotName() {
+  return `${patch.group} ${patch.bank}-${patch.number}`;
+}
+
+function renderName() {
+  const input = el("input", { class: "lcd name", maxlength: "12", spellcheck: "false", "aria-label": "Patch name", value: patch.name });
+  input.addEventListener("input", () => {
+    patch.name = input.value;
+    patch.edited = true;
+    refreshPatch();
+  });
+  return el("div", { class: "ctl is-name" }, el("span", { class: "lbl" }, "Name"), input);
+}
+
+const patchKeys = [];
+function renderPatchSelect() {
+  const keyRow = (label, values, field) => el("div", { class: "ctl" }, el("span", { class: "lbl" }, label),
+    el("div", { class: "keyed" }, values.map((value) => {
+      const kind = field === "group" ? "press" : "press narrow";
+      const key = button(kind, { role: "radio", "aria-label": `${label} ${value}`, onclick: () => choosePatch(field, value) });
+      patchKeys.push({ key, field, value });
+      return el("div", { class: "keycol" }, String(value), key);
+    })));
+  const slot = el("output", { class: "lcd slot", id: "slot" });
+  const edited = el("span", { class: "edited", id: "edited" }, "EDITED");
+  return el("div", { class: "items" },
+    el("div", { class: "ctl" }, el("span", { class: "lbl" }, "Current"), slot, edited),
+    keyRow("Group", ["PRESET", "USER"], "group"),
+    keyRow("Bank", ["A", "B", "C", "D"], "bank"),
+    keyRow("Number", [1, 2, 3, 4, 5, 6, 7, 8], "number"));
+}
+
+function refreshPatch() {
+  for (const { key, field, value } of patchKeys) key.setAttribute("aria-checked", String(patch[field] === value));
+  document.getElementById("slot").textContent = slotName();
+  document.getElementById("edited").style.visibility = patch.edited ? "visible" : "hidden";
+}
+
+function choosePatch(field, value) {
+  patch[field] = value;
+  patch.edited = false;
+  refreshPatch();
+  toast(`Chose ${slotName()} on the synth. The editor reads the patch (mockup: nothing sent).`);
+}
+
+function openWrite() {
+  const target = `USER ${patch.bank}-${patch.number}`;
+  document.getElementById("modal-title").textContent = `Write to ${target}?`;
+  document.getElementById("modal-text").textContent =
+    `The edited patch "${patch.name}" replaces the patch now stored in ${target}. Preset patches cannot be overwritten.`;
+  document.getElementById("modal").hidden = false;
+  document.getElementById("modal-cancel").focus();
+}
+
+document.getElementById("modal-cancel").addEventListener("click", () => (document.getElementById("modal").hidden = true));
+document.getElementById("modal-write").addEventListener("click", () => {
+  document.getElementById("modal").hidden = true;
+  patch.edited = false;
+  refreshPatch();
+  toast("Written (mockup: nothing sent).");
+});
+
+// ---- Build the page ----
+
+const page = document.getElementById("page");
+page.append(
+  renderArea("patch", "Patch", "name, choice and keyboard", PATCH_ROWS),
+  renderArea("settings", "Patch settings", "effects, ext in, arpeggio and controllers", SETTINGS_ROWS),
+  renderArea("upper", "Upper", "tone", toneRows("upper"), true),
+  renderArea("lower", "Lower", "tone", toneRows("lower"), true),
+  renderArea("system", "System", "settings of the whole synth, not stored in a patch", SYSTEM_ROWS),
+);
+for (const update of store.updaters) update();
+refreshPatch();
+
+// Every parameter of every block must have exactly one control.
+const counts = {};
+for (const p of Object.values(PARAMS)) counts[p.block] = (counts[p.block] ?? 0) + 1;
+const missing = Object.keys(PARAMS).filter((ref) => !store.placed.includes(ref));
+const twice = store.placed.filter((ref, index) => store.placed.indexOf(ref) !== index);
+const coverage = document.getElementById("coverage");
+if (missing.length === 0 && twice.length === 0) {
+  coverage.textContent = `✓ Every parameter has one control: ${Object.entries(counts).map(([block, count]) => `${block} ${count}`).join(", ")}, and the patch name.`;
+} else {
+  coverage.classList.add("bad");
+  coverage.textContent = `Missing: ${missing.join(", ") || "none"}. Twice: ${twice.join(", ") || "none"}.`;
+}
+
+// A section may grow to fill its row, but not beyond 1.6 times its natural
+// width, so that one that wraps onto a line of its own stays in shape.
+document.body.classList.add("measure");
+for (const node of document.querySelectorAll(".section")) {
+  node.style.maxWidth = `${Math.ceil(node.getBoundingClientRect().width * 1.6)}px`;
+}
+document.body.classList.remove("measure");
+
+// Layout check: "#measure" prints each section's natural width.
+if (location.hash === "#measure") {
+  document.body.classList.add("measure");
+  const rows = [...document.querySelectorAll(".row")].map((row) => ({
+    width: Math.round(row.scrollWidth),
+    sections: [...row.querySelectorAll(":scope > .section")].map((node) => `${node.querySelector("h3").textContent} ${Math.round(node.getBoundingClientRect().width)}`),
+  }));
+  document.body.append(el("pre", { id: "measure" }, JSON.stringify({ available: Math.round(document.querySelector(".area").clientWidth - 24), rows })));
+}
+</script>
+</body>
+</html>

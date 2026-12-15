@@ -9,10 +9,11 @@ Roland's original editor (last supported on Windows XP/2000 and Mac OS 10.6) and
 ## Goals
 
 - Connect to the SH-201 over USB (or DIN MIDI) on Windows 11 and Linux, without Roland's driver.
-- Edit all sound parameters live, with a UI modelled on the SH-201 front panel.
+- Edit all sound parameters and system settings live, with a UI in the style of the SH-201's front panel that shows every parameter, including the ones the synth hides in button combinations.
+- Choose patches on the synth and store edited ones in a user slot.
 - Back up and restore all 32 user patches.
 - Manage a patch library (`.syx` and JSON import/export).
-- Later: randomizer, arpeggio pattern editor, system settings, USB audio on Windows (an audio bridge in the editor, then ASIO), and a plugin.
+- Later: randomizer, arpeggio pattern editor, USB audio on Windows (an audio bridge in the editor, then ASIO), and a plugin.
 
 ## The driver question
 
@@ -30,8 +31,8 @@ See [`spec/SPEC.md`](spec/SPEC.md).
 
 | Version | Scope |
 |---|---|
-| V1 | Connection (USB on Linux and Windows, DIN MIDI), live knobs, backup/restore, patch library, Windows and Linux packaging |
-| V2 | Randomizer, arpeggio pattern editor, system settings |
+| V1 | Connection (USB on Linux and Windows, DIN MIDI), live editing of every patch parameter and system setting, patch choice and WRITE, backup/restore, patch library, Windows and Linux packaging |
+| V2 | Randomizer, arpeggio pattern editor |
 | V3 | USB audio on Windows: an audio bridge in the editor (synth ↔ PC sound card), then a user-mode ASIO driver |
 | V4 | CLAP/VST3 plugin |
 

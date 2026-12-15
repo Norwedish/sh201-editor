@@ -107,10 +107,14 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
    - USB on Windows (WinUSB);
    - DIN MIDI on both platforms.
 2. **WinUSB setup (Windows):** a guided installation of Microsoft's WinUSB driver for the SH-201, once per USB port, with a documented way to undo it. The design and security review are in `docs/design/winusb-setup.md`, approved by the owner.
-3. **Live knobs:** edit all patch parameters via DT1, including EXT IN. That covers the two tones (upper/lower), Common, Delay and Reverb. Panel changes are mirrored when the hardware reports them. With default settings the SH-201 reports only parameters that have a CC number, so the editor can also refresh everything by reading the temporary patch again (RQ1).
+3. **Live knobs:**
+   - **Patch:** edit all patch parameters via DT1. That covers the two tones (upper/lower), Common, Delay, Reverb and Arpeggio Common. EXT IN's audio filter is reached only through its two CCs, because it has no address.
+   - **System:** the system settings (System Common) too, moved from V2 by the owner on 2026-12-15.
+   - **Mirroring:** panel changes are mirrored when the hardware reports them. With default settings the SH-201 reports only parameters that have a CC number, so the editor can also refresh everything by reading the temporary patch again (RQ1).
 4. **Backup/restore:** fetch all 32 user patches (one RQ1 per patch) and restore them as `.syx`, with progress and checksum verification.
 5. **Patch library:** save, rename (12 characters), tag, import/export (`.syx`, own JSON), and send a patch to a user slot.
-6. **UI:** layout modelled on the SH-201 front panel.
+6. **UI:** the layout and design language of the SH-201 front panel, with every parameter visible: `docs/design/panel.md`, approved by the owner on 2026-12-15.
+   - **Patch bar:** choose a patch on the synth, and with WRITE store the edited patch in a USER slot after a confirmation. Added by the owner on 2026-12-15.
 7. **Distribution:** NSIS installer and AppImage/deb, with setup documentation for both platforms.
 
 ## Boundaries
@@ -146,7 +150,7 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
 - [ ] CI builds the installers and the AppImage.
 
 ## Out of Scope (Deferred)
-- Randomizer, arpeggio pattern editor and system settings: V2.
+- Randomizer and arpeggio pattern editor: V2. The system settings moved to V1 on 2026-12-15.
 - Exposing the SH-201's USB MIDI to other Windows apps, for example through a Windows MIDI Services virtual device: a V2 idea, still to be verified.
 - Audio bridge in the editor on Windows: V3, before ASIO.
   - **Synth → PC:** the SH-201's USB audio (24-bit, 44.1 kHz) plays on the PC's sound card through WASAPI.

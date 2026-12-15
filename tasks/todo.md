@@ -404,31 +404,105 @@ The setup and the undo themselves were tested with the owner in hardware session
 **Scope:** M
 
 ### Task 21: Front panel, tone sections
-**Description:** Oscillator, filter, amp and LFO for the upper and lower tones, drawn as original artwork in the SH-201 layout.
+**Description:** The UPPER and LOWER areas of the approved design (`docs/design/panel.md`, mockup `docs/design/panel-mockup.html`), replacing the five knobs of Task 20.
+- **Each tone's sections:** OSC 1 and OSC 2, PITCH ENV, MIX/MOD, FILTER and AMP with their envelopes, VOICE, LFO 1 and LFO 2.
+- **The controls the other areas reuse:**
+  - the knob and the slider;
+  - the synth's two kinds of buttons;
+  - the choice capsule and the rotary selector;
+  - steppers and dropdowns.
+- **The window:** it opens maximized.
+- **The tones' delay and reverb depths:** they go into EFFECTS, as in the design. This task places those four knobs there; Task 22 completes the section.
 
 **Acceptance criteria:**
-- [ ] Every tone parameter from the table is editable.
-- [ ] No Roland bitmaps or logos are used.
+- [ ] Every parameter of both tone tables has exactly one control (64 + 64).
+- [ ] No Roland bitmaps, logos or typefaces are used.
+- [ ] Every control has an accessible name and works with the keyboard.
 
 **Verification:**
-- [ ] A test that every table parameter has a control.
-- [ ] Manual visual check by the owner.
+- [ ] A smoke test that every parameter of both tone tables has exactly one control. It asks the backend for the tables, so it cannot drift from them.
+- [ ] Unit tests for the controls' logic: the lit part of a knob's scale, slider positions, the selector's angles, and stepping through options.
+- [ ] The owner's visual check against the mockup, on Windows with the SH-201.
 
 **Dependencies:** Task 20
-**Files:** `src/lib/sections/Tone.*`, `src/lib/controls/*`
+**Files:** `src/lib/controls/*`, `src/lib/sections/*`, `src/lib/layout/*`, `src-tauri/src/commands.rs`, `src-tauri/tauri.conf.json`, `e2e/specs/*`
+**Scope:** L. It was M before the design was approved: the design has more kinds of controls.
+
+### Task 22: Front panel, patch and patch settings
+**Description:** The PATCH and PATCH SETTINGS areas of the design. The arpeggio pattern editor is V2.
+- **KEYBOARD:** mode, part, split point, tone balance and patch level.
+- **EFFECTS:** delay and reverb with all their parameters, and the tones' send depths.
+- **EXT IN:** the audio filter's cutoff and resonance, sent as CC 2 and CC 4 because they have no address.
+- **ARPEGGIO:** switch, hold, patch tempo, split arpeggio and Arpeggio Common.
+- **CONTROLLERS:** the four destinations, the modulation and D Beam assigns, D Beam polarity and active expression.
+- **Display labels:** the ones in the design, where the Owner's Manual prints a value more readably than the tables do. Examples: grid 1/16, motif UP (L), pan L64…R63.
+
+**Acceptance criteria:**
+- [ ] Every Common, Delay, Reverb and Arpeggio Common parameter has exactly one control.
+- [ ] The audio filter's knobs send CC 2 and CC 4.
+
+**Verification:**
+- [ ] The coverage smoke test of Task 21, extended to these blocks.
+- [ ] A test against the emulator that the audio filter's knobs send their CCs.
+- [ ] The owner's visual check.
+
+**Dependencies:** Task 21
+**Files:** `src/lib/sections/*`, `src/lib/layout/*`, `crates/sh201-core/src/params/*`, `src-tauri/src/*`
 **Scope:** M
 
-### Task 22: Front panel, common, EXT IN, effects and arpeggio common
-**Description:** The remaining patch sections. The arpeggio pattern editor is V2.
+### Task 22a: System settings
+**Description:** The SYSTEM area: the 25 settings of System Common (`01 00 00 00`, 33 bytes). Moved from V2 by the owner on 2026-12-15.
+- **The settings:**
+  - MIDI channel, the receive, transmit and thru switches (among them Transmit Edit Data);
+  - master tune, key shift, transpose, octave shift and master level;
+  - clock source and system tempo;
+  - local switch, remote keyboard and patch remain;
+  - pedal polarity and assign, D Beam sensitivity, and the recorder's sync output and metronome.
+- **Core:** a parameter table for System Common in `sh201-core`, checked like the patch tables.
+- **Emulator:** a system block that answers RQ1 and takes DT1.
+- **Session:** it reads System Common on connect, writes changes as single-parameter DT1s, and applies incoming ones.
 
 **Acceptance criteria:**
-- [ ] Every remaining table parameter is editable.
+- [ ] Every system setting has exactly one control, and its value is read from the synth on connect.
+- [ ] A change is written as a DT1, and the emulator's system block holds it afterwards.
 
 **Verification:**
-- [ ] The same coverage test as Task 21, plus a visual check.
+- [ ] Table self-consistency tests, integration tests against the emulator, and the coverage smoke test.
+- [ ] On the hardware, with the owner's approval for each write:
+  - the SH-201 answers an RQ1 for System Common;
+  - it takes a DT1 to one harmless setting, such as the metronome level, which is set back afterwards.
 
-**Dependencies:** Task 20
-**Files:** `src/lib/sections/Common.*`, `src/lib/sections/Effects.*`, `src/lib/sections/Arp.*`
+  Until then: HW-UNVERIFIED.
+
+**Notes:** some settings can cut the editor off. Their tooltips say so, and none of them changes without a click.
+- **Local Switch off:** silences the synth's own keyboard.
+- **The MIDI channel:** changes the channel the synth listens on.
+- **Transmit Edit Data off:** stops the editor from following the synth's buttons.
+
+**Dependencies:** Task 21
+**Files:** `crates/sh201-core/src/params/system.rs`, `crates/sh201-emulator/src/lib.rs`, `src-tauri/src/*`, `src/lib/sections/*`
+**Scope:** M
+
+### Task 22b: Patch bar: name, patch choice and WRITE
+**Description:** Added by the owner on 2026-12-15.
+- **Name:** the patch name, 12 characters, written as DT1s.
+- **Current patch and choice:** GROUP, BANK and NUMBER choose a patch on the synth with Bank Select and a Program Change, after which the editor reads it.
+- **WRITE:** it stores the edited temporary patch in a USER slot, after a confirmation that names the slot and the patch it replaces.
+- **Code shared with Task 23:** the per-patch write path. Whichever task comes first builds it.
+
+**Acceptance criteria:**
+- [ ] Choosing a patch makes the emulator switch, and the editor reads the new patch.
+- [ ] WRITE cannot start without a confirmation. Afterwards the user slot holds the edited patch (emulator).
+- [ ] Preset patches cannot be overwritten.
+
+**Verification:**
+- [ ] Integration tests against the emulator, and the smoke test.
+- [ ] On the hardware, with the owner's approval:
+  - choose a patch;
+  - WRITE to one user slot, whose original is restored from the backup afterwards.
+
+**Dependencies:** Task 21
+**Files:** `src-tauri/src/*`, `src/lib/PatchBar.*`, `crates/sh201-emulator/src/lib.rs`
 **Scope:** M
 
 ### Task 23: Backup and restore
@@ -446,7 +520,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 **Scope:** M
 
 ### Checkpoint D
-- [ ] Connect, edit live, and back up and restore end to end against the emulator on both platforms.
+- [ ] Connect, edit every patch and system parameter live, choose and write a patch, and back up and restore, end to end against the emulator on both platforms.
 
 ---
 

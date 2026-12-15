@@ -78,12 +78,14 @@ Work starts on two tracks at once:
 - [x] Task 18: Tauri skeleton and frontend prototype (Svelte vs Solid, knob performance)
 - [ ] Task 19: Connection flow (done apart from the link to the setup guide of Task 27)
 - [x] Task 20: Live-editing vertical slice (five knobs end to end; checked on the hardware over ALSA and WinUSB in hardware session 2, parts D and E)
-- [ ] Task 21: Front panel, tone sections
-- [ ] Task 22: Front panel, common, EXT IN, effects and arpeggio common
+- [ ] Task 21: Front panel, tone sections (design approved on 2026-12-15: `docs/design/panel.md`)
+- [ ] Task 22: Front panel, patch and patch settings (keyboard, effects, EXT IN, arpeggio common, controllers)
+- [ ] Task 22a: System settings (moved from V2 on 2026-12-15)
+- [ ] Task 22b: Patch bar: name, patch choice and WRITE (added on 2026-12-15)
 - [ ] Task 23: Backup and restore
 
 ### Checkpoint D
-- [ ] Connect, edit live, and back up and restore end to end against the emulator on both platforms.
+- [ ] Connect, edit every patch and system parameter live, choose and write a patch, and back up and restore, end to end against the emulator on both platforms.
 
 ### Phase 4: Patch library
 - [ ] Task 24: Library storage and model
