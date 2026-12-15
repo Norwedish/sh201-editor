@@ -33,8 +33,8 @@ const fn lower(param: &'static str) -> CcTarget {
 /// CC numbers of the panel controls. The Owner's Manual's "Pitch" and
 /// "Detune" are read as coarse and fine tune.
 ///
-/// Not mapped: CC 2 and 4 (audio filter cutoff and resonance) have no
-/// address in the patch map.
+/// Not here: CC 2 and 4 set the audio filter, which is not part of the
+/// patch ([`crate::audio_filter`]).
 pub const CC_MAP: &[(u8, CcTarget)] = &[
     // Oscillator 1
     (20, upper("osc1_coarse_tune")),

@@ -6,7 +6,8 @@
 //! - an RQ1 gets one DT1 per block inside the requested range, about 20 ms
 //!   apart, but only when the range starts and ends on block boundaries;
 //!   otherwise nothing is sent, as the MIDI Implementation describes;
-//! - a DT1 is stored, whether it covers a whole block or one parameter.
+//! - a DT1 is stored, whether it covers a whole block or one parameter;
+//! - CC 2 and CC 4 set the audio filter of EXT IN, which has no address.
 //!
 //! No SH-201 block is larger than 256 bytes, so every block fits in one DT1
 //! and the packet split of the MIDI Implementation never applies.
@@ -14,6 +15,7 @@
 use std::time::Duration;
 
 use sh201_core::Address;
+use sh201_core::audio_filter::{self, AudioFilter};
 use sh201_core::cc::{cc_for, cc_value};
 use sh201_core::map::{
     PatchBlock, PatchSlot, SYSTEM_COMMON, SYSTEM_COMMON_SIZE, UserPatch, locate,
@@ -26,11 +28,13 @@ use sh201_core::sysex::{
 
 /// The software revision the hardware reported in session 1.
 pub const REVISION: [u8; 4] = [0x00, 0x03, 0x00, 0x00];
-/// A Control Change on MIDI channel 1, the channel the SH-201 sent its
-/// panel CCs on in hardware session 2.
-const CONTROL_CHANGE: u8 = 0xB0;
-/// A Program Change on MIDI channel 1.
-const PROGRAM_CHANGE: u8 = 0xC0;
+/// MIDI channel 1, the channel the SH-201 sent its panel CCs on in hardware
+/// session 2.
+const CHANNEL: u8 = 0;
+/// A Control Change on the synth's channel.
+const CONTROL_CHANGE: u8 = 0xB0 | CHANNEL;
+/// A Program Change on the synth's channel.
+const PROGRAM_CHANGE: u8 = 0xC0 | CHANNEL;
 /// Bank Select as the SH-201 sends it for a user patch (hardware session 2):
 /// MSB 87, LSB 0. The preset patches use LSB 64.
 const BANK_SELECT_USER: [[u8; 3]; 2] = [[CONTROL_CHANGE, 0x00, 87], [CONTROL_CHANGE, 0x20, 0]];
@@ -73,6 +77,7 @@ pub struct Emulator {
     system: Vec<u8>,
     temporary: Patch,
     user: Vec<Patch>,
+    audio_filter: AudioFilter,
     last_write: Option<Duration>,
     dropped_writes: usize,
 }
@@ -97,6 +102,7 @@ impl Emulator {
             system: vec![0; SYSTEM_COMMON_SIZE],
             temporary: Patch::new(),
             user: UserPatch::all().map(|_| Patch::new()).collect(),
+            audio_filter: AudioFilter::default(),
             last_write: None,
             dropped_writes: 0,
         }
@@ -118,6 +124,22 @@ impl Emulator {
     /// How many DT1 messages were dropped because they arrived too fast.
     pub fn dropped_writes(&self) -> usize {
         self.dropped_writes
+    }
+
+    /// The audio filter of EXT IN.
+    pub fn audio_filter(&self) -> &AudioFilter {
+        &self.audio_filter
+    }
+
+    /// What the synth does when an AUDIO FILTER knob on its panel turns: it
+    /// changes the filter and sends the knob's Control Change, as the MIDI
+    /// Implementation chart says that it transmits CC 2 and 4. HW-UNVERIFIED.
+    /// `None`, changing nothing, for another parameter or a value outside the
+    /// range.
+    pub fn audio_filter_change(&mut self, param: &Param, value: u16) -> Option<Vec<u8>> {
+        let message = audio_filter::message(CHANNEL, param, value)?;
+        self.audio_filter.set(param, value);
+        Some(message.to_vec())
     }
 
     /// What the synth does when a user patch is chosen on its panel: it loads
@@ -168,6 +190,11 @@ impl Emulator {
     /// Handles one complete message received at `at` (time since the start
     /// of the session) and returns the replies.
     pub fn receive(&mut self, at: Duration, bytes: &[u8]) -> Vec<Reply> {
+        if let [CONTROL_CHANGE, number, value] = *bytes {
+            // Of the Control Changes, only the audio filter's are handled.
+            self.audio_filter.control_change(number, value);
+            return Vec::new();
+        }
         match parse(bytes) {
             Ok(Message::IdentityRequest(device)) if self.is_addressed(device) => vec![Reply {
                 delay: Duration::ZERO,
@@ -292,6 +319,7 @@ fn user_index(patch: UserPatch) -> usize {
 mod tests {
     use super::*;
     use sh201_core::Address;
+    use sh201_core::audio_filter;
     use sh201_core::map::{PATCH_SPAN, PatchBlock, PatchSlot, SYSTEM_COMMON, UserPatch};
     use sh201_core::params::{address, effects, find, tone};
     use sh201_core::patch::Patch;
@@ -542,6 +570,38 @@ mod tests {
             vec![vec![0xB0, 0x00, 87], vec![0xB0, 0x20, 0], vec![0xC0, 6]]
         );
         assert_eq!(synth.patch(PatchSlot::Temporary), &sample_patch());
+    }
+
+    #[test]
+    fn cc_2_and_4_on_its_channel_set_the_audio_filter() {
+        let mut synth = Emulator::new();
+        let cutoff = audio_filter::target(2).unwrap();
+        let resonance = audio_filter::target(4).unwrap();
+        assert!(synth.receive(Duration::ZERO, &[0xB0, 2, 127]).is_empty());
+        synth.receive(Duration::ZERO, &[0xB0, 4, 30]);
+        // Channel 2 is not the synth's.
+        synth.receive(Duration::ZERO, &[0xB1, 4, 99]);
+        assert_eq!(
+            (
+                synth.audio_filter().get(cutoff),
+                synth.audio_filter().get(resonance)
+            ),
+            (Some(127), Some(30))
+        );
+        assert_eq!(synth.patch(PatchSlot::Temporary), &Patch::new());
+    }
+
+    #[test]
+    fn an_audio_filter_knob_on_the_panel_sends_its_cc() {
+        let mut synth = Emulator::new();
+        let resonance = audio_filter::target(4).unwrap();
+        assert_eq!(
+            synth.audio_filter_change(resonance, 80),
+            Some(vec![0xB0, 4, 80])
+        );
+        assert_eq!(synth.audio_filter().get(resonance), Some(80));
+        assert_eq!(synth.audio_filter_change(resonance, 128), None);
+        assert_eq!(synth.audio_filter().get(resonance), Some(80));
     }
 
     #[test]
