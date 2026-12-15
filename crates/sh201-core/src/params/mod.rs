@@ -6,6 +6,7 @@
 pub mod arp;
 pub mod common;
 pub mod effects;
+pub mod system;
 pub mod tone;
 
 use crate::address::Address;
@@ -51,6 +52,10 @@ pub enum Display {
     /// A stereo position for raw 0–127: L64 to L1, C at 64, then R1 to R63,
     /// as the Owner's Manual prints it.
     Pan,
+    /// The frequency of A4 in Hz, for a tuning of (raw − 1024) tenths of a
+    /// cent: Master Tune. The Owner's Manual prints its range as 415.30 to
+    /// 466.20; the exact top, 100 cents up, is 466.16.
+    TuneHz,
 }
 
 /// One parameter of a block.
@@ -132,6 +137,10 @@ impl Param {
                 std::cmp::Ordering::Equal => "C".to_string(),
                 std::cmp::Ordering::Greater => format!("R{}", value - 64),
             },
+            Display::TuneHz => {
+                let cents = (f64::from(value) - 1024.0) / 10.0;
+                format!("{:.2} Hz", 440.0 * 2_f64.powf(cents / 1200.0))
+            }
         }
     }
 }

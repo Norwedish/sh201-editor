@@ -17,9 +17,8 @@ use std::time::Duration;
 use sh201_core::Address;
 use sh201_core::audio_filter::{self, AudioFilter};
 use sh201_core::cc::{cc_for, cc_value};
-use sh201_core::map::{
-    PatchBlock, PatchSlot, SYSTEM_COMMON, SYSTEM_COMMON_SIZE, UserPatch, locate,
-};
+use sh201_core::map::{PatchBlock, PatchSlot, SYSTEM_COMMON, UserPatch, locate};
+use sh201_core::params::system::{self, SystemCommon};
 use sh201_core::params::{Param, address};
 use sh201_core::patch::{Patch, PatchError};
 use sh201_core::sysex::{
@@ -74,7 +73,7 @@ pub struct Reply {
 pub struct Emulator {
     device: DeviceId,
     timing: Timing,
-    system: Vec<u8>,
+    system: SystemCommon,
     temporary: Patch,
     user: Vec<Patch>,
     audio_filter: AudioFilter,
@@ -99,7 +98,7 @@ impl Emulator {
         Self {
             device: DeviceId::DEFAULT,
             timing,
-            system: vec![0; SYSTEM_COMMON_SIZE],
+            system: SystemCommon::new(),
             temporary: Patch::new(),
             user: UserPatch::all().map(|_| Patch::new()).collect(),
             audio_filter: AudioFilter::default(),
@@ -129,6 +128,25 @@ impl Emulator {
     /// The audio filter of EXT IN.
     pub fn audio_filter(&self) -> &AudioFilter {
         &self.audio_filter
+    }
+
+    /// The system settings, with every setting at its minimum at first.
+    pub fn system(&self) -> &SystemCommon {
+        &self.system
+    }
+
+    /// What the synth does when a system setting changes in its menus: it
+    /// stores the value and sends it as a DT1. HW-UNVERIFIED: that Transmit
+    /// Edit Data sends system settings, as it does the patch's. `None`,
+    /// changing nothing, for another parameter or a value outside the range.
+    pub fn system_change(&mut self, param: &Param, value: u16) -> Option<Vec<u8>> {
+        let data = param.encode(value)?;
+        if !self.system.set(param, value) {
+            return None;
+        }
+        DataSet::new(self.device, system::address(param), data)
+            .ok()
+            .map(|message| message.to_bytes())
     }
 
     /// What the synth does when an AUDIO FILTER knob on its panel turns: it
@@ -274,12 +292,10 @@ impl Emulator {
     fn blocks(&self) -> impl Iterator<Item = (Address, &[u8])> {
         let slots =
             std::iter::once(PatchSlot::Temporary).chain(UserPatch::all().map(PatchSlot::User));
-        std::iter::once((SYSTEM_COMMON, self.system.as_slice())).chain(slots.flat_map(
-            move |slot| {
-                PatchBlock::all()
-                    .map(move |block| (slot.block_address(block), self.patch(slot).block(block)))
-            },
-        ))
+        std::iter::once((SYSTEM_COMMON, self.system.data())).chain(slots.flat_map(move |slot| {
+            PatchBlock::all()
+                .map(move |block| (slot.block_address(block), self.patch(slot).block(block)))
+        }))
     }
 
     fn write(&mut self, at: Duration, set: &DataSet) {
@@ -291,15 +307,8 @@ impl Emulator {
         }
         self.last_write = Some(at);
 
-        let data = set.data();
-        if let Some(offset) = set.address().linear().checked_sub(SYSTEM_COMMON.linear()) {
-            let offset = offset as usize;
-            if offset < SYSTEM_COMMON_SIZE {
-                if offset + data.len() <= SYSTEM_COMMON_SIZE {
-                    self.system[offset..offset + data.len()].copy_from_slice(data);
-                }
-                return;
-            }
+        if self.system.apply(set).is_some() {
+            return;
         }
         // HW-UNVERIFIED: the real SH-201 may store a DT1 to a user patch only
         // after WRITE is pressed; the emulator stores it at once.
@@ -320,7 +329,7 @@ mod tests {
     use sh201_core::Address;
     use sh201_core::audio_filter;
     use sh201_core::map::{PATCH_SPAN, PatchBlock, PatchSlot, SYSTEM_COMMON, UserPatch};
-    use sh201_core::params::{address, effects, find, tone};
+    use sh201_core::params::{address, effects, find, system, tone};
     use sh201_core::patch::Patch;
     use sh201_core::sysex::{DataRequest, DataSet, DeviceId, Message, identity_request, parse};
 
@@ -569,6 +578,28 @@ mod tests {
             vec![vec![0xB0, 0x00, 87], vec![0xB0, 0x20, 0], vec![0xC0, 6]]
         );
         assert_eq!(synth.patch(PatchSlot::Temporary), &sample_patch());
+    }
+
+    #[test]
+    fn its_system_settings_start_valid_and_take_a_dt1() {
+        let mut synth = Emulator::new();
+        let level = find(system::PARAMS, "metronome_level").unwrap();
+        let tune = find(system::PARAMS, "master_tune").unwrap();
+        assert_eq!(synth.system().get(tune), Some(tune.min));
+        let write = DataSet::new(DeviceId::DEFAULT, system::address(level), vec![6]).unwrap();
+        assert!(synth.receive(Duration::ZERO, &write.to_bytes()).is_empty());
+        assert_eq!(synth.system().get(level), Some(6));
+    }
+
+    #[test]
+    fn a_system_setting_changed_on_the_panel_is_sent_as_a_dt1() {
+        let mut synth = Emulator::new();
+        let level = find(system::PARAMS, "metronome_level").unwrap();
+        let bytes = synth.system_change(level, 3).unwrap();
+        let expected = DataSet::new(DeviceId::DEFAULT, system::address(level), vec![3]).unwrap();
+        assert_eq!(parse(&bytes), Ok(Message::DataSet(expected)));
+        assert_eq!(synth.system().get(level), Some(3));
+        assert_eq!(synth.system_change(level, 8), None);
     }
 
     #[test]
