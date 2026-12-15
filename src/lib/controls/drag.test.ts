@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { angle, clamp, dragValue, keyStep } from "./knob";
+import { clamp, dragValue, keyStep } from "./drag";
 
 describe("clamp", () => {
   it("rounds and keeps a value inside the range", () => {
@@ -55,10 +55,3 @@ describe("keyStep", () => {
   });
 });
 
-describe("angle", () => {
-  it("turns from -135 to +135 degrees over the range", () => {
-    expect(angle(1, 1, 127)).toBe(-135);
-    expect(angle(127, 1, 127)).toBe(135);
-    expect(angle(64, 1, 127)).toBe(0);
-  });
-});

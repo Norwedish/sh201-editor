@@ -1,5 +1,4 @@
-// The parameters of the temporary patch: the backend's commands and events,
-// and the knobs of the live-editing slice (Task 20).
+// The parameters of the temporary patch: the backend's commands and events.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -29,18 +28,6 @@ export type PatchUpdate =
   | { kind: "unreadable" }
   | { kind: "changed"; values: ParamValue[] };
 
-/**
- * The five knobs of the live-editing slice. The first four are panel knobs
- * with a CC number; the synth reports AMP Overdrive Drive with a DT1 instead.
- */
-export const KNOBS: ParamKey[] = [
-  { block: "upper", param: "filter_cutoff" },
-  { block: "upper", param: "filter_resonance" },
-  { block: "upper", param: "filter_env_depth" },
-  { block: "upper", param: "amp_level" },
-  { block: "upper", param: "amp_overdrive_drive" },
-];
-
 export const setParam = (key: ParamKey, value: number) =>
   invoke<void>("set_param", { block: key.block, param: key.param, value });
 export const paramInfo = (params: ParamKey[]) => invoke<ParamInfo[]>("param_info", { params });
@@ -55,6 +42,12 @@ export const onPatchUpdate = (handler: (update: PatchUpdate) => void): Promise<U
 /** A parameter's key in a map of values. */
 export function keyOf(param: ParamKey): string {
   return `${param.block}.${param.param}`;
+}
+
+/** The block and parameter of a key that `keyOf` made. */
+export function splitKey(key: string): ParamKey {
+  const dot = key.indexOf(".");
+  return { block: key.slice(0, dot) as Block, param: key.slice(dot + 1) };
 }
 
 /** The values after an update. The map it is given stays as it is. */

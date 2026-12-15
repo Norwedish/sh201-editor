@@ -107,9 +107,9 @@
 </script>
 
 <section class="connection" aria-labelledby="connection-title">
-  <h2 id="connection-title">Connection</h2>
+  <h2 id="connection-title" class="hidden">Connection</h2>
   <div class="row">
-    <label for="connection-select">Connect through</label>
+    <label for="connection-select" class="hidden">Connect through</label>
     <select id="connection-select" bind:value={selected} disabled={connected || connecting}>
       {#each options as option (option.id)}
         <option value={option.id}>{option.label}</option>
@@ -146,31 +146,41 @@
 </section>
 
 <style>
+  /* Compact, for the top bar. */
   .connection {
-    max-width: 52rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    font-size: 13px;
   }
 
-  h2 {
-    font-size: 1rem;
-    margin: 0 0 0.5rem;
+  /* Read by screen readers, not shown. */
+  .hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .row {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 6px;
     align-items: center;
   }
 
   select {
-    min-width: 16rem;
+    min-width: 12rem;
   }
 
   .status {
-    margin-top: 0.75rem;
-    padding: 0.5rem 0.75rem;
-    border-left: 4px solid #6b7078;
-    background: #26292d;
+    max-width: 44rem;
+    padding: 3px 10px;
+    border-left: 3px solid #6b7078;
+    background: #1c1d20;
   }
 
   .status.connecting {
@@ -186,7 +196,7 @@
   }
 
   .status p {
-    margin: 0.15rem 0;
+    margin: 1px 0;
   }
 
   .headline {
@@ -195,7 +205,7 @@
 
   .detail {
     color: #a8adb4;
-    font-size: 0.85rem;
+    font-size: 12px;
   }
 
   .setup {
@@ -203,7 +213,6 @@
     flex-wrap: wrap;
     gap: 0.75rem;
     align-items: center;
-    margin-top: 0.5rem;
   }
 
   .setup p {

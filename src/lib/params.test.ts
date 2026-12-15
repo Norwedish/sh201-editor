@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KNOBS, applyUpdate, keyOf, type ParamValue } from "./params";
+import { applyUpdate, keyOf, splitKey, type ParamValue } from "./params";
 
 const cutoff: ParamValue = { block: "upper", param: "filter_cutoff", value: 10 };
 const resonance: ParamValue = { block: "upper", param: "filter_resonance", value: 20 };
@@ -33,15 +33,9 @@ describe("applyUpdate", () => {
   });
 });
 
-describe("KNOBS", () => {
-  it("are the five knobs of the vertical slice, all on the upper tone", () => {
-    expect(KNOBS.map((knob) => knob.param)).toEqual([
-      "filter_cutoff",
-      "filter_resonance",
-      "filter_env_depth",
-      "amp_level",
-      "amp_overdrive_drive",
-    ]);
-    expect(KNOBS.every((knob) => knob.block === "upper")).toBe(true);
+describe("splitKey", () => {
+  it("gives back the block and parameter of a key", () => {
+    expect(splitKey(keyOf(cutoff))).toEqual({ block: "upper", param: "filter_cutoff" });
+    expect(splitKey("arpeggioCommon.end_step")).toEqual({ block: "arpeggioCommon", param: "end_step" });
   });
 });

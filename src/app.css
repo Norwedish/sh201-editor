@@ -1,39 +1,151 @@
+/* The editor's look (docs/design/panel.md): the SH-201's black case, white
+   and dark sections, silver knobs and red lights. */
+
 :root {
   color-scheme: dark;
-  font-family: system-ui, sans-serif;
-  background: #1d1f22;
+  --case: #0d0e0f;
+  --red: #e8252d;
+  --red-glow: #ff2e35;
+  --maroon: #761b22;
+  --lcd: #0a0505;
+  --lcd-ink: #ff4234;
+  --label: "Bahnschrift SemiCondensed", "Bahnschrift", "Roboto Condensed", "DejaVu Sans Condensed", "Arial Narrow", sans-serif;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  background: var(--case);
   color: #e6e6e6;
 }
 
 body {
   margin: 0;
-  padding: 1rem 1.25rem;
+  padding: 0 18px 40px;
+  background: linear-gradient(#17181a, var(--case) 420px);
 }
 
 a {
-  color: #f0a050;
+  color: #ff8a6b;
 }
 
-button,
-select {
+/* Plain buttons and selects, such as those of the connection. :where keeps
+   them from overriding the panel's own buttons. */
+:where(button, select) {
   font: inherit;
   padding: 0.3rem 0.7rem;
   border-radius: 4px;
-  border: 1px solid #55595f;
-  background: #33373d;
+  border: 1px solid #50535a;
+  background: #2b2d31;
   color: inherit;
 }
 
-button:hover:not(:disabled) {
-  background: #3d4249;
+:where(button:hover:not(:disabled)) {
+  background: #363940;
 }
 
-button:disabled,
-select:disabled {
+:where(button:disabled, select:disabled) {
   opacity: 0.6;
 }
 
 :focus-visible {
-  outline: 2px solid #f0a050;
+  outline: 2px solid #ff8a6b;
   outline-offset: 2px;
+}
+
+/* The sections' looks. */
+.look-white  { --bg: #edece8; --fg: #0e0e0e; --muted: #4a4b4e; --tick: #161616; }
+.look-dark   { --bg: #2b2c2f; --fg: #f4f4f4; --muted: #b6b8bb; --tick: #d9dadc; }
+.look-black  { --bg: #18191b; --fg: #f1f1f1; --muted: #a9abae; --tick: #cfd0d2; }
+.look-maroon { --bg: var(--maroon); --fg: #fff; --muted: #f3cdd0; --tick: #fff; }
+
+/* A value in a small red display. */
+.readout {
+  min-width: 40px;
+  padding: 3px 5px;
+  border: 1px solid #000;
+  border-radius: 2px;
+  background: var(--lcd);
+  box-shadow: inset 0 1px 3px #000;
+  color: var(--lcd-ink);
+  font: 700 11px/1 Consolas, "DejaVu Sans Mono", monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-shadow: 0 0 4px #ff42344d;
+  white-space: nowrap;
+}
+
+/* The synth's two kinds of buttons: a small one whose whole face lights up,
+   and a larger black one with a light stripe in its upper part. */
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid #000;
+  color: #e9e9e9;
+  font: 800 10px/1 var(--label);
+  cursor: pointer;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn.lit {
+  width: 28px;
+  height: 18px;
+  border-radius: 3px;
+  background: linear-gradient(#727478, #3d3f42 55%, #2c2d2f);
+  box-shadow: inset 0 1px 0 #ffffff66, 0 1px 2px #000;
+}
+
+.btn.lit[aria-checked="true"] {
+  background: radial-gradient(ellipse at 50% 30%, #ffc4c6 0%, #ff4a50 35%, #d0121b 75%, #9e0c13 100%);
+  box-shadow: 0 0 12px #ff2e35aa, inset 0 1px 0 #ffffffaa, 0 1px 2px #000;
+}
+
+.btn.press {
+  width: 42px;
+  height: 28px;
+  border-radius: 3px;
+  background: linear-gradient(#3c3d40, #1b1c1e);
+  box-shadow: inset 0 1px 0 #ffffff33, 0 2px 2px #000;
+}
+
+.btn.press.narrow {
+  width: 34px;
+}
+
+.btn.press::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 24%;
+  left: 24%;
+  height: 3px;
+  border-radius: 2px;
+  background: #4a4b4e;
+}
+
+.btn.press[aria-checked="true"]::before {
+  background: var(--red-glow);
+  box-shadow: 0 0 7px var(--red-glow), 0 0 2px var(--red-glow);
+}
+
+/* A light in a choice's black capsule. */
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d2d3d5;
+}
+
+[aria-checked="true"] > .dot {
+  background: var(--red-glow);
+  box-shadow: 0 0 7px var(--red-glow);
 }

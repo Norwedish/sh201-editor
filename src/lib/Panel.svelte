@@ -1,27 +1,52 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import Knob from "./Knob.svelte";
+  import Defs from "./controls/Defs.svelte";
+  import { clamp } from "./controls/drag";
+  import Area from "./sections/Area.svelte";
+  import "./sections/panel.css";
   import { connectionStatus, newest, onStatus, type StatusUpdate } from "./connection";
+  import { settingsArea } from "./layout/settings";
+  import { toneArea } from "./layout/tone";
   import {
-    KNOBS,
     applyUpdate,
+    blockInfo,
     keyOf,
     onPatchUpdate,
-    paramInfo,
     patchValues,
     setParam,
+    splitKey,
+    type Block,
     type ParamInfo,
   } from "./params";
 
-  // Raw state: all three are only ever replaced as a whole.
-  let infos: ParamInfo[] = $state.raw([]);
+  /** The areas of the approved design that are built so far (Task 21). */
+  const AREAS = [settingsArea(), toneArea("upper"), toneArea("lower")];
+  /** The blocks whose parameters those areas show. */
+  const BLOCKS: Block[] = ["upper", "lower"];
+
+  // Raw state: all of them are only ever replaced as a whole.
+  let infos: Map<string, ParamInfo> = $state.raw(new Map());
   let values: Map<string, number> = $state.raw(new Map());
   let latest: StatusUpdate = $state.raw({ seq: 0, status: { state: "disconnected" } });
   let unreadable = $state(false);
 
   const connected = $derived(latest.status.state === "connected");
-  /** The knobs work once the temporary patch has been read. */
+  /** The controls work once the temporary patch has been read. */
   const ready = $derived(connected && values.size > 0);
+
+  const get = (key: string) => values.get(key);
+
+  function set(key: string, wanted: number) {
+    const info = infos.get(key);
+    // A button such as -OCT may ask for more than the range allows.
+    const value = info ? clamp(wanted, info.min, info.max) : wanted;
+    if (values.get(key) === value) return;
+    values = new Map(values).set(key, value);
+    setParam(splitKey(key), value).catch(() => {
+      // Refused, for example while the connection changes. The next update
+      // of the patch corrects the control.
+    });
+  }
 
   function status(update: StatusUpdate) {
     latest = newest(latest, update);
@@ -29,16 +54,10 @@
     if (latest.status.state === "connecting") values = new Map();
   }
 
-  function change(info: ParamInfo, value: number) {
-    values = new Map(values).set(keyOf(info), value);
-    setParam(info, value).catch(() => {
-      // Refused, for example while the connection changes. The next update
-      // of the patch corrects the knob.
-    });
-  }
-
   onMount(() => {
-    paramInfo(KNOBS).then((result) => (infos = result));
+    Promise.all(BLOCKS.map(blockInfo)).then((tables) => {
+      infos = new Map(tables.flat().map((info) => [keyOf(info), info]));
+    });
     const stopStatus = onStatus(status);
     connectionStatus().then(status);
     const stopPatch = onPatchUpdate((update) => {
@@ -55,51 +74,19 @@
   });
 </script>
 
-<section class="panel" aria-labelledby="panel-title">
-  <h2 id="panel-title">Upper tone</h2>
-  {#if !connected}
-    <p class="hint">Connect to the SH-201 to edit its current patch.</p>
-  {:else if unreadable}
-    <p class="hint">The current patch could not be read from the SH-201.</p>
-  {/if}
-  <div class="knobs">
-    {#each infos as info (keyOf(info))}
-      {@const value = values.get(keyOf(info)) ?? info.min}
-      <Knob
-        label={info.name}
-        {value}
-        min={info.min}
-        max={info.max}
-        valueText={info.labels[value - info.min] ?? String(value)}
-        disabled={!ready}
-        onchange={(next) => change(info, next)}
-      />
-    {/each}
-  </div>
-</section>
+<Defs />
+{#if !connected}
+  <p class="hint">Connect to the SH-201 to edit its current patch.</p>
+{:else if unreadable}
+  <p class="hint">The current patch could not be read from the SH-201.</p>
+{/if}
+{#each AREAS as area (area.id)}
+  <Area {area} {infos} {get} {set} {ready} />
+{/each}
 
 <style>
-  .panel {
-    margin-top: 1.5rem;
-    max-width: 52rem;
-  }
-
-  h2 {
-    font-size: 1rem;
-    margin: 0 0 0.5rem;
-  }
-
   .hint {
-    color: #a8adb4;
-    margin: 0 0 0.75rem;
-  }
-
-  .knobs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    padding: 0.75rem;
-    background: #26292d;
-    border-radius: 6px;
+    margin: 0 0 12px;
+    color: #c9cbce;
   }
 </style>

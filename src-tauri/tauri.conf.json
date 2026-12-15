@@ -13,8 +13,9 @@
     "windows": [
       {
         "title": "SH-201 Editor",
-        "width": 1000,
-        "height": 940
+        "width": 1480,
+        "height": 1000,
+        "maximized": true
       }
     ],
     "security": {
