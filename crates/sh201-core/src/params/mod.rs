@@ -48,6 +48,9 @@ pub enum Display {
     Note,
     /// The raw value, except that 0 shows this label.
     ZeroLabel(&'static str),
+    /// A stereo position for raw 0–127: L64 to L1, C at 64, then R1 to R63,
+    /// as the Owner's Manual prints it.
+    Pan,
 }
 
 /// One parameter of a block.
@@ -124,6 +127,11 @@ impl Param {
                 .and_then(|index| labels.get(usize::from(index)))
                 .map_or_else(|| "?".to_string(), |label| (*label).to_string()),
             Display::Note => note_name(value),
+            Display::Pan => match value.cmp(&64) {
+                std::cmp::Ordering::Less => format!("L{}", 64 - value),
+                std::cmp::Ordering::Equal => "C".to_string(),
+                std::cmp::Ordering::Greater => format!("R{}", value - 64),
+            },
         }
     }
 }
@@ -339,6 +347,15 @@ mod tests {
         let gain = byte("gain", "Gain", 0, 0, 36, Display::Offset(36));
         assert_eq!(gain.format(0), "-36");
         assert_eq!(gain.format(36), "0");
+    }
+
+    #[test]
+    fn shows_pan_from_left_through_centre_to_right() {
+        let pan = byte("p", "P", 0, 0, 127, Display::Pan);
+        assert_eq!(pan.format(0), "L64");
+        assert_eq!(pan.format(63), "L1");
+        assert_eq!(pan.format(64), "C");
+        assert_eq!(pan.format(127), "R63");
     }
 
     #[test]

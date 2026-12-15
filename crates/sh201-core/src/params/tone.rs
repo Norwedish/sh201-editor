@@ -1,6 +1,6 @@
 //! Patch Tone: 64 bytes, the same layout for the upper and the lower tone.
 
-use super::Display::{Choice, Offset, Plain, Stepped, Switch};
+use super::Display::{Choice, Offset, Pan, Plain, Stepped, Switch};
 use super::{Param, byte};
 
 const WAVEFORMS: &[&str] = &[
@@ -19,8 +19,9 @@ const SYNC_NOTES: &[&str] = &[
     "16", "12", "8", "4", "2", "1", "3/4", "2/3", "1/2", "3/8", "1/3", "1/4", "3/16", "1/6", "1/8",
     "3/32", "1/12", "1/16", "1/24", "1/32",
 ];
-const LFO_DESTINATIONS_1: &[&str] = &["PITCH1", "PW1", "FILTER", "AUDIO-FILTER"];
-const LFO_DESTINATIONS_2: &[&str] = &["PITCH2", "PW2", "AMP"];
+// As the panel prints them.
+const LFO_DESTINATIONS_1: &[&str] = &["PITCH 1", "PW 1", "FILTER", "AUDIO FILTER"];
+const LFO_DESTINATIONS_2: &[&str] = &["PITCH 2", "PW 2", "AMP"];
 const SIGNED: super::Display = Offset(64);
 
 /// Patch Tone parameters (offsets 00–3F).
@@ -185,7 +186,7 @@ pub const PARAMS: &[Param] = &[
         127,
         SIGNED,
     ),
-    byte("amp_pan", "AMP Pan", 0x20, 0, 127, SIGNED),
+    byte("amp_pan", "AMP Pan", 0x20, 0, 127, Pan),
     byte("amp_env_attack", "AMP Env Attack", 0x21, 0, 127, Plain),
     byte("amp_env_decay", "AMP Env Decay", 0x22, 0, 127, Plain),
     byte("amp_env_sustain", "AMP Env Sustain", 0x23, 0, 127, Plain),
@@ -340,6 +341,17 @@ mod tests {
         assert_eq!(keyfollow.format(44), "-200");
         assert_eq!(keyfollow.format(64), "0");
         assert_eq!(keyfollow.format(84), "+200");
+    }
+
+    #[test]
+    fn pan_and_lfo_destinations_read_as_on_the_panel() {
+        let pan = param("amp_pan");
+        assert_eq!(
+            (pan.format(0), pan.format(64), pan.format(127)),
+            ("L64".into(), "C".into(), "R63".into())
+        );
+        assert_eq!(param("lfo1_destination_1").format(3), "AUDIO FILTER");
+        assert_eq!(param("lfo2_destination_2").format(0), "PITCH 2");
     }
 
     #[test]
