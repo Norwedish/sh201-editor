@@ -7,6 +7,7 @@
   import { zoom } from "./zoomState.svelte";
   import "./sections/panel.css";
   import { connectionStatus, newest, onStatus, type StatusUpdate } from "./connection";
+  import { patchArea } from "./layout/patch";
   import { settingsArea } from "./layout/settings";
   import { toneArea } from "./layout/tone";
   import {
@@ -21,10 +22,10 @@
     type ParamInfo,
   } from "./params";
 
-  /** The areas of the approved design that are built so far (Task 21). */
-  const AREAS = [settingsArea(), toneArea("upper"), toneArea("lower")];
+  /** The areas of the approved design that are built so far (Tasks 21 and 22). */
+  const AREAS = [patchArea(), settingsArea(), toneArea("upper"), toneArea("lower")];
   /** The blocks whose parameters those areas show. */
-  const BLOCKS: Block[] = ["upper", "lower"];
+  const BLOCKS: Block[] = ["common", "delay", "reverb", "arpeggioCommon", "upper", "lower"];
 
   // Raw state: all of them are only ever replaced as a whole.
   let infos: Map<string, ParamInfo> = $state.raw(new Map());

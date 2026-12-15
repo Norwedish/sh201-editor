@@ -110,8 +110,13 @@
 <output class="readout">{text}</output>
 
 <style>
+  /* As wide as the control's column, so that long ends such as LOWER and
+     UPPER can spread under a wide label. */
   .dial-wrap {
     position: relative;
+    display: flex;
+    align-self: stretch;
+    justify-content: center;
   }
 
   .dial {
@@ -165,9 +170,9 @@
 
   .ends {
     position: absolute;
-    right: -4px;
+    right: -2px;
     bottom: -2px;
-    left: -4px;
+    left: -2px;
     display: flex;
     justify-content: space-between;
     font: 800 8px/1 var(--label);

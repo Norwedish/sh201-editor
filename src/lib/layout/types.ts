@@ -39,6 +39,15 @@ export interface Action {
   label: string;
   tip?: string;
   run: (get: Getter, set: Setter) => void;
+  /** Shown but not usable yet, such as the pattern editor of V2. */
+  disabled?: boolean;
+}
+
+/** One choice per row, for several parameters with the same options: the controllers' destinations. */
+export interface Matrix {
+  kind: "matrix";
+  label: string;
+  rows: { key: string; label: string }[];
 }
 
 export interface Group {
@@ -57,7 +66,7 @@ export interface Line {
   items: Item[];
 }
 
-export type Item = Control | Action | Group | Column | Line;
+export type Item = Control | Action | Matrix | Group | Column | Line;
 
 export type Look = "white" | "dark" | "black" | "maroon";
 
@@ -86,7 +95,7 @@ export interface Area {
   rows: Row[];
 }
 
-function* walk(items: Item[]): Generator<Control | Action> {
+function* walk(items: Item[]): Generator<Control | Action | Matrix> {
   for (const item of items) {
     if (item.kind === "group" || item.kind === "col" || item.kind === "row") yield* walk(item.items);
     else yield item;
@@ -102,23 +111,27 @@ function* parts(area: Area): Generator<Section> {
   }
 }
 
-/** Every control of an area, in order. */
+function leaves(area: Area): (Control | Action | Matrix)[] {
+  return [...parts(area)].flatMap((section) => [...walk(section.items)]);
+}
+
+/** Every control of an area, in order. A matrix's rows are not among them. */
 export function controls(area: Area): Control[] {
-  return [...parts(area)].flatMap((section) =>
-    [...walk(section.items)].filter((item): item is Control => item.kind !== "action"),
-  );
+  return leaves(area).filter((item): item is Control => item.kind !== "action" && item.kind !== "matrix");
 }
 
 /** Every one-off button of an area. */
 export function actions(area: Area): Action[] {
-  return [...parts(area)].flatMap((section) =>
-    [...walk(section.items)].filter((item): item is Action => item.kind === "action"),
-  );
+  return leaves(area).filter((item): item is Action => item.kind === "action");
 }
 
-/** The keys of every control of an area, in order. */
+/** The keys of every parameter an area controls, in order, a matrix's rows included. */
 export function controlKeys(area: Area): string[] {
-  return controls(area).map((control) => control.key);
+  return leaves(area).flatMap((item) => {
+    if (item.kind === "action") return [];
+    if (item.kind === "matrix") return item.rows.map((row) => row.key);
+    return [item.key];
+  });
 }
 
 // Builders, so that a layout reads like the panel.
@@ -132,7 +145,12 @@ export const keys = (key: string, label?: string, options: Options<"keys"> = {})
 export const stepper = (key: string, label?: string, options: Options<"stepper"> = {}): Control => ({ kind: "stepper", key, label, ...options });
 export const dropdown = (key: string, label?: string, options: Options<"dropdown"> = {}): Control => ({ kind: "dropdown", key, label, ...options });
 export const selector = (key: string, marks: "wave" | "shape", name: string): Control => ({ kind: "selector", key, marks, name });
-export const action = (label: string, run: Action["run"], tip?: string): Action => ({ kind: "action", label, run, tip });
+export const action = (label: string, run: Action["run"], tip?: string, disabled = false): Action => ({ kind: "action", label, run, tip, disabled });
+export const matrix = (label: string, ...rows: [key: string, label: string][]): Matrix => ({
+  kind: "matrix",
+  label,
+  rows: rows.map(([key, rowLabel]) => ({ key, label: rowLabel })),
+});
 export const group = (title: string | undefined, ...items: Item[]): Group => ({ kind: "group", title, items });
 export const col = (...items: Item[]): Column => ({ kind: "col", items });
 export const row = (...items: Item[]): Line => ({ kind: "row", items });

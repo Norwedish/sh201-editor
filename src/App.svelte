@@ -10,6 +10,7 @@
   <div class="end">
     <ZoomControl />
     <nav class="jump" aria-label="Go to">
+      <a href="#patch">Patch</a>
       <a href="#settings">Patch settings</a>
       <a href="#upper">Upper</a>
       <a href="#lower">Lower</a>

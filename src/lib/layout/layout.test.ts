@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { patchArea } from "./patch";
 import { settingsArea } from "./settings";
 import { toneArea } from "./tone";
 import { actions, controlKeys, controls, type Area, type Control } from "./types";
@@ -29,7 +30,7 @@ describe("toneArea", () => {
   });
 
   it("leaves the tones' send depths to EFFECTS, which shows both tones'", () => {
-    const sends = controlKeys(settingsArea());
+    const sends = controlKeys(settingsArea()).filter((key) => key.startsWith("upper.") || key.startsWith("lower."));
     expect(sends.sort()).toEqual(
       ["lower.delay_depth", "lower.reverb_depth", "upper.delay_depth", "upper.reverb_depth"],
     );
@@ -57,6 +58,30 @@ describe("toneArea", () => {
       "pitch_bend_range",
       "portamento_time",
     ]);
+  });
+});
+
+describe("the patch areas", () => {
+  const keys = [...controlKeys(patchArea()), ...controlKeys(settingsArea())];
+
+  it("give every parameter of Common, Delay, Reverb and Arpeggio Common one control", () => {
+    expect(new Set(keys).size).toBe(keys.length);
+    const count = (block: string) => keys.filter((key) => key.startsWith(`${block}.`)).length;
+    expect(count("common")).toBe(19);
+    expect(count("delay")).toBe(5);
+    expect(count("reverb")).toBe(10);
+    expect(count("arpeggioCommon")).toBe(7);
+  });
+
+  it("dim the keyboard part outside SINGLE, and the split point and split arpeggio outside SPLIT", () => {
+    const both = { ...patchArea(), rows: [...patchArea().rows, ...settingsArea().rows] };
+    const mode = (value: number) => ({ "common.keyboard_mode": value });
+    expect(dimmed(both, "common.keyboard_part", mode(0))).toBe(false);
+    expect(dimmed(both, "common.keyboard_part", mode(1))).toBe(true);
+    expect(dimmed(both, "common.split_point", mode(2))).toBe(false);
+    expect(dimmed(both, "common.split_point", mode(0))).toBe(true);
+    expect(dimmed(both, "common.split_arpeggio", mode(2))).toBe(false);
+    expect(dimmed(both, "common.split_arpeggio", mode(1))).toBe(true);
   });
 });
 

@@ -1,5 +1,7 @@
 <script lang="ts">
   import Choice from "../controls/Choice.svelte";
+  import Dropdown from "../controls/Dropdown.svelte";
+  import Keys from "../controls/Keys.svelte";
   import Knob from "../controls/Knob.svelte";
   import Selector from "../controls/Selector.svelte";
   import Slider from "../controls/Slider.svelte";
@@ -65,6 +67,10 @@
       />
     {:else if control.kind === "stepper"}
       <Stepper {info} {name} {value} press={control.press} disabled={!ready} onchange={change} />
+    {:else if control.kind === "keys"}
+      <Keys {info} {name} {value} order={control.order} disabled={!ready} onchange={change} />
+    {:else if control.kind === "dropdown"}
+      <Dropdown {info} {name} {value} disabled={!ready} onchange={change} />
     {/if}
   </div>
 {/if}

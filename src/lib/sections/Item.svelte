@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Matrix from "../controls/Matrix.svelte";
   import Control from "./Control.svelte";
   import Item from "./Item.svelte";
   import type { Getter, Item as LayoutItem, Setter } from "../layout/types";
@@ -48,10 +49,12 @@
       class="btn lit"
       title={item.tip}
       aria-label={item.tip ?? item.label}
-      disabled={!ready}
+      disabled={!ready || item.disabled}
       onclick={() => item.run(get, set)}
     ></button>
   </div>
+{:else if item.kind === "matrix"}
+  <Matrix matrix={item} {infos} {get} {set} {ready} />
 {:else}
   <Control control={item} info={infos.get(item.key)} {get} {set} {ready} />
 {/if}
