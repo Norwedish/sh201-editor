@@ -54,7 +54,7 @@
   }
 
   function move(event: PointerEvent) {
-    if (drag) set(dragValue(drag.value, drag.y, event.clientY, info.min, info.max));
+    if (drag) set(dragValue(drag.value, drag.y, event.clientY, info.min, info.max, undefined, centre));
   }
 
   function up() {

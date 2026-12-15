@@ -29,6 +29,34 @@ describe("dragValue", () => {
     // A 100-pixel track: halfway up is half the range.
     expect(dragValue(0, 100, 50, 0, 127, 100)).toBe(64);
   });
+
+  describe("on a range finer than a pixel a step, as Master Tune's 24-2024", () => {
+    const tune = (start: number, pixels: number) => dragValue(start, 500, 500 - pixels, 24, 2024, undefined, 1024);
+    /** The pixels, from 150 below the start to 150 above, that give the centre. */
+    const held = (start: number) =>
+      Array.from({ length: 301 }, (_, index) => index - 150).filter((pixels) => tune(start, pixels) === 1024);
+
+    it("holds at the centre for a few pixels, from above and from below", () => {
+      expect(held(1300).length).toBeGreaterThanOrEqual(10);
+      expect(held(800).length).toBeGreaterThanOrEqual(10);
+      // Leaving the centre, and going back to it.
+      expect(held(1024)).toContain(0);
+      expect(tune(1024, 30)).toBeGreaterThan(1024);
+      expect(tune(1024, -30)).toBeLessThan(1024);
+    });
+
+    it("stays where it is before the pointer moves, and still reaches the ends", () => {
+      expect(tune(1300, 0)).toBe(1300);
+      expect(tune(800, 0)).toBe(800);
+      expect(tune(1024, 400)).toBe(2024);
+      expect(tune(1024, -400)).toBe(24);
+    });
+  });
+
+  it("does not hold at the centre of a range that has a pixel a step or more", () => {
+    // Pan: raw 0-127, centre 64.
+    expect(dragValue(64, 100, 98, 0, 127, undefined, 64)).toBe(65);
+  });
 });
 
 describe("keyStep", () => {

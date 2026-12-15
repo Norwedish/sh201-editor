@@ -67,6 +67,14 @@ describe("The system area against the emulator", () => {
     await waitForEmulator("system.local_switch", 1);
   });
 
+  it("tunes to exactly 440.00 Hz with a double-click on Master Tune", async () => {
+    // The emulator starts at the lowest tuning, 415.30 Hz.
+    const tune = await (await control("system.master_tune")).$('[role="slider"]');
+    await tune.doubleClick();
+    await waitForEmulator("system.master_tune", 1024);
+    expect(await tune.getAttribute("aria-valuetext")).toBe("440.00 Hz");
+  });
+
   it("follows a setting changed on the synth", async () => {
     await invoke("emulator_panel_change", { block: "system", param: "tx_edit_data", value: 1 });
     const button = await (await control("system.tx_edit_data")).$('button[role="switch"]');

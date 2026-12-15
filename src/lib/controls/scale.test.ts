@@ -29,6 +29,13 @@ describe("centreOf", () => {
   it("keeps a centre at the top of the range, as for a damp gain of -36...0", () => {
     expect(centreOf(numbers(0, 36, 36), 0)).toBe(36);
   });
+
+  it("takes 440.00 Hz as the centre of Master Tune", () => {
+    // Raw 24-2024, a tenth of a cent each; raw 1024 is A4 at 440.00 Hz.
+    const tune = Array.from({ length: 2001 }, (_, index) => (index === 1000 ? "440.00 Hz" : `${index} Hz`));
+    expect(centreOf(tune, 24)).toBe(1024);
+    expect(scaleEnds(tune, 24)).toEqual(["-", "+"]);
+  });
 });
 
 describe("scaleEnds", () => {

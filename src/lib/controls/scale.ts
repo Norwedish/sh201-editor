@@ -17,12 +17,15 @@ export function fraction(value: number, min: number, max: number): number {
   return max > min ? (value - min) / (max - min) : 0;
 }
 
+/** What a scale that goes both ways shows at its centre: 0, C for a pan, and A4 in tune for Master Tune. */
+const CENTRE_LABELS = ["0", "C", "440.00 Hz"];
+
 /**
- * The raw value that shows 0 (or C for a pan): the centre of a scale that
- * goes both ways. None when 0 is the lowest value or does not occur.
+ * The raw value that shows a centre label: the centre of a scale that goes
+ * both ways. None when that is the lowest value or does not occur.
  */
 export function centreOf(labels: string[], min: number): number | null {
-  const index = labels.findIndex((label) => label === "0" || label === "C");
+  const index = labels.findIndex((label) => CENTRE_LABELS.includes(label));
   return index > 0 ? min + index : null;
 }
 
