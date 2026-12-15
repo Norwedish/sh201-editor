@@ -108,7 +108,7 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
    - DIN MIDI on both platforms.
 2. **WinUSB setup (Windows):** a guided installation of Microsoft's WinUSB driver for the SH-201, once per USB port, with a documented way to undo it. The design and security review are in `docs/design/winusb-setup.md`, approved by the owner.
 3. **Live knobs:**
-   - **Patch:** edit all patch parameters via DT1. That covers the two tones (upper/lower), Common, Delay, Reverb and Arpeggio Common. EXT IN's audio filter is reached only through its two CCs, because it has no address.
+   - **Patch:** edit all patch parameters via DT1. That covers the two tones (upper/lower), Common, Delay, Reverb and Arpeggio Common. EXT IN's audio filter is reached only through its two CCs, because it has no address. The editor cannot read it, so it sets the filter fully open on every connection (the owner's choice, 2026-12-15).
    - **System:** the system settings (System Common) too, moved from V2 by the owner on 2026-12-15.
    - **Mirroring:** panel changes are mirrored when the hardware reports them. With default settings the SH-201 reports only parameters that have a CC number, so the editor can also refresh everything by reading the temporary patch again (RQ1).
 4. **Backup/restore:** fetch all 32 user patches (one RQ1 per patch) and restore them as `.syx`, with progress and checksum verification.

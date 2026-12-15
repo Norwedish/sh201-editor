@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use midi_transport::{MidiTransport, TransportError};
+use sh201_core::audio_filter::AudioFilter;
 use sh201_core::map::{PatchBlock, PatchSlot, UserPatch};
 use sh201_core::params::Param;
 #[cfg(test)]
@@ -81,6 +82,25 @@ impl EmulatorHandle {
     /// The value of a parameter in the synth's temporary patch.
     pub fn value(&self, block: PatchBlock, param: &Param) -> Option<u16> {
         self.with(|shared| shared.synth.patch(PatchSlot::Temporary).get(block, param))
+    }
+
+    /// Turns an AUDIO FILTER knob on the emulated panel. The synth sends its
+    /// Control Change. Returns `false` for a value outside the range.
+    pub fn audio_filter_change(&self, param: &Param, value: u16) -> bool {
+        self.with(
+            |shared| match shared.synth.audio_filter_change(param, value) {
+                Some(message) => {
+                    shared.outgoing.push_back(message);
+                    true
+                }
+                None => false,
+            },
+        )
+    }
+
+    /// The synth's audio filter.
+    pub fn audio_filter(&self) -> AudioFilter {
+        self.with(|shared| *shared.synth.audio_filter())
     }
 
     /// Replaces a patch of the synth, to set up a test.

@@ -1,9 +1,11 @@
-// The parameters of the temporary patch: the backend's commands and events.
+// The parameters of the temporary patch and of the audio filter: the
+// backend's commands and events.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
-export type Block = "common" | "upper" | "lower" | "delay" | "reverb" | "arpeggioCommon";
+/** A block of the temporary patch, or the audio filter of EXT IN, which is not part of the patch. */
+export type Block = "common" | "upper" | "lower" | "delay" | "reverb" | "arpeggioCommon" | "audioFilter";
 
 export interface ParamKey {
   block: Block;

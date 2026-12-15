@@ -64,13 +64,14 @@ describe("toneArea", () => {
 describe("the patch areas", () => {
   const keys = [...controlKeys(patchArea()), ...controlKeys(settingsArea())];
 
-  it("give every parameter of Common, Delay, Reverb and Arpeggio Common one control", () => {
+  it("give every parameter of Common, Delay, Reverb, Arpeggio Common and the audio filter one control", () => {
     expect(new Set(keys).size).toBe(keys.length);
     const count = (block: string) => keys.filter((key) => key.startsWith(`${block}.`)).length;
     expect(count("common")).toBe(19);
     expect(count("delay")).toBe(5);
     expect(count("reverb")).toBe(10);
     expect(count("arpeggioCommon")).toBe(7);
+    expect(count("audioFilter")).toBe(2);
   });
 
   it("dim the keyboard part outside SINGLE, and the split point and split arpeggio outside SPLIT", () => {

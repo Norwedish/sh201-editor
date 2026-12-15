@@ -1,7 +1,7 @@
 //! The device session: it checks that a transport leads to an SH-201, then
-//! runs the connection in a thread until it ends. The thread reads the
-//! temporary patch, sends the editor's parameter changes, paced, and
-//! reports what the synth changes (Task 20).
+//! runs the connection in a thread until it ends. The thread sets the audio
+//! filter, reads the temporary patch, sends the editor's parameter changes,
+//! paced, and reports what the synth changes (Tasks 20 and 22).
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
@@ -18,7 +18,7 @@ use sh201_core::sysex::{
     DataRequest, DataSet, DeviceId, IdentityReply, Message, identity_request, parse,
 };
 
-use crate::params::{self, Block, Incoming, ParamValue, Pending};
+use crate::params::{self, Block, Incoming, Mirror, ParamValue, Pending};
 
 /// How long to wait for the identity reply.
 const IDENTITY_TIMEOUT: Duration = Duration::from_secs(1);
@@ -63,13 +63,13 @@ impl Default for Timing {
 pub enum SessionEvent {
     /// The connection is up, or how it ended.
     Status(Status),
-    /// The temporary patch was read: every parameter value. It is read when
-    /// the session starts, and again when another patch is chosen on the
-    /// synth.
+    /// The temporary patch was read: every value of the patch, and of the
+    /// audio filter as the editor set it. The patch is read when the session
+    /// starts, and again when another patch is chosen on the synth.
     Patch(Vec<ParamValue>),
     /// The temporary patch could not be read.
     PatchUnreadable,
-    /// Parameters of the temporary patch changed on the synth.
+    /// Parameters changed on the synth.
     Changed(Vec<ParamValue>),
 }
 
@@ -217,6 +217,19 @@ struct Write {
     bytes: Vec<u8>,
 }
 
+impl Write {
+    /// `None` if the value is outside the parameter's range.
+    fn new(device: DeviceId, block: Block, param: &'static Param, value: u16) -> Option<Self> {
+        let bytes = params::message(device, block, param, value)?;
+        Some(Self {
+            block,
+            param,
+            value,
+            bytes,
+        })
+    }
+}
+
 /// A connected session: a thread that owns the transport, sends the
 /// editor's parameter changes and reports what happens on the synth.
 pub struct Session {
@@ -257,19 +270,13 @@ impl Session {
         })
     }
 
-    /// Sends a parameter of the temporary patch to the synth. Writes are
-    /// paced, and a parameter that changes again before its turn sends only
-    /// its newest value. Returns `false` if the value is outside the
-    /// parameter's range, or the session has ended.
+    /// Sends a parameter to the synth. Writes are paced, and a parameter
+    /// that changes again before its turn sends only its newest value.
+    /// Returns `false` if the value is outside the parameter's range, or the
+    /// session has ended.
     pub fn set(&self, block: Block, param: &'static Param, value: u16) -> bool {
-        let Some(bytes) = params::data_set(self.device, block, param, value) else {
+        let Some(write) = Write::new(self.device, block, param, value) else {
             return false;
-        };
-        let write = Write {
-            block,
-            param,
-            value,
-            bytes,
         };
         self.writes
             .as_ref()
@@ -313,13 +320,13 @@ enum Read {
     Stopped,
 }
 
-/// The session thread's state: the transport, and the editor's copy of the
-/// temporary patch.
+/// The session thread's state: the transport, and the editor's mirror of the
+/// synth.
 struct Live {
     transport: Box<dyn MidiTransport + Send>,
     device: DeviceId,
     timing: Timing,
-    patch: Patch,
+    mirror: Mirror,
     pending: Pending,
     /// Messages that arrived while the patch was being read.
     held: VecDeque<Vec<u8>>,
@@ -335,7 +342,7 @@ impl Live {
             transport,
             device,
             timing,
-            patch: Patch::new(),
+            mirror: Mirror::default(),
             pending: Pending::default(),
             held: VecDeque::new(),
             last_write: None,
@@ -357,6 +364,7 @@ impl Live {
         writes: &Receiver<Write>,
         report: &impl Fn(SessionEvent),
     ) -> Result<(), TransportError> {
+        self.set_audio_filter();
         if !self.read_patch(writes, report)? {
             return Ok(());
         }
@@ -369,7 +377,7 @@ impl Live {
                 }
             }
             if let Some(message) = self.next_message()? {
-                match params::incoming(&mut self.patch, &message) {
+                match params::incoming(&mut self.mirror, &message) {
                     Incoming::Changed(changes) => report(SessionEvent::Changed(changes)),
                     Incoming::PatchChanged => {
                         let at = Instant::now() + self.timing.reread_delay;
@@ -382,22 +390,35 @@ impl Live {
         Ok(())
     }
 
+    /// Queues the audio filter's values for a new connection. The editor
+    /// cannot read them, so it sets them.
+    fn set_audio_filter(&mut self) {
+        for start in params::audio_filter_start() {
+            let write = params::lookup(start.block, start.param)
+                .and_then(|param| Write::new(self.device, start.block, param, start.value));
+            if let Some(write) = write {
+                self.queue(write);
+            }
+        }
+    }
+
     /// Queues the editor's new parameter changes. Returns `false` once the
     /// session has been stopped.
     fn take_writes(&mut self, writes: &Receiver<Write>) -> bool {
         loop {
             match writes.try_recv() {
-                Ok(write) => {
-                    // The copy follows the editor's own changes. The value
-                    // was checked when the write was made.
-                    let block = write.block.patch_block();
-                    let _checked = self.patch.set(block, write.param, write.value);
-                    self.pending.push(write.block, write.param.id, write.bytes);
-                }
+                Ok(write) => self.queue(write),
                 Err(TryRecvError::Empty) => return true,
                 Err(TryRecvError::Disconnected) => return false,
             }
         }
+    }
+
+    fn queue(&mut self, write: Write) {
+        // The mirror follows the editor's own changes. The value was checked
+        // when the write was made.
+        let _checked = self.mirror.set(write.block, write.param, write.value);
+        self.pending.push(write.block, write.param.id, write.bytes);
     }
 
     /// Sends the next queued write once the gap since the last one has
@@ -445,8 +466,8 @@ impl Live {
     ) -> Result<bool, TransportError> {
         match self.read_temporary(writes)? {
             Read::Patch(patch) => {
-                self.patch = patch;
-                report(SessionEvent::Patch(params::values(&self.patch)));
+                self.mirror.patch = patch;
+                report(SessionEvent::Patch(self.mirror.values()));
             }
             Read::Unreadable => report(SessionEvent::PatchUnreadable),
             Read::Stopped => return Ok(false),
@@ -802,6 +823,68 @@ mod tests {
         assert!(patch_values(&events).contains(&upper("filter_cutoff", 0)));
         handle.choose_patch(fourth);
         assert!(patch_values(&events).contains(&upper("filter_cutoff", 55)));
+    }
+
+    fn audio(param: &'static str, value: u16) -> ParamValue {
+        ParamValue {
+            block: Block::AudioFilter,
+            param,
+            value,
+        }
+    }
+
+    fn audio_param(id: &str) -> &'static Param {
+        params::lookup(Block::AudioFilter, id).unwrap()
+    }
+
+    /// Starts a session and waits until the audio filter it sets on
+    /// connecting has reached the synth.
+    fn start_settled(handle: &EmulatorHandle) -> (Session, mpsc::Receiver<SessionEvent>) {
+        let (session, events) = start_live(handle);
+        patch_values(&events);
+        until(|| handle.audio_filter().get(audio_param("cutoff")) == Some(127));
+        (session, events)
+    }
+
+    #[test]
+    fn sets_the_audio_filter_when_it_starts_because_it_cannot_read_it() {
+        let handle = EmulatorHandle::default();
+        let (_session, events) = start_live(&handle);
+        let values = patch_values(&events);
+        assert!(values.contains(&audio("cutoff", 127)));
+        assert!(values.contains(&audio("resonance", 0)));
+        until(|| handle.audio_filter().get(audio_param("cutoff")) == Some(127));
+    }
+
+    #[test]
+    fn an_audio_filter_knob_reaches_the_synth_as_its_cc() {
+        let handle = EmulatorHandle::default();
+        let (session, _events) = start_settled(&handle);
+        let resonance = audio_param("resonance");
+        assert!(session.set(Block::AudioFilter, resonance, 77));
+        until(|| handle.audio_filter().get(resonance) == Some(77));
+    }
+
+    #[test]
+    fn an_audio_filter_knob_turned_on_the_synth_is_reported() {
+        let handle = EmulatorHandle::default();
+        let (_session, events) = start_settled(&handle);
+        assert!(handle.audio_filter_change(audio_param("cutoff"), 40));
+        assert_eq!(
+            next(&events, |event| matches!(event, SessionEvent::Changed(_))),
+            SessionEvent::Changed(vec![audio("cutoff", 40)])
+        );
+    }
+
+    #[test]
+    fn the_audio_filter_stays_when_another_patch_is_chosen() {
+        let handle = EmulatorHandle::default();
+        let (session, events) = start_settled(&handle);
+        let resonance = audio_param("resonance");
+        session.set(Block::AudioFilter, resonance, 77);
+        until(|| handle.audio_filter().get(resonance) == Some(77));
+        handle.choose_patch(sh201_core::map::UserPatch::new(4).unwrap());
+        assert!(patch_values(&events).contains(&audio("resonance", 77)));
     }
 
     #[test]

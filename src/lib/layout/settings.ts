@@ -1,6 +1,6 @@
 // The PATCH SETTINGS area (Tasks 21 and 22), as in the approved mockup
 // (docs/design/panel-mockup.html): the effects with the tones' send depths,
-// the arpeggio and the controllers.
+// the audio filter of EXT IN, the arpeggio and the controllers.
 
 import { action, choice, col, dropdown, group, knob, matrix, section, stepper, toggle, type Area } from "./types";
 
@@ -10,7 +10,7 @@ export function settingsArea(): Area {
   return {
     id: "settings",
     title: "Patch settings",
-    sub: "effects, arpeggio and controllers",
+    sub: "effects, ext in, arpeggio and controllers",
     rows: [
       {
         sections: [
@@ -48,6 +48,19 @@ export function settingsArea(): Area {
             ],
             { stack: true },
           ),
+          // The audio filter is not stored in the patch, and the editor
+          // cannot read it: it sets the filter when it connects.
+          section("Ext in", "maroon", [
+            group(
+              "Audio filter",
+              knob("audioFilter.cutoff", "Cutoff", {
+                tip: "Sent as CC 2. The editor cannot read it, so it opens the filter fully when it connects.",
+              }),
+              knob("audioFilter.resonance", "Resonance", {
+                tip: "Sent as CC 4. The editor sets it to 0 when it connects.",
+              }),
+            ),
+          ]),
         ],
       },
       {

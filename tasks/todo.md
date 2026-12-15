@@ -460,17 +460,38 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **CONTROLLERS:** the four destinations, the modulation and D Beam assigns, D Beam polarity and active expression.
 - **Display labels:** the ones in the design, where the Owner's Manual prints a value more readably than the tables do. Examples: grid 1/16, motif UP (L), pan L64…R63.
 
+**Status (2026-12-15):** built and tested against the emulator; the owner's visual check is next.
+- **Areas:**
+  - PATCH: the KEYBOARD section. The name, the patch choice and WRITE follow in Task 22b.
+  - PATCH SETTINGS: the effects with the tones' send depths, EXT IN, the arpeggio and the controllers.
+- **New controls:**
+  - the dropdown;
+  - a row of press buttons per option, for PART;
+  - a matrix of choices, for the controllers' destinations.
+
+  The pattern editor's button is shown but disabled (V2).
+- **Display:** as the Owner's Manual prints them:
+  - arpeggio grid 1/4 to 1/24;
+  - duration 30% to FUL;
+  - motif UP (L) to PHRASE.
+- **EXT IN:** `sh201_core::audio_filter` holds the two parameters and their CCs.
+  - **Sending:** the editor sends the knobs as CC 2 and CC 4 on MIDI channel 1.
+  - **On connecting:** it sets cutoff 127 and resonance 0. The owner chose this on 2026-12-15, because the editor cannot read the filter.
+  - **Patch changes:** choosing another patch leaves the filter as it is.
+  - **From the synth:** a CC 2 or CC 4 from the synth moves the editor's knob. HW-UNVERIFIED that the synth sends them; the MIDI Implementation chart says it does.
+- **Labels:** a word wider than 74 px, as RESONANCE is in Linux's fallback fonts, widens its control instead of running into the next one.
+
 **Acceptance criteria:**
-- [ ] Every Common, Delay, Reverb and Arpeggio Common parameter has exactly one control.
-- [ ] The audio filter's knobs send CC 2 and CC 4.
+- [x] Every Common, Delay, Reverb and Arpeggio Common parameter has exactly one control.
+- [x] The audio filter's knobs send CC 2 and CC 4.
 
 **Verification:**
-- [ ] The coverage smoke test of Task 21, extended to these blocks.
-- [ ] A test against the emulator that the audio filter's knobs send their CCs.
+- [x] The coverage smoke test of Task 21, extended to these blocks and the audio filter.
+- [x] A test against the emulator that the audio filter's knobs send their CCs, and that the editor sets the filter on connecting.
 - [ ] The owner's visual check.
 
 **Dependencies:** Task 21
-**Files:** `src/lib/sections/*`, `src/lib/layout/*`, `crates/sh201-core/src/params/*`, `src-tauri/src/*`
+**Files:** `src/lib/controls/*`, `src/lib/sections/*`, `src/lib/layout/*`, `crates/sh201-core/src/params/*`, `crates/sh201-core/src/audio_filter.rs`, `crates/sh201-emulator/src/lib.rs`, `src-tauri/src/*`, `e2e/specs/*`
 **Scope:** M
 
 ### Task 22a: System settings
@@ -484,6 +505,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **Core:** a parameter table for System Common in `sh201-core`, checked like the patch tables.
 - **Emulator:** a system block that answers RQ1 and takes DT1.
 - **Session:** it reads System Common on connect, writes changes as single-parameter DT1s, and applies incoming ones.
+- **MIDI channel:** the audio filter's CCs go out on the synth's own channel (Patch Rx/Tx Channel, offset `00 03`). Until then they go out on channel 1 (`params::CHANNEL` in `src-tauri`).
 
 **Acceptance criteria:**
 - [ ] Every system setting has exactly one control, and its value is read from the synth on connect.

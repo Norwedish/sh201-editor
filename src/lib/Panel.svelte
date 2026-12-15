@@ -25,7 +25,7 @@
   /** The areas of the approved design that are built so far (Tasks 21 and 22). */
   const AREAS = [patchArea(), settingsArea(), toneArea("upper"), toneArea("lower")];
   /** The blocks whose parameters those areas show. */
-  const BLOCKS: Block[] = ["common", "delay", "reverb", "arpeggioCommon", "upper", "lower"];
+  const BLOCKS: Block[] = ["common", "delay", "reverb", "arpeggioCommon", "audioFilter", "upper", "lower"];
 
   // Raw state: all of them are only ever replaced as a whole.
   let infos: Map<string, ParamInfo> = $state.raw(new Map());

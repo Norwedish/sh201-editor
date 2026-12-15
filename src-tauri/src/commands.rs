@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use midi_transport::{MidiTransport, MidirTransport, TransportError};
 use serde::{Deserialize, Serialize};
 use sh201_core::map::UserPatch;
-use sh201_core::params::{Param, table};
+use sh201_core::params::Param;
 use tauri::{AppHandle, Manager, State};
 use usb_transport::UsbMidiTransport;
 use win_pnp::{DeviceNode, Driver};
@@ -369,7 +369,8 @@ impl Connection {
     /// Names, ranges and value labels of every parameter of a block, in the
     /// order of its table.
     pub fn block_info(block: Block) -> Vec<ParamInfo> {
-        table(block.patch_block())
+        block
+            .table()
             .iter()
             .map(|param| ParamInfo::of(block, param))
             .collect()
@@ -379,15 +380,27 @@ impl Connection {
     pub fn emulator_panel_change(&self, block: Block, id: &str, value: u16) -> Result<(), String> {
         let param = params::lookup(block, id)
             .ok_or_else(|| format!("{block:?} has no parameter {id:?}"))?;
-        self.emulator
-            .panel_change(block.patch_block(), param, value)
-            .map_err(|error| error.to_string())
+        match block.patch_block() {
+            Some(patch_block) => self
+                .emulator
+                .panel_change(patch_block, param, value)
+                .map_err(|error| error.to_string()),
+            None => self
+                .emulator
+                .audio_filter_change(param, value)
+                .then_some(())
+                .ok_or_else(|| format!("{value} is out of range for {id}")),
+        }
     }
 
-    /// A value in the emulator's temporary patch, for the smoke test.
+    /// A value in the emulator's temporary patch or audio filter, for the
+    /// smoke test.
     pub fn emulator_value(&self, block: Block, id: &str) -> Option<u16> {
         let param = params::lookup(block, id)?;
-        self.emulator.value(block.patch_block(), param)
+        match block.patch_block() {
+            Some(patch_block) => self.emulator.value(patch_block, param),
+            None => self.emulator.audio_filter().get(param),
+        }
     }
 
     /// Chooses user patch `number` (1–32) on the emulated panel, for the
@@ -704,6 +717,35 @@ mod tests {
         assert_eq!(Connection::block_info(Block::Lower).len(), 64);
         assert_eq!(Connection::block_info(Block::Common).len(), 19);
         assert_eq!(Connection::block_info(Block::ArpeggioCommon).len(), 7);
+        assert_eq!(Connection::block_info(Block::AudioFilter).len(), 2);
+    }
+
+    #[test]
+    fn an_audio_filter_knob_reaches_the_emulator_and_is_remembered() {
+        let (connection, patches) = live_connection();
+        connection.connect(EMULATOR);
+        next_patch_update(&patches);
+        assert_eq!(
+            connection.set_param(Block::AudioFilter, "resonance", 90),
+            Ok(())
+        );
+        wait_until(|| connection.emulator_value(Block::AudioFilter, "resonance") == Some(90));
+        let resonance = ParamValue {
+            block: Block::AudioFilter,
+            param: "resonance",
+            value: 90,
+        };
+        assert!(connection.patch_values().contains(&resonance));
+        connection
+            .emulator_panel_change(Block::AudioFilter, "cutoff", 33)
+            .unwrap();
+        wait_until(|| {
+            connection.patch_values().contains(&ParamValue {
+                block: Block::AudioFilter,
+                param: "cutoff",
+                value: 33,
+            })
+        });
     }
 
     /// The statuses published since the last call.

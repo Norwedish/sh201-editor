@@ -45,8 +45,10 @@ The editor follows the design language of the SH-201 itself. A first mockup in t
   - SPLIT POINT outside SPLIT mode.
 - **Labels:** where the Owner's Manual prints a value more readably than the parameter tables do, the tables' display strings change to match. Examples: grid 1/16 instead of 16_, motif UP (L) instead of UP/L, pan L64…C…R63, and master tune in Hz.
 - **EXT IN:** of the audio filter, only cutoff and resonance can be reached from outside, as CC 2 and CC 4. They have no address in the synth's memory, so the editor cannot read them.
+  - **On every connection** the editor sets the audio filter fully open: cutoff 127, resonance 0. Then the editor and the synth agree. The owner chose this on 2026-12-15, over showing the knobs as unknown.
+  - Choosing another patch leaves the audio filter as it is, because it is not stored in the patch.
   - INPUT VOL, CENTER CANCEL, TYPE, SLOPE and FILTER ON stay on the synth.
-  - HW-UNVERIFIED: that the synth sends CC 2 and CC 4 when their knobs move.
+  - HW-UNVERIFIED: that the synth sends CC 2 and CC 4 when their knobs move. The MIDI Implementation chart says it does, and the editor follows them.
 - **Not in V1:** the arpeggio pattern editor, which is V2. Its button is shown but disabled.
 
 ## Layout
