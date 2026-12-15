@@ -1,16 +1,20 @@
 <script lang="ts">
   import Connection from "./lib/Connection.svelte";
   import Panel from "./lib/Panel.svelte";
+  import ZoomControl from "./lib/ZoomControl.svelte";
 </script>
 
 <header class="topbar">
   <h1>SH-201 <span>Editor</span></h1>
   <Connection />
-  <nav class="jump" aria-label="Go to">
-    <a href="#settings">Patch settings</a>
-    <a href="#upper">Upper</a>
-    <a href="#lower">Lower</a>
-  </nav>
+  <div class="end">
+    <ZoomControl />
+    <nav class="jump" aria-label="Go to">
+      <a href="#settings">Patch settings</a>
+      <a href="#upper">Upper</a>
+      <a href="#lower">Lower</a>
+    </nav>
+  </div>
 </header>
 <main>
   <Panel />
@@ -48,10 +52,17 @@
     color: var(--red);
   }
 
+  .end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+    margin-left: auto;
+  }
+
   .jump {
     display: flex;
     gap: 4px;
-    margin-left: auto;
   }
 
   .jump a {

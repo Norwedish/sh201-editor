@@ -3,7 +3,8 @@
   import Defs from "./controls/Defs.svelte";
   import { clamp } from "./controls/drag";
   import Area from "./sections/Area.svelte";
-  import { fitPanel } from "./sections/fit";
+  import { fitToWindow } from "./sections/fit";
+  import { zoom } from "./zoomState.svelte";
   import "./sections/panel.css";
   import { connectionStatus, newest, onStatus, type StatusUpdate } from "./connection";
   import { settingsArea } from "./layout/settings";
@@ -81,7 +82,10 @@
 {:else if unreadable}
   <p class="hint">The current patch could not be read from the SH-201.</p>
 {/if}
-<div class="panel" use:fitPanel={infos}>
+<div
+  class="panel"
+  use:fitToWindow={{ contents: infos, setting: zoom.setting, onzoom: (applied) => (zoom.applied = applied) }}
+>
   {#each AREAS as area (area.id)}
     <Area {area} {infos} {get} {set} {ready} />
   {/each}

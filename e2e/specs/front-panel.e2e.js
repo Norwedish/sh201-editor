@@ -39,6 +39,8 @@ describe("The front panel's tones against the emulator", () => {
       timeout: 5000,
       timeoutMsg: "the controls never became ready",
     });
+    // The editor remembers the zoom: start from Auto, whatever a run before chose.
+    await browser.keys(["Control", "0"]);
   });
 
   it("has exactly one control for every parameter of both tones", async () => {
@@ -105,23 +107,23 @@ describe("The front panel's tones against the emulator", () => {
     await browser.saveScreenshot("e2e/screenshots/front-panel-changed.png");
   });
 
-  /** The panel's zoom, and how the upper tone's first row fills its area. */
+  /** The page's zoom, and how the upper tone's first row fills its area. */
   const fit = () =>
     browser.execute(() => {
       const row = document.querySelector("#upper .row");
       const sections = [...row.querySelectorAll(":scope > .section")];
       return {
-        zoom: Number(getComputedStyle(document.querySelector(".panel")).zoom),
+        zoom: Number(getComputedStyle(document.documentElement).zoom),
         lines: new Set(sections.map((section) => Math.round(section.getBoundingClientRect().top))).size,
         gap: row.getBoundingClientRect().right - sections[sections.length - 1].getBoundingClientRect().right,
       };
     });
 
-  it("enlarges the whole panel to fill a wide window", async () => {
+  it("enlarges the whole page to fill a wide window", async () => {
     await browser.setWindowSize(2400, 1100);
     await browser.waitUntil(async () => (await fit()).zoom > 1, {
       timeout: 5000,
-      timeoutMsg: "the panel was not enlarged",
+      timeoutMsg: "the page was not enlarged",
     });
     const wide = await fit();
     // The row stays on one line and reaches the area's right edge.
@@ -130,11 +132,32 @@ describe("The front panel's tones against the emulator", () => {
     await browser.saveScreenshot("e2e/screenshots/front-panel-wide.png");
   });
 
-  it("keeps the panel at its own size in a narrow window", async () => {
+  it("keeps the page at its own size in a narrow window", async () => {
     await browser.setWindowSize(1300, 1000);
     await browser.waitUntil(async () => (await fit()).zoom === 1, {
       timeout: 5000,
-      timeoutMsg: "the panel stayed enlarged",
+      timeoutMsg: "the page stayed enlarged",
     });
+  });
+
+  it("zooms in fixed steps with the buttons and the keys, remembers it, and goes back to Auto", async () => {
+    const page = () =>
+      browser.execute(() => ({
+        zoom: Number(getComputedStyle(document.documentElement).zoom),
+        stored: localStorage.getItem("sh201-editor.zoom"),
+        auto: document.getElementById("zoom-auto").getAttribute("aria-pressed"),
+        shown: document.getElementById("zoom-level").textContent,
+      }));
+    const waitFor = (check, message) =>
+      browser.waitUntil(async () => check(await page()), { timeout: 5000, timeoutMsg: message });
+
+    // In a narrow window Auto leaves the page at 100 %; the next level is 110 %.
+    await (await $('button[aria-label^="Larger"]')).click();
+    await waitFor((state) => state.zoom === 1.1 && state.auto === "false", "the button did not zoom to 110 %");
+    expect(await page()).toEqual({ zoom: 1.1, stored: "1.1", auto: "false", shown: "110%" });
+    await browser.keys(["Control", "-"]);
+    await waitFor((state) => state.zoom === 1 && state.stored === "1", "Ctrl - did not zoom to 100 %");
+    await browser.keys(["Control", "0"]);
+    await waitFor((state) => state.auto === "true" && state.stored === "auto", "Ctrl 0 did not go back to Auto");
   });
 });
