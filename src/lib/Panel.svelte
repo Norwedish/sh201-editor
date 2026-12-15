@@ -3,6 +3,7 @@
   import Defs from "./controls/Defs.svelte";
   import { clamp } from "./controls/drag";
   import Area from "./sections/Area.svelte";
+  import { fitPanel } from "./sections/fit";
   import "./sections/panel.css";
   import { connectionStatus, newest, onStatus, type StatusUpdate } from "./connection";
   import { settingsArea } from "./layout/settings";
@@ -80,9 +81,11 @@
 {:else if unreadable}
   <p class="hint">The current patch could not be read from the SH-201.</p>
 {/if}
-{#each AREAS as area (area.id)}
-  <Area {area} {infos} {get} {set} {ready} />
-{/each}
+<div class="panel" use:fitPanel={infos}>
+  {#each AREAS as area (area.id)}
+    <Area {area} {infos} {get} {set} {ready} />
+  {/each}
+</div>
 
 <style>
   .hint {

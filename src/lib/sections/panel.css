@@ -63,9 +63,10 @@
   clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
-/* While measuring sections' natural widths. */
+/* While measuring the natural widths of rows and sections. */
 .measure .row {
   flex-wrap: nowrap;
+  width: max-content;
 }
 
 .measure .section {

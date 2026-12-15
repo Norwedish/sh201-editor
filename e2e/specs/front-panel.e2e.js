@@ -104,4 +104,37 @@ describe("The front panel's tones against the emulator", () => {
     await waitForEmulator("upper.osc2_coarse_tune", 52);
     await browser.saveScreenshot("e2e/screenshots/front-panel-changed.png");
   });
+
+  /** The panel's zoom, and how the upper tone's first row fills its area. */
+  const fit = () =>
+    browser.execute(() => {
+      const row = document.querySelector("#upper .row");
+      const sections = [...row.querySelectorAll(":scope > .section")];
+      return {
+        zoom: Number(getComputedStyle(document.querySelector(".panel")).zoom),
+        lines: new Set(sections.map((section) => Math.round(section.getBoundingClientRect().top))).size,
+        gap: row.getBoundingClientRect().right - sections[sections.length - 1].getBoundingClientRect().right,
+      };
+    });
+
+  it("enlarges the whole panel to fill a wide window", async () => {
+    await browser.setWindowSize(2400, 1100);
+    await browser.waitUntil(async () => (await fit()).zoom > 1, {
+      timeout: 5000,
+      timeoutMsg: "the panel was not enlarged",
+    });
+    const wide = await fit();
+    // The row stays on one line and reaches the area's right edge.
+    expect(wide.lines).toBe(1);
+    expect(wide.gap).toBeLessThan(3);
+    await browser.saveScreenshot("e2e/screenshots/front-panel-wide.png");
+  });
+
+  it("keeps the panel at its own size in a narrow window", async () => {
+    await browser.setWindowSize(1300, 1000);
+    await browser.waitUntil(async () => (await fit()).zoom === 1, {
+      timeout: 5000,
+      timeoutMsg: "the panel stayed enlarged",
+    });
+  });
 });

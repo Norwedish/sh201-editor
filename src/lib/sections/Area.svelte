@@ -1,6 +1,5 @@
 <script lang="ts">
   import Section from "./Section.svelte";
-  import { capGrowth } from "./grow";
   import type { Area, Getter, Setter } from "../layout/types";
   import type { ParamInfo } from "../params";
 
@@ -19,7 +18,7 @@
   } = $props();
 </script>
 
-<article class="area" id={area.id} aria-labelledby="{area.id}-title" use:capGrowth={infos}>
+<article class="area" id={area.id} aria-labelledby="{area.id}-title">
   <div class="area-head">
     {#if area.lamp}<i class="lamp" aria-hidden="true"></i>{/if}
     <h2 id="{area.id}-title">{area.title}</h2>

@@ -41,7 +41,8 @@ function osc(tone: ToneBlock, n: 1 | 2): Item {
     col(toggle(key("pitch_wide"), "Wide"), ...interval),
     knob(key("coarse_tune"), "Pitch"),
     knob(key("fine_tune"), "Detune"),
-    knob(key("pulse_width"), "PW/Feedback", {
+    // A zero-width space lets a wide font break the label after the slash.
+    knob(key("pulse_width"), "PW/​Feedback", {
       dim: (get) => !SHAPED_BY_PW.includes(get(key("waveform")) ?? 0),
     }),
   );
