@@ -36,9 +36,19 @@ export function arcPath(value: number, min: number, max: number): string {
   return `M ${point(START)} A ${ARC_RADIUS} ${ARC_RADIUS} 0 ${large} 1 ${point(end)}`;
 }
 
-/** The value during a vertical drag: upwards raises it, and the whole range takes about 254 pixels. */
-export function dragValue(startValue: number, startY: number, y: number, min: number, max: number): number {
-  return clamp(startValue + ((startY - y) * (max - min)) / DRAG_PIXELS, min, max);
+/**
+ * The value during a vertical drag: upwards raises it. The whole range takes
+ * `pixels`: about 254 for a knob, the length of the track for a slider.
+ */
+export function dragValue(
+  startValue: number,
+  startY: number,
+  y: number,
+  min: number,
+  max: number,
+  pixels = DRAG_PIXELS,
+): number {
+  return clamp(startValue + ((startY - y) * (max - min)) / pixels, min, max);
 }
 
 /** The value after a key press, or null for a key the knob does not use. */

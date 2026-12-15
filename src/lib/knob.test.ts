@@ -24,6 +24,11 @@ describe("dragValue", () => {
     expect(dragValue(120, 500, 0, 0, 127)).toBe(127);
     expect(dragValue(10, 0, 500, 1, 127)).toBe(1);
   });
+
+  it("can take another distance for the whole range, as a slider's track", () => {
+    // A 100-pixel track: halfway up is half the range.
+    expect(dragValue(0, 100, 50, 0, 127, 100)).toBe(64);
+  });
 });
 
 describe("keyStep", () => {
