@@ -13,6 +13,7 @@ The editor follows the design language of the SH-201 itself. A first mockup in t
   - maroon for EXT IN;
   - red lights and red accents, and the panel's signal-flow arrows between OSC, MIX/MOD, FILTER and AMP.
 - **Original artwork only:** no Roland bitmaps, logos or typefaces. Labels use a condensed system font (Bahnschrift SemiCondensed on Windows).
+  - A control's label wraps at 74 px. A single word that is wider, as RESONANCE is in Linux's wider fallback fonts, widens the control instead.
 - **Knobs:** silver, with a two-tone top and a black line, inside a printed scale of 21 ticks.
   - The scale lights red from its start, or from its centre for ± parameters, up to the value.
   - Its ends carry MIN and MAX, − and +, or what the panel prints there (OSC 1 and OSC 2, SLOW and FAST, L and R).
