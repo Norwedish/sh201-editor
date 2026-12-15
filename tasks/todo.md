@@ -466,7 +466,7 @@ The setup and the undo themselves were tested with the owner in hardware session
   - no right-click menu;
   - on Windows, no browser shortcut keys (`browserAcceleratorKeys: false`).
 
-  The smoke test checks the first two on Linux. The shortcut keys, and that the zoom keys still work, are to be checked on Windows with the next build.
+  The smoke test checks the first two on Linux. On Windows the owner checked all three, and that the zoom keys still work (2026-12-15).
 - **Areas:**
   - PATCH: the KEYBOARD section. The name, the patch choice and WRITE follow in Task 22b.
   - PATCH SETTINGS: the effects with the tones' send depths, EXT IN, the arpeggio and the controllers.
@@ -513,7 +513,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **Session:** it reads System Common on connect, writes changes as single-parameter DT1s, and applies incoming ones.
 - **MIDI channel:** the audio filter's CCs go out on the synth's own channel (Patch Rx/Tx Channel, offset `00 03`), or on channel 1 until System Common is read.
 
-**Status (2026-12-15):** built and tested against the emulator; the hardware check is next.
+**Status:** done. The owner checked it on Windows with the SH-201 on 2026-12-15: "alles werkt zoals het moet". See `docs/hardware-findings.md`.
 - **Core:** `params::system`:
   - the table of the 25 settings, named and shown as the Owner's Manual's parameter list prints them;
   - Master Tune in Hz, 415.30 to 466.16;
@@ -532,12 +532,11 @@ The setup and the undo themselves were tested with the owner in hardware session
   - MIDI, TUNE & LEVEL, CLOCK, KEYBOARD, PEDAL, D BEAM and RECORDER, as in the mockup;
   - SYSTEM TEMPO is dimmed unless the clock source is SYSTEM;
   - the channel, Edit data and Local say on hover that they can cut the editor off.
-- **Still HW-UNVERIFIED:**
-  - that the SH-201 answers an RQ1 for System Common;
-  - that it takes a DT1 to System Common;
-  - that Transmit Edit Data sends system settings.
-
-  The Owner's Manual says that Roland's own editor could not edit the recorder's settings (sync output, metronome mode and level), so a DT1 to the metronome level may be ignored. The hardware check therefore also tries the D Beam sensitivity.
+- **Confirmed on the hardware:**
+  - the SH-201 answers an RQ1 for System Common;
+  - it takes a DT1 to System Common, the metronome level included. Roland's own editor could not edit that setting, the Owner's Manual says;
+  - Transmit Edit Data sends system settings.
+- **Master Tune, after the owner's remark during the check:** 440.00 Hz is the centre of its scale. A double-click sets it, and a drag holds there for 12 pixels.
 
 **Acceptance criteria:**
 - [x] Every system setting has exactly one control, and its value is read from the synth on connect.
@@ -545,11 +544,9 @@ The setup and the undo themselves were tested with the owner in hardware session
 
 **Verification:**
 - [x] Table self-consistency tests, integration tests against the emulator, and the coverage smoke test.
-- [ ] On the hardware, with the owner's approval for each write:
+- [x] On the hardware (2026-12-15), with the owner making each write:
   - the SH-201 answers an RQ1 for System Common;
-  - it takes a DT1 to one harmless setting, such as the metronome level, which is set back afterwards.
-
-  Until then: HW-UNVERIFIED.
+  - it takes a DT1 to the D Beam sensitivity and to the metronome level, both set back afterwards.
 
 **Notes:** some settings can cut the editor off. Their tooltips say so, and none of them changes without a click.
 - **Local Switch off:** silences the synth's own keyboard.

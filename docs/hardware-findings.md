@@ -283,3 +283,20 @@ The logs stay local, in `captures/session-2/`.
 
 - **Both directions:** every control of the two areas worked, from the editor and from the synth.
 - **EXT IN:** turning AUDIO FILTER CUTOFF and RESONANCE on the synth moved the editor's knobs. So the SH-201 sends CC 2 and CC 4 for them, as the MIDI Implementation chart says.
+
+## 2026-12-15: the system settings on Windows (Task 22a)
+
+**Setup:** the owner's Windows PC, the SH-201 over WinUSB, and Windows builds of the editor at `22ae577` and `3435194`. The owner made every write through the editor, and set each setting back afterwards.
+
+- **RQ1 of System Common:** the SH-201 answers it with one DT1 of the whole block. The SYSTEM area showed the synth's own settings, among them Channel 1, Transmit Edit Data and MIDI-USB Thru on, the metronome on REC-ONLY at level 5, and the D Beam sensitivity at 8.
+- **DT1 to System Common:**
+  - **Sent:** a new D Beam sensitivity and a new metronome level.
+  - **Read back:** after a reconnect, the editor read the new values from the synth.
+  - **Note:** the Owner's Manual says that Roland's own editor cannot edit the recorder's settings, yet the SH-201 takes the metronome level by DT1.
+- **Master Tune:** a DT1 changes the tuning at once. A drag could not land on 440.00 Hz again, which led to the centre and detent of commit `3435194`.
+- **Transmit Edit Data:** CANCEL with OCT UP on the synth changed TRANSPOSE, and the editor followed. So the SH-201 sends system settings too.
+- **The app on Windows:**
+  - no text selection;
+  - a right click opens no menu;
+  - F5, Ctrl+R, Ctrl+F and Ctrl+P do nothing;
+  - the editor's zoom keys still work.

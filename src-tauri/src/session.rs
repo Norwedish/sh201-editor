@@ -522,9 +522,9 @@ impl Live {
         )
     }
 
-    /// Reads System Common into the mirror. If it does not come, the system
-    /// settings stay unknown. Returns `false` if the session was stopped
-    /// meanwhile. HW-UNVERIFIED: that the SH-201 answers this RQ1.
+    /// Reads System Common into the mirror, as the SH-201 sends it (hardware
+    /// check of Task 22a). If it does not come, the system settings stay
+    /// unknown. Returns `false` if the session was stopped meanwhile.
     fn read_system(&mut self, writes: &Receiver<Write>) -> Result<bool, TransportError> {
         let request = u32::try_from(SYSTEM_COMMON_SIZE)
             .ok()

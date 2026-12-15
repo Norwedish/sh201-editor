@@ -251,8 +251,8 @@ fn control_change(mirror: &mut Mirror, number: u8, value: u8) -> Incoming {
 }
 
 /// A DT1 (Transmit Edit Data): a parameter of the temporary patch, a system
-/// setting, or the patch number in System Common when another patch is
-/// chosen. HW-UNVERIFIED: that the synth sends system settings.
+/// setting (seen on the hardware in Task 22a), or the patch number in System
+/// Common when another patch is chosen.
 fn data_set_received(mirror: &mut Mirror, set: &DataSet) -> Incoming {
     let before = mirror.clone();
     let system_offset = set.address().linear().checked_sub(SYSTEM_COMMON.linear());

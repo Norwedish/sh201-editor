@@ -134,9 +134,9 @@ impl Emulator {
     }
 
     /// What the synth does when a system setting changes in its menus: it
-    /// stores the value and sends it as a DT1. HW-UNVERIFIED: that Transmit
-    /// Edit Data sends system settings, as it does the patch's. `None`,
-    /// changing nothing, for another parameter or a value outside the range.
+    /// stores the value and sends it as a DT1, as Transmit Edit Data does on
+    /// the hardware (Task 22a). `None`, changing nothing, for another
+    /// parameter or a value outside the range.
     pub fn system_change(&mut self, param: &Param, value: u16) -> Option<Vec<u8>> {
         let data = param.encode(value)?;
         if !self.system.set(param, value) {
