@@ -86,7 +86,10 @@ The editor follows the design language of the SH-201 itself. A first mockup in t
 ## Patch choice and WRITE
 
 - **Choosing a patch:** GROUP, BANK and NUMBER send Bank Select and a Program Change, and the editor then reads the patch.
+  - **Receive switches:** the synth follows only while its Receive Program Change and Receive Bank Select are on. When they are off, the patch keys are disabled, and a warning says where to turn them on (SYSTEM, MIDI, Receive).
+  - **Unsaved edits:** when the temporary patch is EDITED, choosing another patch asks first whether to discard the changes.
 - **WRITE:** it stores the edited temporary patch in a USER slot, but only after a confirmation that names the slot and the patch it replaces. Preset patches cannot be overwritten.
+  - **Target:** the confirmation has its own choice of USER bank and number, set to the current slot at first. It shows the name of the patch that the write would replace.
 
 ## The owner's decisions
 
@@ -103,6 +106,11 @@ On 2026-12-14 and 2026-12-15, while reviewing the mockups:
   - a fixed zoom can be chosen with buttons and keys, in fixed steps from 50 % to 300 %, and is remembered.
 - **EXT IN,** while Task 22 was built: the editor sets the audio filter fully open on every connection, rather than showing its knobs as unknown.
 - **An app, not a web page,** after the visual check of Task 22: no text selection, no right-click menu and no browser shortcut keys.
+- **Master Tune,** during the hardware check of Task 22a: its centre is always 440.00 Hz.
+- **Patch bar,** before Task 22b:
+  - patches are chosen with Bank Select and a Program Change, with a warning when the synth's receive switches are off;
+  - a confirmation before unsaved edits are discarded;
+  - WRITE chooses its own target slot.
 - **Scope:**
   - the system settings move from V2 to V1;
   - a patch bar with patch choice and WRITE joins V1;

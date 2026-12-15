@@ -563,6 +563,13 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **Current patch and choice:** GROUP, BANK and NUMBER choose a patch on the synth with Bank Select and a Program Change, after which the editor reads it.
 - **WRITE:** it stores the edited temporary patch in a USER slot, after a confirmation that names the slot and the patch it replaces.
 - **Code shared with Task 23:** the per-patch write path. Whichever task comes first builds it.
+- **The owner's choices (2026-12-15):**
+  - **Choosing:** with Bank Select and a Program Change, as planned. The owner's synth has Receive Program Change and Bank Select off, so the patch keys are disabled with a warning while either is off.
+  - **Unsaved edits:** choosing another patch while the temporary patch is EDITED asks for a confirmation first.
+  - **WRITE's target:** the confirmation has its own choice of USER bank and number, set to the current slot at first, and names the patch it replaces.
+- **Facts:**
+  - **Bank Select and Program Change (hardware session 2):** CC 0 = 87, CC 32 = 0 for USER or 64 for PRESET, and Program Change 0–31 for A-1 to D-8.
+  - **Presets:** they have no address of their own, so they are read through the temporary patch.
 
 **Acceptance criteria:**
 - [ ] Choosing a patch makes the emulator switch, and the editor reads the new patch.
