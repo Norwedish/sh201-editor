@@ -21,6 +21,7 @@ use sh201_core::map::{PatchBlock, PatchSlot, SYSTEM_COMMON, UserPatch, locate};
 use sh201_core::params::system::{self, SystemCommon};
 use sh201_core::params::{Param, address, find};
 use sh201_core::patch::{Patch, PatchError};
+use sh201_core::program::PatchNumber;
 use sh201_core::sysex::{
     DataRequest, DataSet, DeviceId, IdentityReply, Message, ROLAND_ID, SH201_FAMILY, parse,
 };
@@ -31,10 +32,9 @@ pub const REVISION: [u8; 4] = [0x00, 0x03, 0x00, 0x00];
 const CONTROL_CHANGE: u8 = 0xB0;
 /// A Program Change; the synth's channel is added to it.
 const PROGRAM_CHANGE: u8 = 0xC0;
-/// Bank Select as the SH-201 sends it for a user patch (hardware session 2):
-/// MSB 87, LSB 0, as controller numbers and values. The preset patches use
-/// LSB 64.
-const BANK_SELECT_USER: [[u8; 2]; 2] = [[0x00, 87], [0x20, 0]];
+/// The controller numbers of Bank Select MSB and LSB.
+const BANK_SELECT_MSB: u8 = 0x00;
+const BANK_SELECT_LSB: u8 = 0x20;
 
 /// How the emulator behaves in time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,6 +74,10 @@ pub struct Emulator {
     system: SystemCommon,
     temporary: Patch,
     user: Vec<Patch>,
+    /// The 32 preset patches, which have no address: blank ones here.
+    preset: Vec<Patch>,
+    /// The last Bank Select MSB and LSB received.
+    bank_select: [u8; 2],
     audio_filter: AudioFilter,
     last_write: Option<Duration>,
     dropped_writes: usize,
@@ -93,12 +97,18 @@ impl Emulator {
 
     /// An SH-201 with the given timing.
     pub fn with_timing(timing: Timing) -> Self {
+        let system = SystemCommon::new();
+        let [msb, lsb, _] = system
+            .current_patch()
+            .map_or([0; 3], |patch| patch.bank_select());
         Self {
             device: DeviceId::DEFAULT,
             timing,
-            system: SystemCommon::new(),
+            system,
             temporary: Patch::new(),
             user: UserPatch::all().map(|_| Patch::new()).collect(),
+            preset: UserPatch::all().map(|_| Patch::new()).collect(),
+            bank_select: [msb, lsb],
             audio_filter: AudioFilter::default(),
             last_write: None,
             dropped_writes: 0,
@@ -157,18 +167,22 @@ impl Emulator {
         Some(message.to_vec())
     }
 
-    /// What the synth does when a user patch is chosen on its panel: it loads
-    /// the patch into the temporary patch and sends Bank Select and Program
-    /// Change, as hardware session 2 saw. HW-UNVERIFIED: the patch number
-    /// that it also writes to System Common is not sent here.
+    /// What the synth does when a user patch is chosen on its panel, as
+    /// hardware session 2 saw: it loads the patch into the temporary patch,
+    /// sends Bank Select and a Program Change, and then a DT1 of the patch
+    /// number in System Common.
     pub fn choose_patch(&mut self, patch: UserPatch) -> Vec<Vec<u8>> {
-        self.temporary = self.user[user_index(patch)].clone();
-        let program = patch.number() - 1;
-        let channel = self.channel();
-        BANK_SELECT_USER
-            .iter()
-            .map(|[number, value]| vec![CONTROL_CHANGE | channel, *number, *value])
-            .chain([vec![PROGRAM_CHANGE | channel, program]])
+        let chosen = PatchNumber::from_user(patch);
+        self.choose(chosen);
+        let patch_number = DataSet::new(self.device, SYSTEM_COMMON, chosen.bank_select().to_vec())
+            .ok()
+            .map(|message| message.to_bytes());
+        chosen
+            .messages(self.channel())
+            .map(Vec::from)
+            .unwrap_or_default()
+            .into_iter()
+            .chain(patch_number)
             .collect()
     }
 
@@ -209,8 +223,27 @@ impl Emulator {
         if let [status, number, value] = *bytes
             && status == CONTROL_CHANGE | self.channel()
         {
-            // Of the Control Changes, only the audio filter's are handled.
-            self.audio_filter.control_change(number, value);
+            // Of the other Control Changes, only the audio filter's are
+            // handled.
+            match number {
+                BANK_SELECT_MSB | BANK_SELECT_LSB if self.receives("rx_bank_select") => {
+                    let index = usize::from(number == BANK_SELECT_LSB);
+                    if let Some(slot) = self.bank_select.get_mut(index) {
+                        *slot = value;
+                    }
+                }
+                _ => {
+                    self.audio_filter.control_change(number, value);
+                }
+            }
+            return Vec::new();
+        }
+        if let [status, program] = *bytes
+            && status == PROGRAM_CHANGE | self.channel()
+        {
+            if self.receives("rx_program_change") {
+                self.program_change(program);
+            }
             return Vec::new();
         }
         match parse(bytes) {
@@ -234,6 +267,35 @@ impl Emulator {
             PatchSlot::Temporary => &mut self.temporary,
             PatchSlot::User(patch) => &mut self.user[user_index(patch)],
         }
+    }
+
+    /// A Program Change chooses a patch in the group that the last Bank
+    /// Select names, or without Receive Bank Select, in the current group.
+    fn program_change(&mut self, program: u8) {
+        let current = self.system.current_patch().map(|patch| patch.bank_select());
+        let [msb, lsb] = match current {
+            Some([msb, lsb, _]) if !self.receives("rx_bank_select") => [msb, lsb],
+            _ => self.bank_select,
+        };
+        if let Some(patch) = PatchNumber::from_bank_select(msb, lsb, program) {
+            self.choose(patch);
+        }
+    }
+
+    /// Loads a patch into the temporary patch, and names it in System Common.
+    fn choose(&mut self, patch: PatchNumber) {
+        let [_, _, program] = patch.bank_select();
+        let source = match patch.user() {
+            Some(user) => self.user.get(user_index(user)),
+            None => self.preset.get(usize::from(program)),
+        };
+        self.temporary = source.cloned().unwrap_or_default();
+        self.system.set_current_patch(patch);
+    }
+
+    /// Whether a system switch is on, such as Receive Program Change.
+    fn receives(&self, id: &str) -> bool {
+        find(system::PARAMS, id).and_then(|param| self.system.get(param)) == Some(1)
     }
 
     /// The MIDI channel the synth listens and sends on: its Rx/Tx Channel, 0
@@ -342,6 +404,7 @@ mod tests {
     use sh201_core::map::{PATCH_SPAN, PatchBlock, PatchSlot, SYSTEM_COMMON, UserPatch};
     use sh201_core::params::{address, effects, find, system, tone};
     use sh201_core::patch::Patch;
+    use sh201_core::program::Group;
     use sh201_core::sysex::{DataRequest, DataSet, DeviceId, Message, identity_request, parse};
 
     const MS: Duration = Duration::from_millis(1);
@@ -584,9 +647,17 @@ mod tests {
     fn choosing_a_user_patch_loads_it_and_sends_bank_select_and_program_change() {
         let mut synth = Emulator::new();
         synth.set_patch(user(7), sample_patch());
+        let patch_number = DataSet::new(DeviceId::DEFAULT, SYSTEM_COMMON, vec![87, 0, 6])
+            .unwrap()
+            .to_bytes();
         assert_eq!(
             synth.choose_patch(UserPatch::new(7).unwrap()),
-            vec![vec![0xB0, 0x00, 87], vec![0xB0, 0x20, 0], vec![0xC0, 6]]
+            vec![
+                vec![0xB0, 0x00, 87],
+                vec![0xB0, 0x20, 0],
+                vec![0xC0, 6],
+                patch_number
+            ]
         );
         assert_eq!(synth.patch(PatchSlot::Temporary), &sample_patch());
     }
@@ -613,6 +684,57 @@ mod tests {
         assert_eq!(synth.system_change(level, 8), None);
     }
 
+    /// Turns a system switch on, such as Receive Program Change.
+    fn switch_on(synth: &mut Emulator, id: &str) {
+        synth
+            .system_change(find(system::PARAMS, id).unwrap(), 1)
+            .unwrap();
+    }
+
+    fn send_all(synth: &mut Emulator, messages: [Vec<u8>; 3]) {
+        for message in messages {
+            assert!(synth.receive(Duration::ZERO, &message).is_empty());
+        }
+    }
+
+    #[test]
+    fn chooses_a_patch_over_midi_only_with_its_receive_switches_on() {
+        let mut synth = Emulator::new();
+        synth.set_patch(user(3), sample_patch());
+        let a3 = PatchNumber::new(Group::User, 0, 3).unwrap();
+        send_all(&mut synth, a3.messages(0).unwrap());
+        assert_eq!(synth.patch(PatchSlot::Temporary), &Patch::new());
+        switch_on(&mut synth, "rx_program_change");
+        switch_on(&mut synth, "rx_bank_select");
+        send_all(&mut synth, a3.messages(0).unwrap());
+        assert_eq!(synth.patch(PatchSlot::Temporary), &sample_patch());
+        assert_eq!(synth.system().current_patch(), Some(a3));
+    }
+
+    #[test]
+    fn a_program_change_without_bank_select_stays_in_the_group() {
+        let mut synth = Emulator::new();
+        switch_on(&mut synth, "rx_program_change");
+        let d8 = PatchNumber::new(Group::Preset, 3, 8).unwrap();
+        send_all(&mut synth, d8.messages(0).unwrap());
+        // The current patch was USER A-1, so program 31 is USER D-8.
+        assert_eq!(
+            synth.system().current_patch(),
+            PatchNumber::new(Group::User, 3, 8)
+        );
+    }
+
+    #[test]
+    fn choosing_a_user_patch_on_the_panel_names_it_in_system_common() {
+        let mut synth = Emulator::new();
+        let seventh = UserPatch::new(7).unwrap();
+        synth.choose_patch(seventh);
+        assert_eq!(
+            synth.system().current_patch(),
+            Some(PatchNumber::from_user(seventh))
+        );
+    }
+
     #[test]
     fn listens_and_sends_on_its_own_channel() {
         let mut synth = Emulator::new();
@@ -633,8 +755,8 @@ mod tests {
             Ok(vec![0xB2, 74, 90])
         );
         assert_eq!(
-            synth.choose_patch(UserPatch::new(1).unwrap()),
-            vec![vec![0xB2, 0x00, 87], vec![0xB2, 0x20, 0], vec![0xC2, 0]]
+            synth.choose_patch(UserPatch::new(1).unwrap())[..3],
+            [vec![0xB2, 0x00, 87], vec![0xB2, 0x20, 0], vec![0xC2, 0]]
         );
     }
 

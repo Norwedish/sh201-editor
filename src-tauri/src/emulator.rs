@@ -309,7 +309,8 @@ mod tests {
         while let Some(message) = transport.receive(Duration::from_millis(10)).unwrap() {
             messages.push(message);
         }
-        assert_eq!(messages.last(), Some(&vec![0xC0, 1]));
-        assert_eq!(messages.len(), 3);
+        // Bank Select, the Program Change, and the patch number's DT1.
+        assert_eq!(messages.get(2), Some(&vec![0xC0, 1]));
+        assert_eq!(messages.len(), 4);
     }
 }
