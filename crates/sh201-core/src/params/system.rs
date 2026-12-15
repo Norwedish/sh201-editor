@@ -9,6 +9,7 @@ use super::Display::{Choice, Offset, Plain, Switch, TuneHz};
 use super::{Param, byte, nibbles};
 use crate::address::Address;
 use crate::map::{SYSTEM_COMMON, SYSTEM_COMMON_SIZE};
+use crate::program::{Group, PatchNumber};
 use crate::sysex::DataSet;
 
 /// The settings after the current patch (offsets 03–20).
@@ -138,7 +139,7 @@ impl Default for SystemCommon {
 }
 
 impl SystemCommon {
-    /// Every setting at its minimum, and the current patch at 0.
+    /// Every setting at its minimum, and USER A-1 as the current patch.
     pub fn new() -> Self {
         let mut system = Self {
             data: [0; SYSTEM_COMMON_SIZE],
@@ -146,7 +147,22 @@ impl SystemCommon {
         for param in PARAMS {
             system.set(param, param.min);
         }
+        if let Some(first) = PatchNumber::new(Group::User, 0, 1) {
+            system.set_current_patch(first);
+        }
         system
+    }
+
+    /// The current patch, which the first three bytes name.
+    pub fn current_patch(&self) -> Option<PatchNumber> {
+        let [msb, lsb, program, ..] = self.data;
+        PatchNumber::from_bank_select(msb, lsb, program)
+    }
+
+    pub fn set_current_patch(&mut self, patch: PatchNumber) {
+        if let Some(bytes) = self.data.get_mut(..3) {
+            bytes.copy_from_slice(&patch.bank_select());
+        }
     }
 
     /// The settings in a DT1 that holds the whole of System Common, as the
@@ -203,6 +219,7 @@ mod tests {
     use super::*;
     use crate::map::SYSTEM_COMMON_SIZE;
     use crate::params::{Encoding, check_table, find, tone};
+    use crate::program::Group;
     use crate::sysex::{DataSet, DeviceId};
 
     fn param(id: &str) -> &'static Param {
@@ -255,6 +272,19 @@ mod tests {
         for setting in PARAMS {
             assert_eq!(system.get(setting), Some(setting.min), "{}", setting.id);
         }
+        // The current patch starts at USER A-1.
+        assert_eq!(&system.data()[..3], &[87, 0, 0]);
+    }
+
+    #[test]
+    fn holds_the_current_patch_in_its_first_three_bytes() {
+        let mut system = SystemCommon::new();
+        let a1 = PatchNumber::new(Group::User, 0, 1).unwrap();
+        assert_eq!(system.current_patch(), Some(a1));
+        let d8 = PatchNumber::new(Group::Preset, 3, 8).unwrap();
+        system.set_current_patch(d8);
+        assert_eq!(system.current_patch(), Some(d8));
+        assert_eq!(&system.data()[..3], &[87, 64, 31]);
     }
 
     #[test]
