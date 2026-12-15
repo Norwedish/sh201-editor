@@ -410,26 +410,49 @@ The setup and the undo themselves were tested with the owner in hardware session
   - the knob and the slider;
   - the synth's two kinds of buttons;
   - the choice capsule and the rotary selector;
-  - steppers and dropdowns.
+  - the stepper.
 - **The window:** it opens maximized.
 - **The tones' delay and reverb depths:** they go into EFFECTS, as in the design. This task places those four knobs there; Task 22 completes the section.
 
 **Acceptance criteria:**
-- [ ] Every parameter of both tone tables has exactly one control (64 + 64).
-- [ ] No Roland bitmaps, logos or typefaces are used.
-- [ ] Every control has an accessible name and works with the keyboard.
+- [x] Every parameter of both tone tables has exactly one control (64 + 64).
+- [x] No Roland bitmaps, logos or typefaces are used.
+- [x] Every control has an accessible name and works with the keyboard.
 
 **Verification:**
-- [ ] A smoke test that every parameter of both tone tables has exactly one control. It asks the backend for the tables, so it cannot drift from them.
-- [ ] Unit tests for the controls' logic: the lit part of a knob's scale, slider positions, the selector's angles, and stepping through options.
-- [ ] The owner's visual check against the mockup, on Windows with the SH-201.
+- [x] A smoke test that every parameter of both tone tables has exactly one control. It asks the backend for the tables, so it cannot drift from them.
+- [x] Unit tests for the controls' logic: the lit part of a knob's scale, slider positions, the selector's angles, and stepping through options.
+- [x] The owner's visual check against the mockup, on Windows with the SH-201.
+
+**Status (2026-12-15): done.**
+- **Built:**
+  - the UPPER and LOWER areas of the approved design. Each tone shows 62 of its parameters itself; the send depths of both tones are in EFFECTS;
+  - the controls: the silver knob with a scale that lights red, the envelope slider, the two kinds of buttons, the choice capsule with its step button, the rotary selector and the stepper;
+  - keyboard use: the arrow keys, Page Up and Down, Home and End. A double-click sets a knob or slider with a centre to 0.
+- **Not yet built:** the dropdown and the row of press buttons per option, as for PART. Task 22 is the first to need them.
+- **Display:** AMP Pan reads L64…C…R63, and the LFO destinations read as the panel prints them.
+- **Window and zoom:** the window opens maximized. The zoom was decided by the owner during the visual check:
+  - **Auto:** enlarges the whole page, top bar included, until the panel fills the window, up to 200 %;
+  - **Fixed:** from 50 % to 300 % in a browser's steps, with the top bar's buttons or Ctrl +, Ctrl - and Ctrl 0;
+  - **Remembered:** the editor starts with the last choice.
+- **Checked by tests:**
+  - **Vitest:** the scale, the slider, the selector, stepping, the layout's coverage and dim rules, and the zoom;
+  - **Smoke test:**
+    - every parameter of both tone tables has exactly one control;
+    - each kind of control changes the emulator's patch;
+    - the zoom works in a wide and in a narrow window, with the buttons and with the keys.
+- **Checked by the owner on Windows with the SH-201 (2026-12-15):** the panel matched the mockup, and everything worked in both directions.
+  - **From the editor:** knobs, buttons, the WAVE selector and the filter types changed the sound.
+  - **From the synth:** knobs, sliders and the WAVE buttons moved the editor's controls, with UPPER and with LOWER chosen.
+  - **Zoom:** Auto and the fixed steps looked good.
+- **HW-UNVERIFIED:** that the lower tone's KEY FOLLOW, PITCH and DETUNE map their CCs like the upper tone's. The owner turned other lower-tone controls only.
 
 **Dependencies:** Task 20
 **Files:** `src/lib/controls/*`, `src/lib/sections/*`, `src/lib/layout/*`, `src-tauri/src/commands.rs`, `src-tauri/tauri.conf.json`, `e2e/specs/*`
 **Scope:** L. It was M before the design was approved: the design has more kinds of controls.
 
 ### Task 22: Front panel, patch and patch settings
-**Description:** The PATCH and PATCH SETTINGS areas of the design. The arpeggio pattern editor is V2.
+**Description:** The PATCH and PATCH SETTINGS areas of the design, with the two controls they are the first to need: the dropdown, and a row of press buttons per option. The arpeggio pattern editor is V2.
 - **KEYBOARD:** mode, part, split point, tone balance and patch level.
 - **EFFECTS:** delay and reverb with all their parameters, and the tones' send depths.
 - **EXT IN:** the audio filter's cutoff and resonance, sent as CC 2 and CC 4 because they have no address.

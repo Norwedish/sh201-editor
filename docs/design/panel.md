@@ -64,7 +64,11 @@ The editor follows the design language of the SH-201 itself. A first mockup in t
      - **Second row:** VOICE, LFO 1 and LFO 2.
   4. **SYSTEM:** the settings of the whole synth, which are not stored in a patch.
 - **Side by side:** OSC 1 and OSC 2 have their own controls, and so do LFO 1 and LFO 2. The synth shares one set between each pair.
-- **Width:** each row fits 1433 px, the width of a maximized window on a 1920 px screen at 125 % scaling. Narrower windows wrap sections onto the next line. A section grows to at most 1.6 times its natural width.
+- **Width:** at the page's own size, each row fits 1433 px, the width of a maximized window on a 1920 px screen at 125 % scaling. Narrower windows wrap sections onto the next line. A section grows to at most 1.6 times its natural width.
+- **Zoom:** it applies to the whole page, top bar included.
+  - **Auto,** the default: in a window wider than the panel's widest row, the page is enlarged until the panel fills the width, up to 200 %.
+  - **Fixed:** from 50 % to 300 % in a browser's steps (50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250 and 300 %). It is chosen with the top bar's − and +, or with Ctrl + and Ctrl −; AUTO or Ctrl 0 goes back to Auto.
+  - **Remembered:** the editor starts with the last choice.
 - **Window:** it opens maximized.
 - **Handling:**
   - drag knobs and sliders up and down;
@@ -86,6 +90,9 @@ On 2026-12-14 and 2026-12-15, while reviewing the mockups:
 - **Style:** the synth's, with more red, and the synth's two kinds of buttons and its knobs.
 - **Page order:** PATCH SETTINGS above the tones.
 - **Window:** maximized.
+- **Zoom,** after the visual check of Task 21:
+  - Auto fills a wide window, the top bar included;
+  - a fixed zoom can be chosen with buttons and keys, in fixed steps from 50 % to 300 %, and is remembered.
 - **Scope:**
   - the system settings move from V2 to V1;
   - a patch bar with patch choice and WRITE joins V1;
