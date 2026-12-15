@@ -48,7 +48,7 @@ The editor follows the design language of the SH-201 itself. A first mockup in t
   - **On every connection** the editor sets the audio filter fully open: cutoff 127, resonance 0. Then the editor and the synth agree. The owner chose this on 2026-12-15, over showing the knobs as unknown.
   - Choosing another patch leaves the audio filter as it is, because it is not stored in the patch.
   - INPUT VOL, CENTER CANCEL, TYPE, SLOPE and FILTER ON stay on the synth.
-  - HW-UNVERIFIED: that the synth sends CC 2 and CC 4 when their knobs move. The MIDI Implementation chart says it does, and the editor follows them.
+  - The synth sends CC 2 and CC 4 when its AUDIO FILTER knobs turn, and the editor's knobs follow them (seen on the hardware on 2026-12-15).
 - **Not in V1:** the arpeggio pattern editor, which is V2. Its button is shown but disabled.
 
 ## Layout

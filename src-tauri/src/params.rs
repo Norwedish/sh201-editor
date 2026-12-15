@@ -189,8 +189,8 @@ pub fn incoming(mirror: &mut Mirror, bytes: &[u8]) -> Incoming {
 
 /// A panel control: the SH-201 sends a Control Change, on any channel. Its
 /// value becomes the raw value the way the SH-201 maps it (`cc::raw_value`).
-/// The audio filter's knobs send CC 2 and CC 4, as the MIDI Implementation
-/// chart says. HW-UNVERIFIED.
+/// The audio filter's knobs send CC 2 and CC 4, whose value is the setting
+/// (seen on the hardware on 2026-12-15).
 fn control_change(mirror: &mut Mirror, number: u8, value: u8) -> Incoming {
     let target = match audio_filter::target(number) {
         Some(param) => Some((Block::AudioFilter, param, u16::from(value))),

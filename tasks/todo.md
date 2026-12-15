@@ -460,7 +460,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **CONTROLLERS:** the four destinations, the modulation and D Beam assigns, D Beam polarity and active expression.
 - **Display labels:** the ones in the design, where the Owner's Manual prints a value more readably than the tables do. Examples: grid 1/16, motif UP (L), pan L64…R63.
 
-**Status (2026-12-15):** built and tested against the emulator; the owner's visual check is next.
+**Status:** done. The owner checked it on Windows with the SH-201 on 2026-12-15: everything worked ("alles werkt fantastisch").
 - **Areas:**
   - PATCH: the KEYBOARD section. The name, the patch choice and WRITE follow in Task 22b.
   - PATCH SETTINGS: the effects with the tones' send depths, EXT IN, the arpeggio and the controllers.
@@ -478,7 +478,7 @@ The setup and the undo themselves were tested with the owner in hardware session
   - **Sending:** the editor sends the knobs as CC 2 and CC 4 on MIDI channel 1.
   - **On connecting:** it sets cutoff 127 and resonance 0. The owner chose this on 2026-12-15, because the editor cannot read the filter.
   - **Patch changes:** choosing another patch leaves the filter as it is.
-  - **From the synth:** a CC 2 or CC 4 from the synth moves the editor's knob. HW-UNVERIFIED that the synth sends them; the MIDI Implementation chart says it does.
+  - **From the synth:** the synth sends CC 2 and CC 4 when its AUDIO FILTER knobs turn, and the editor's knobs follow them. The owner saw this on the hardware.
 - **Labels:** a word wider than 74 px, as RESONANCE is in Linux's fallback fonts, widens its control instead of running into the next one.
 
 **Acceptance criteria:**
@@ -488,7 +488,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 **Verification:**
 - [x] The coverage smoke test of Task 21, extended to these blocks and the audio filter.
 - [x] A test against the emulator that the audio filter's knobs send their CCs, and that the editor sets the filter on connecting.
-- [ ] The owner's visual check.
+- [x] The owner's visual check, on Windows with the SH-201 (2026-12-15).
 
 **Dependencies:** Task 21
 **Files:** `src/lib/controls/*`, `src/lib/sections/*`, `src/lib/layout/*`, `crates/sh201-core/src/params/*`, `crates/sh201-core/src/audio_filter.rs`, `crates/sh201-emulator/src/lib.rs`, `src-tauri/src/*`, `e2e/specs/*`

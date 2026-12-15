@@ -276,3 +276,10 @@ The logs stay local, in `captures/session-2/`.
   - **Why the editor shows them:** it shows what the synth sends and sends nothing back for incoming values, so the jumps are the synth's own values.
   - **Another possible cause:** a first touch of a knob also replaces the stored value with the potentiometer's position.
 - **WinUSB:** it stayed bound after the test.
+
+## 2026-12-15: the PATCH and PATCH SETTINGS areas on Windows (Task 22)
+
+**Setup:** the owner's Windows PC, the SH-201 over WinUSB, and a Windows build of the editor at `3c9a8be`.
+
+- **Both directions:** every control of the two areas worked, from the editor and from the synth.
+- **EXT IN:** turning AUDIO FILTER CUTOFF and RESONANCE on the synth moved the editor's knobs. So the SH-201 sends CC 2 and CC 4 for them, as the MIDI Implementation chart says.

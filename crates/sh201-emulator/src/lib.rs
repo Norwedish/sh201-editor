@@ -132,10 +132,9 @@ impl Emulator {
     }
 
     /// What the synth does when an AUDIO FILTER knob on its panel turns: it
-    /// changes the filter and sends the knob's Control Change, as the MIDI
-    /// Implementation chart says that it transmits CC 2 and 4. HW-UNVERIFIED.
-    /// `None`, changing nothing, for another parameter or a value outside the
-    /// range.
+    /// changes the filter and sends the knob's Control Change, CC 2 or CC 4
+    /// (seen on the hardware on 2026-12-15). `None`, changing nothing, for
+    /// another parameter or a value outside the range.
     pub fn audio_filter_change(&mut self, param: &Param, value: u16) -> Option<Vec<u8>> {
         let message = audio_filter::message(CHANNEL, param, value)?;
         self.audio_filter.set(param, value);
