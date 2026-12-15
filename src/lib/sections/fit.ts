@@ -31,9 +31,25 @@ function fit(panel: HTMLElement) {
   const style = getComputedStyle(area);
   // An area's borders and padding around its rows, which are enlarged too.
   const chrome = area.offsetWidth - area.clientWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-  // Two pixels to spare, so that rounding never wraps a row.
-  const scale = fitScale(panel.clientWidth, Math.max(...rows) + chrome + 2);
-  if (scale > 1) panel.style.zoom = String(scale);
+  let scale = fitScale(panel.clientWidth, Math.max(...rows) + chrome + 2);
+  if (scale === 1) return;
+  panel.style.zoom = String(scale);
+  // Text does not grow exactly in proportion, and a taller page may get a
+  // scroll bar: step back until every row is on one line again.
+  for (let tries = 0; tries < 12 && scale > 1 && wraps(panel); tries++) {
+    scale = Math.max(1, scale * 0.98);
+    panel.style.zoom = String(scale);
+  }
+}
+
+/** Whether a row has wrapped a section onto a line of its own. */
+function wraps(panel: HTMLElement): boolean {
+  return [...panel.querySelectorAll<HTMLElement>(".row")].some((row) => {
+    const tops = [...row.querySelectorAll<HTMLElement>(":scope > .section")].map((section) =>
+      Math.round(section.getBoundingClientRect().top),
+    );
+    return new Set(tops).size > 1;
+  });
 }
 
 /**
