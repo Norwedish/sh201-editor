@@ -18,11 +18,12 @@
     ready: boolean;
   } = $props();
 
-  /** The rows whose parameters are known, with their values. */
+  /** The rows whose parameters are described, with their values, and whether those are known. */
   const rows = $derived(
     matrix.rows.flatMap((row) => {
       const info = infos.get(row.key);
-      return info ? [{ ...row, info, value: get(row.key) ?? info.min }] : [];
+      const known = get(row.key);
+      return info ? [{ ...row, info, value: known ?? info.min, known: known !== undefined }] : [];
     }),
   );
   /** The options of the rows, which share them: UPPER, LOWER and BOTH. */
@@ -64,7 +65,7 @@
             aria-label="{row.label}: {row.info.labels[value - row.info.min]}"
             data-value={value}
             tabindex={value === row.value ? 0 : -1}
-            disabled={!ready}
+            disabled={!ready || !row.known}
             onclick={() => choose(row.key, value)}
             onkeydown={(event) => step(event, row.key, values, row.value)}
           >

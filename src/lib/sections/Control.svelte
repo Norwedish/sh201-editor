@@ -34,6 +34,8 @@
   const name = $derived(info ? [TONES[info.block], info.name].filter(Boolean).join(" ") : "");
   /** Until the patch is read: the centre of a scale that has one, else the lowest value. */
   const value = $derived(get(control.key) ?? (info ? (centreOf(info.labels, info.min) ?? info.min) : 0));
+  /** A control works once the patch is read and its own value is known: a system setting may not be. */
+  const disabled = $derived(!ready || get(control.key) === undefined);
   const dimmed = $derived(control.dim?.(get) ?? false);
   const change = (next: number) => set(control.key, next);
 </script>
@@ -48,13 +50,13 @@
   >
     {#if control.label}<span class="label">{control.label}</span>{/if}
     {#if control.kind === "knob"}
-      <Knob {info} {name} {value} disabled={!ready} small={control.small} ends={control.ends} onchange={change} />
+      <Knob {info} {name} {value} {disabled} small={control.small} ends={control.ends} onchange={change} />
     {:else if control.kind === "slider"}
-      <Slider {info} {name} {value} disabled={!ready} onchange={change} />
+      <Slider {info} {name} {value} {disabled} onchange={change} />
     {:else if control.kind === "toggle"}
-      <Toggle on={value !== 0} {name} press={control.press} disabled={!ready} onchange={(on) => change(on ? 1 : 0)} />
+      <Toggle on={value !== 0} {name} press={control.press} {disabled} onchange={(on) => change(on ? 1 : 0)} />
     {:else if control.kind === "choice"}
-      <Choice {info} {name} {value} order={control.order} rows={control.rows} step={control.step} disabled={!ready} onchange={change} />
+      <Choice {info} {name} {value} order={control.order} rows={control.rows} step={control.step} {disabled} onchange={change} />
     {:else if control.kind === "selector"}
       <Selector
         {info}
@@ -62,15 +64,15 @@
         {value}
         marks={control.marks === "wave" ? WAVE_MARKS : SHAPE_MARKS}
         title={control.name}
-        disabled={!ready}
+        {disabled}
         onchange={change}
       />
     {:else if control.kind === "stepper"}
-      <Stepper {info} {name} {value} press={control.press} disabled={!ready} onchange={change} />
+      <Stepper {info} {name} {value} press={control.press} {disabled} onchange={change} />
     {:else if control.kind === "keys"}
-      <Keys {info} {name} {value} order={control.order} disabled={!ready} onchange={change} />
+      <Keys {info} {name} {value} order={control.order} {disabled} onchange={change} />
     {:else if control.kind === "dropdown"}
-      <Dropdown {info} {name} {value} disabled={!ready} onchange={change} />
+      <Dropdown {info} {name} {value} {disabled} onchange={change} />
     {/if}
   </div>
 {/if}

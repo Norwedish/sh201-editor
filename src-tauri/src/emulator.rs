@@ -10,12 +10,13 @@ use std::time::{Duration, Instant};
 
 use midi_transport::{MidiTransport, TransportError};
 use sh201_core::audio_filter::AudioFilter;
-use sh201_core::map::{PatchBlock, PatchSlot, UserPatch};
+use sh201_core::map::{PatchBlock, PatchSlot, SYSTEM_COMMON, UserPatch};
 use sh201_core::params::Param;
 use sh201_core::params::system::SystemCommon;
 #[cfg(test)]
 use sh201_core::patch::Patch;
 use sh201_core::patch::PatchError;
+use sh201_core::sysex::{Message, parse};
 use sh201_emulator::Emulator;
 
 /// How long a wait sleeps at most before it looks again for a pulled cable
@@ -31,6 +32,9 @@ pub struct EmulatorHandle(Arc<Mutex<Shared>>);
 struct Shared {
     synth: Emulator,
     unplugged: bool,
+    /// Whether the synth leaves requests for System Common unanswered, to
+    /// try the editor without its system settings.
+    silent_system: bool,
     /// What the synth sends on its own, such as a moved control.
     outgoing: VecDeque<Vec<u8>>,
     /// How many messages the synth has received.
@@ -55,6 +59,12 @@ impl EmulatorHandle {
     /// Makes the synth act as if its cable was pulled.
     pub fn unplug(&self) {
         self.with(|shared| shared.unplugged = true);
+    }
+
+    /// Makes the synth leave requests for System Common unanswered, or
+    /// answer them again.
+    pub fn ignore_system_requests(&self, ignore: bool) {
+        self.with(|shared| shared.silent_system = ignore);
     }
 
     /// Moves a control on the emulated panel. The synth sends the change as
@@ -143,6 +153,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Whether a message is an RQ1 for System Common.
+fn asks_for_system_common(message: &[u8]) -> bool {
+    matches!(parse(message), Ok(Message::DataRequest(request)) if request.address() == SYSTEM_COMMON)
+}
+
 /// A [`MidiTransport`] to the software SH-201.
 pub struct EmulatorTransport {
     handle: EmulatorHandle,
@@ -159,6 +174,9 @@ impl MidiTransport for EmulatorTransport {
                 return Err(TransportError::Disconnected);
             }
             shared.received += 1;
+            if shared.silent_system && asks_for_system_common(message) {
+                return Ok(Vec::new());
+            }
             Ok(shared.synth.receive(now - self.started, message))
         })?;
         // The synth sends one message at a time: new replies queue up behind

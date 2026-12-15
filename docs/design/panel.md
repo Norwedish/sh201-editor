@@ -38,6 +38,7 @@ The editor follows the design language of the SH-201 itself. A first mockup in t
 - **Everything:** every parameter of the patch and of the system has its own control. That includes the ones the synth reaches only through button combinations, or not at all.
   - Those are smaller, and they sit in the section they belong to: PAN in AMP, FADE and NOTE in the LFO.
   - A test checks that every table parameter has exactly one control.
+- **Unknown values:** a control whose value the editor does not know is disabled. That happens to the system settings if the synth does not send System Common.
 - **Dimmed controls:** a control without effect in the current settings is dimmed but stays usable. For example:
   - PW/FEEDBACK, except with PW-SQU, FB OSC or SUPER SAW;
   - RATE while TEMPO SYNC is on, and NOTE while it is off;

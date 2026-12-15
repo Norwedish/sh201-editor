@@ -43,11 +43,11 @@ describe("The front panel's tones against the emulator", () => {
     await browser.keys(["Control", "0"]);
   });
 
-  it("has exactly one control for every parameter of the patch and the audio filter", async () => {
+  it("has exactly one control for every parameter of the patch, the audio filter and the system", async () => {
     const shown = await browser.execute(() =>
       [...document.querySelectorAll("[data-param]")].map((node) => node.getAttribute("data-param")),
     );
-    const sizes = { common: 19, delay: 5, reverb: 10, arpeggioCommon: 7, audioFilter: 2, upper: 64, lower: 64 };
+    const sizes = { common: 19, delay: 5, reverb: 10, arpeggioCommon: 7, audioFilter: 2, upper: 64, lower: 64, system: 25 };
     for (const [block, size] of Object.entries(sizes)) {
       const table = await invoke("block_info", { block });
       expect(table).toHaveLength(size);

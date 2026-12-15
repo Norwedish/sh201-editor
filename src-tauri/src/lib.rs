@@ -46,6 +46,7 @@ pub fn run() {
             commands::emulator_panel_change,
             commands::emulator_choose_patch,
             commands::emulator_value,
+            commands::emulator_ignore_system,
             setup::set_up_usb,
         ])
         .build(tauri::generate_context!());

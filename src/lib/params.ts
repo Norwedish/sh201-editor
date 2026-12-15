@@ -4,8 +4,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
-/** A block of the temporary patch, or the audio filter of EXT IN, which is not part of the patch. */
-export type Block = "common" | "upper" | "lower" | "delay" | "reverb" | "arpeggioCommon" | "audioFilter";
+/** A block of the temporary patch, the audio filter of EXT IN, which is not part of the patch, or System Common. */
+export type Block = "common" | "upper" | "lower" | "delay" | "reverb" | "arpeggioCommon" | "audioFilter" | "system";
 
 export interface ParamKey {
   block: Block;

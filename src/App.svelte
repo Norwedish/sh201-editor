@@ -14,6 +14,7 @@
       <a href="#settings">Patch settings</a>
       <a href="#upper">Upper</a>
       <a href="#lower">Lower</a>
+      <a href="#system">System</a>
     </nav>
   </div>
 </header>

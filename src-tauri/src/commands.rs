@@ -327,6 +327,12 @@ impl Connection {
         self.emulator.unplug();
     }
 
+    /// Makes the emulator leave requests for System Common unanswered, or
+    /// answer them again.
+    pub fn emulator_ignore_system(&self, ignore: bool) {
+        self.emulator.ignore_system_requests(ignore);
+    }
+
     /// Sends a parameter of the temporary patch to the synth. It is refused
     /// when no session runs, the parameter is unknown, or the value is out of
     /// range. It never waits for a connection attempt to finish, because the
@@ -511,6 +517,13 @@ pub fn connection_status(connection: State<'_, Connection>) -> StatusUpdate {
 #[tauri::command]
 pub fn unplug_emulator(connection: State<'_, Connection>) {
     connection.unplug_emulator();
+}
+
+/// For the smoke test: make the emulator leave requests for System Common
+/// unanswered, or answer them again.
+#[tauri::command]
+pub fn emulator_ignore_system(connection: State<'_, Connection>, ignore: bool) {
+    connection.emulator_ignore_system(ignore);
 }
 
 /// A knob moved. Called for every step of a drag; the session sends the

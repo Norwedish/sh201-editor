@@ -9,6 +9,7 @@
   import { connectionStatus, newest, onStatus, type StatusUpdate } from "./connection";
   import { patchArea } from "./layout/patch";
   import { settingsArea } from "./layout/settings";
+  import { systemArea } from "./layout/system";
   import { toneArea } from "./layout/tone";
   import {
     applyUpdate,
@@ -22,10 +23,10 @@
     type ParamInfo,
   } from "./params";
 
-  /** The areas of the approved design that are built so far (Tasks 21 and 22). */
-  const AREAS = [patchArea(), settingsArea(), toneArea("upper"), toneArea("lower")];
+  /** The areas of the approved design that are built so far (Tasks 21, 22 and 22a). */
+  const AREAS = [patchArea(), settingsArea(), toneArea("upper"), toneArea("lower"), systemArea()];
   /** The blocks whose parameters those areas show. */
-  const BLOCKS: Block[] = ["common", "delay", "reverb", "arpeggioCommon", "audioFilter", "upper", "lower"];
+  const BLOCKS: Block[] = ["common", "delay", "reverb", "arpeggioCommon", "audioFilter", "upper", "lower", "system"];
 
   // Raw state: all of them are only ever replaced as a whole.
   let infos: Map<string, ParamInfo> = $state.raw(new Map());

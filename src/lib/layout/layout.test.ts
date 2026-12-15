@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { patchArea } from "./patch";
 import { settingsArea } from "./settings";
+import { systemArea } from "./system";
 import { toneArea } from "./tone";
 import { actions, controlKeys, controls, type Area, type Control } from "./types";
 
@@ -83,6 +84,28 @@ describe("the patch areas", () => {
     expect(dimmed(both, "common.split_point", mode(0))).toBe(true);
     expect(dimmed(both, "common.split_arpeggio", mode(2))).toBe(false);
     expect(dimmed(both, "common.split_arpeggio", mode(1))).toBe(true);
+  });
+});
+
+describe("the system area", () => {
+  const area = systemArea();
+  const keys = controlKeys(area);
+
+  it("gives every system setting one control", () => {
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.every((key) => key.startsWith("system."))).toBe(true);
+    expect(keys).toHaveLength(25);
+  });
+
+  it("dims the system tempo unless the clock source is SYSTEM", () => {
+    expect(dimmed(area, "system.system_tempo", { "system.clock_source": 1 })).toBe(false);
+    expect(dimmed(area, "system.system_tempo", { "system.clock_source": 0 })).toBe(true);
+  });
+
+  it("says on hover which settings can cut the editor off", () => {
+    for (const key of ["system.rx_tx_channel", "system.tx_edit_data", "system.local_switch"]) {
+      expect(controls(area).find((control) => control.key === key)?.tip).toBeTruthy();
+    }
   });
 });
 

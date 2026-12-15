@@ -46,6 +46,8 @@ pub struct Timing {
     pub write_gap: Duration,
     /// How long to wait for the 22 blocks of the temporary patch.
     pub patch_timeout: Duration,
+    /// How long to wait for System Common, a single block.
+    pub system_timeout: Duration,
     /// How long to wait after the synth reports another patch before it is
     /// read, so that the messages of one patch change lead to one read.
     pub reread_delay: Duration,
@@ -56,6 +58,7 @@ impl Default for Timing {
         Self {
             write_gap: Duration::from_millis(20),
             patch_timeout: Duration::from_secs(3),
+            system_timeout: Duration::from_secs(1),
             reread_delay: Duration::from_millis(100),
         }
     }
@@ -500,8 +503,15 @@ impl Live {
             return Ok(Read::Unreadable);
         };
         let count = PatchBlock::all().count();
+        let timeout = self.timing.patch_timeout;
         Ok(
-            match self.collect(writes, &request.to_bytes(), count, whole_temporary_block)? {
+            match self.collect(
+                writes,
+                &request.to_bytes(),
+                count,
+                timeout,
+                whole_temporary_block,
+            )? {
                 Collected::All(blocks) => {
                     Patch::from_messages(PatchSlot::Temporary, blocks.values())
                         .map_or(Read::Unreadable, Read::Patch)
@@ -523,7 +533,8 @@ impl Live {
             return Ok(true);
         };
         let whole = |message: &[u8]| whole_system_common(message).map(|system| ((), system));
-        match self.collect(writes, &request.to_bytes(), 1, whole)? {
+        let timeout = self.timing.system_timeout;
+        match self.collect(writes, &request.to_bytes(), 1, timeout, whole)? {
             Collected::All(mut replies) => {
                 self.mirror.system = replies.pop_first().map(|(_, system)| system);
             }
@@ -534,18 +545,19 @@ impl Live {
     }
 
     /// Sends `request` and collects the replies that `accept` takes, until
-    /// there are `count` of them. Other messages that arrive meanwhile are
-    /// held back for later.
+    /// there are `count` of them or `timeout` has passed. Other messages that
+    /// arrive meanwhile are held back for later.
     fn collect<K: Ord, V>(
         &mut self,
         writes: &Receiver<Write>,
         request: &[u8],
         count: usize,
+        timeout: Duration,
         accept: impl Fn(&[u8]) -> Option<(K, V)>,
     ) -> Result<Collected<BTreeMap<K, V>>, TransportError> {
         self.transport.send(request)?;
         let mut replies = BTreeMap::new();
-        let deadline = Instant::now() + self.timing.patch_timeout;
+        let deadline = Instant::now() + timeout;
         while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
             if !self.take_writes(writes) {
                 return Ok(Collected::Stopped);
@@ -748,6 +760,7 @@ mod tests {
     fn a_patch_that_does_not_come_is_reported() {
         let timing = Timing {
             patch_timeout: Duration::from_millis(50),
+            system_timeout: Duration::from_millis(50),
             ..Timing::default()
         };
         let (session, reports) = start(Script::new([Some(REPLY.to_vec())]), timing);
@@ -994,6 +1007,30 @@ mod tests {
             next(&events, |event| matches!(event, SessionEvent::Changed(_))),
             SessionEvent::Changed(vec![system("metronome_level", 4)])
         );
+    }
+
+    #[test]
+    fn leaves_the_system_settings_unknown_when_the_synth_does_not_send_them() {
+        let handle = EmulatorHandle::default();
+        handle.ignore_system_requests(true);
+        let (sender, events) = mpsc::channel();
+        let timing = Timing {
+            system_timeout: Duration::from_millis(100),
+            ..Timing::default()
+        };
+        let _session = Session::start(
+            Box::new(handle.connect()),
+            "Emulator".to_string(),
+            timing,
+            move |event| {
+                let _ignored = sender.send(event);
+            },
+        )
+        .unwrap();
+        let values = patch_values(&events);
+        assert!(values.iter().all(|value| value.block != Block::System));
+        assert!(values.contains(&upper("filter_cutoff", 0)));
+        until(|| handle.audio_filter().get(audio_param("cutoff")) == Some(127));
     }
 
     #[test]

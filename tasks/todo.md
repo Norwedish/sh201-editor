@@ -511,14 +511,40 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **Core:** a parameter table for System Common in `sh201-core`, checked like the patch tables.
 - **Emulator:** a system block that answers RQ1 and takes DT1.
 - **Session:** it reads System Common on connect, writes changes as single-parameter DT1s, and applies incoming ones.
-- **MIDI channel:** the audio filter's CCs go out on the synth's own channel (Patch Rx/Tx Channel, offset `00 03`). Until then they go out on channel 1 (`params::CHANNEL` in `src-tauri`).
+- **MIDI channel:** the audio filter's CCs go out on the synth's own channel (Patch Rx/Tx Channel, offset `00 03`), or on channel 1 until System Common is read.
+
+**Status (2026-12-15):** built and tested against the emulator; the hardware check is next.
+- **Core:** `params::system`:
+  - the table of the 25 settings, named and shown as the Owner's Manual's parameter list prints them;
+  - Master Tune in Hz, 415.30 to 466.16;
+  - `SystemCommon`, which holds the block.
+
+  Bytes 0–2, the current patch, are left to Task 22b.
+- **Emulator:**
+  - its System Common starts with every setting at its minimum;
+  - a setting changed in its menus goes out as a DT1;
+  - it listens and sends on its own Rx/Tx Channel.
+- **Session:**
+  - **On connecting:** it reads System Common before the patch, waiting at most 1 second. Then it sets the audio filter on the synth's own channel.
+  - **Writing and following:** a change goes out as a DT1 to System Common, and one from the synth comes back in.
+- **Unknown settings:** if the synth does not send System Common, the system controls stay disabled. A control whose value is unknown is disabled everywhere.
+- **SYSTEM area:**
+  - MIDI, TUNE & LEVEL, CLOCK, KEYBOARD, PEDAL, D BEAM and RECORDER, as in the mockup;
+  - SYSTEM TEMPO is dimmed unless the clock source is SYSTEM;
+  - the channel, Edit data and Local say on hover that they can cut the editor off.
+- **Still HW-UNVERIFIED:**
+  - that the SH-201 answers an RQ1 for System Common;
+  - that it takes a DT1 to System Common;
+  - that Transmit Edit Data sends system settings.
+
+  The Owner's Manual says that Roland's own editor could not edit the recorder's settings (sync output, metronome mode and level), so a DT1 to the metronome level may be ignored. The hardware check therefore also tries the D Beam sensitivity.
 
 **Acceptance criteria:**
-- [ ] Every system setting has exactly one control, and its value is read from the synth on connect.
-- [ ] A change is written as a DT1, and the emulator's system block holds it afterwards.
+- [x] Every system setting has exactly one control, and its value is read from the synth on connect.
+- [x] A change is written as a DT1, and the emulator's system block holds it afterwards.
 
 **Verification:**
-- [ ] Table self-consistency tests, integration tests against the emulator, and the coverage smoke test.
+- [x] Table self-consistency tests, integration tests against the emulator, and the coverage smoke test.
 - [ ] On the hardware, with the owner's approval for each write:
   - the SH-201 answers an RQ1 for System Common;
   - it takes a DT1 to one harmless setting, such as the metronome level, which is set back afterwards.
@@ -531,7 +557,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **Transmit Edit Data off:** stops the editor from following the synth's buttons.
 
 **Dependencies:** Task 21
-**Files:** `crates/sh201-core/src/params/system.rs`, `crates/sh201-emulator/src/lib.rs`, `src-tauri/src/*`, `src/lib/sections/*`
+**Files:** `crates/sh201-core/src/params/system.rs`, `crates/sh201-emulator/src/lib.rs`, `src-tauri/src/*`, `src/lib/layout/system.ts`, `src/lib/sections/*`, `src/lib/controls/Matrix.svelte`, `e2e/specs/system.e2e.js`
 **Scope:** M
 
 ### Task 22b: Patch bar: name, patch choice and WRITE
