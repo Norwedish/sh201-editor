@@ -12,6 +12,7 @@ use midi_transport::{MidiTransport, TransportError};
 use sh201_core::audio_filter::AudioFilter;
 use sh201_core::map::{PatchBlock, PatchSlot, UserPatch};
 use sh201_core::params::Param;
+use sh201_core::params::system::SystemCommon;
 #[cfg(test)]
 use sh201_core::patch::Patch;
 use sh201_core::patch::PatchError;
@@ -101,6 +102,23 @@ impl EmulatorHandle {
     /// The synth's audio filter.
     pub fn audio_filter(&self) -> AudioFilter {
         self.with(|shared| *shared.synth.audio_filter())
+    }
+
+    /// Changes a system setting in the emulated synth's menus. The synth
+    /// sends it as a DT1. Returns `false` for a value outside the range.
+    pub fn system_change(&self, param: &Param, value: u16) -> bool {
+        self.with(|shared| match shared.synth.system_change(param, value) {
+            Some(message) => {
+                shared.outgoing.push_back(message);
+                true
+            }
+            None => false,
+        })
+    }
+
+    /// The synth's system settings.
+    pub fn system(&self) -> SystemCommon {
+        self.with(|shared| shared.synth.system().clone())
     }
 
     /// Replaces a patch of the synth, to set up a test.

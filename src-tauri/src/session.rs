@@ -11,8 +11,11 @@ use std::time::{Duration, Instant};
 
 use midi_transport::{MidiTransport, TransportError};
 use serde::Serialize;
-use sh201_core::map::{PATCH_SPAN, PatchBlock, PatchSlot, locate};
+use sh201_core::map::{
+    PATCH_SPAN, PatchBlock, PatchSlot, SYSTEM_COMMON, SYSTEM_COMMON_SIZE, locate,
+};
 use sh201_core::params::Param;
+use sh201_core::params::system::SystemCommon;
 use sh201_core::patch::Patch;
 use sh201_core::sysex::{
     DataRequest, DataSet, DeviceId, IdentityReply, Message, identity_request, parse,
@@ -209,25 +212,13 @@ pub fn identify(transport: &mut dyn MidiTransport) -> Result<IdentityReply, Sess
     Err(SessionError::NoReply)
 }
 
-/// A parameter change for the session thread.
+/// A parameter change for the session thread, whose value fits the
+/// parameter. The thread turns it into a message, because a Control Change
+/// needs the synth's channel, which the thread knows.
 struct Write {
     block: Block,
     param: &'static Param,
     value: u16,
-    bytes: Vec<u8>,
-}
-
-impl Write {
-    /// `None` if the value is outside the parameter's range.
-    fn new(device: DeviceId, block: Block, param: &'static Param, value: u16) -> Option<Self> {
-        let bytes = params::message(device, block, param, value)?;
-        Some(Self {
-            block,
-            param,
-            value,
-            bytes,
-        })
-    }
 }
 
 /// A connected session: a thread that owns the transport, sends the
@@ -236,7 +227,6 @@ pub struct Session {
     /// Dropping it tells the thread to stop.
     writes: Option<Sender<Write>>,
     thread: Option<JoinHandle<()>>,
-    device: DeviceId,
 }
 
 impl Session {
@@ -266,7 +256,6 @@ impl Session {
         Ok(Self {
             writes: Some(writes),
             thread: Some(thread),
-            device,
         })
     }
 
@@ -275,8 +264,13 @@ impl Session {
     /// Returns `false` if the value is outside the parameter's range, or the
     /// session has ended.
     pub fn set(&self, block: Block, param: &'static Param, value: u16) -> bool {
-        let Some(write) = Write::new(self.device, block, param, value) else {
+        if param.encode(value).is_none() {
             return false;
+        }
+        let write = Write {
+            block,
+            param,
+            value,
         };
         self.writes
             .as_ref()
@@ -316,6 +310,16 @@ impl Drop for Session {
 enum Read {
     Patch(Patch),
     Unreadable,
+    /// The session was stopped meanwhile.
+    Stopped,
+}
+
+/// How collecting the replies to a request ended.
+enum Collected<T> {
+    /// Every reply came.
+    All(T),
+    /// Not every reply came in time.
+    Incomplete,
     /// The session was stopped meanwhile.
     Stopped,
 }
@@ -364,6 +368,11 @@ impl Live {
         writes: &Receiver<Write>,
         report: &impl Fn(SessionEvent),
     ) -> Result<(), TransportError> {
+        // System Common first: it holds the channel for the audio filter's
+        // Control Changes.
+        if !self.read_system(writes)? {
+            return Ok(());
+        }
         self.set_audio_filter();
         if !self.read_patch(writes, report)? {
             return Ok(());
@@ -394,10 +403,12 @@ impl Live {
     /// cannot read them, so it sets them.
     fn set_audio_filter(&mut self) {
         for start in params::audio_filter_start() {
-            let write = params::lookup(start.block, start.param)
-                .and_then(|param| Write::new(self.device, start.block, param, start.value));
-            if let Some(write) = write {
-                self.queue(write);
+            if let Some(param) = params::lookup(start.block, start.param) {
+                self.queue(Write {
+                    block: start.block,
+                    param,
+                    value: start.value,
+                });
             }
         }
     }
@@ -415,10 +426,16 @@ impl Live {
     }
 
     fn queue(&mut self, write: Write) {
-        // The mirror follows the editor's own changes. The value was checked
-        // when the write was made.
-        let _checked = self.mirror.set(write.block, write.param, write.value);
-        self.pending.push(write.block, write.param.id, write.bytes);
+        let channel = self.mirror.channel();
+        let Some(bytes) =
+            params::message(self.device, channel, write.block, write.param, write.value)
+        else {
+            return;
+        };
+        // The mirror follows the editor's own changes. Until System Common
+        // is read, it cannot hold a system setting.
+        let _known = self.mirror.set(write.block, write.param, write.value);
+        self.pending.push(write.block, write.param.id, bytes);
     }
 
     /// Sends the next queued write once the gap since the last one has
@@ -476,35 +493,87 @@ impl Live {
     }
 
     /// Asks for the whole temporary patch with one RQ1 and collects its 22
-    /// blocks. Other messages that arrive meanwhile are held back for later.
+    /// blocks.
     fn read_temporary(&mut self, writes: &Receiver<Write>) -> Result<Read, TransportError> {
         let Ok(request) = DataRequest::new(self.device, PatchSlot::Temporary.base(), PATCH_SPAN)
         else {
             return Ok(Read::Unreadable);
         };
-        self.transport.send(&request.to_bytes())?;
-        let mut blocks = BTreeMap::new();
+        let count = PatchBlock::all().count();
+        Ok(
+            match self.collect(writes, &request.to_bytes(), count, whole_temporary_block)? {
+                Collected::All(blocks) => {
+                    Patch::from_messages(PatchSlot::Temporary, blocks.values())
+                        .map_or(Read::Unreadable, Read::Patch)
+                }
+                Collected::Incomplete => Read::Unreadable,
+                Collected::Stopped => Read::Stopped,
+            },
+        )
+    }
+
+    /// Reads System Common into the mirror. If it does not come, the system
+    /// settings stay unknown. Returns `false` if the session was stopped
+    /// meanwhile. HW-UNVERIFIED: that the SH-201 answers this RQ1.
+    fn read_system(&mut self, writes: &Receiver<Write>) -> Result<bool, TransportError> {
+        let request = u32::try_from(SYSTEM_COMMON_SIZE)
+            .ok()
+            .and_then(|size| DataRequest::new(self.device, SYSTEM_COMMON, size).ok());
+        let Some(request) = request else {
+            return Ok(true);
+        };
+        let whole = |message: &[u8]| whole_system_common(message).map(|system| ((), system));
+        match self.collect(writes, &request.to_bytes(), 1, whole)? {
+            Collected::All(mut replies) => {
+                self.mirror.system = replies.pop_first().map(|(_, system)| system);
+            }
+            Collected::Incomplete => {}
+            Collected::Stopped => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    /// Sends `request` and collects the replies that `accept` takes, until
+    /// there are `count` of them. Other messages that arrive meanwhile are
+    /// held back for later.
+    fn collect<K: Ord, V>(
+        &mut self,
+        writes: &Receiver<Write>,
+        request: &[u8],
+        count: usize,
+        accept: impl Fn(&[u8]) -> Option<(K, V)>,
+    ) -> Result<Collected<BTreeMap<K, V>>, TransportError> {
+        self.transport.send(request)?;
+        let mut replies = BTreeMap::new();
         let deadline = Instant::now() + self.timing.patch_timeout;
         while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
             if !self.take_writes(writes) {
-                return Ok(Read::Stopped);
+                return Ok(Collected::Stopped);
             }
             let Some(message) = self.transport.receive(remaining.min(POLL).max(MIN_WAIT))? else {
                 continue;
             };
-            match whole_temporary_block(&message) {
-                Some((block, set)) => {
-                    blocks.insert(block, set);
-                    if blocks.len() == PatchBlock::all().count() {
-                        return Ok(Patch::from_messages(PatchSlot::Temporary, blocks.values())
-                            .map_or(Read::Unreadable, Read::Patch));
+            match accept(&message) {
+                Some((key, value)) => {
+                    replies.insert(key, value);
+                    if replies.len() == count {
+                        return Ok(Collected::All(replies));
                     }
                 }
                 None => self.held.push_back(message),
             }
         }
-        Ok(Read::Unreadable)
+        Ok(Collected::Incomplete)
     }
+}
+
+/// The settings in a DT1 that holds the whole of System Common, as the synth
+/// answers an RQ1.
+fn whole_system_common(message: &[u8]) -> Option<SystemCommon> {
+    let Ok(Message::DataSet(set)) = parse(message) else {
+        return None;
+    };
+    SystemCommon::from_data_set(&set)
 }
 
 /// A DT1 that holds a whole block of the temporary patch, as the synth
@@ -885,6 +954,56 @@ mod tests {
         until(|| handle.audio_filter().get(resonance) == Some(77));
         handle.choose_patch(sh201_core::map::UserPatch::new(4).unwrap());
         assert!(patch_values(&events).contains(&audio("resonance", 77)));
+    }
+
+    fn system(param: &'static str, value: u16) -> ParamValue {
+        ParamValue {
+            block: Block::System,
+            param,
+            value,
+        }
+    }
+
+    fn system_param(id: &str) -> &'static Param {
+        params::lookup(Block::System, id).unwrap()
+    }
+
+    #[test]
+    fn reads_the_system_settings_when_it_starts() {
+        let handle = EmulatorHandle::default();
+        assert!(handle.system_change(system_param("metronome_level"), 5));
+        let (_session, events) = start_live(&handle);
+        assert!(patch_values(&events).contains(&system("metronome_level", 5)));
+    }
+
+    #[test]
+    fn a_system_setting_reaches_the_synth_as_a_dt1() {
+        let handle = EmulatorHandle::default();
+        let (session, _events) = start_settled(&handle);
+        let level = system_param("metronome_level");
+        assert!(session.set(Block::System, level, 6));
+        until(|| handle.system().get(level) == Some(6));
+    }
+
+    #[test]
+    fn a_system_setting_changed_on_the_synth_is_reported() {
+        let handle = EmulatorHandle::default();
+        let (_session, events) = start_settled(&handle);
+        assert!(handle.system_change(system_param("metronome_level"), 4));
+        assert_eq!(
+            next(&events, |event| matches!(event, SessionEvent::Changed(_))),
+            SessionEvent::Changed(vec![system("metronome_level", 4)])
+        );
+    }
+
+    #[test]
+    fn sends_the_audio_filter_on_the_synths_own_channel() {
+        let handle = EmulatorHandle::default();
+        // The synth listens on channel 3.
+        assert!(handle.system_change(system_param("rx_tx_channel"), 2));
+        let (_session, events) = start_live(&handle);
+        patch_values(&events);
+        until(|| handle.audio_filter().get(audio_param("cutoff")) == Some(127));
     }
 
     #[test]

@@ -1,5 +1,5 @@
-//! The parameters the editor sets live (Tasks 20 and 22): the DT1 or the
-//! Control Change it sends when a knob moves, what it learns from the
+//! The parameters the editor sets live (Tasks 20, 22 and 22a): the DT1 or
+//! the Control Change it sends when a control moves, what it learns from the
 //! messages the SH-201 sends, and the queue that keeps a dragged knob from
 //! flooding it.
 
@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use sh201_core::audio_filter::{self, AudioFilter};
 use sh201_core::cc;
 use sh201_core::map::{PatchBlock, PatchSlot, SYSTEM_COMMON, Tone, locate};
+use sh201_core::params::system::{self, SystemCommon};
 use sh201_core::params::{Param, address, find, table};
 use sh201_core::patch::Patch;
 use sh201_core::sysex::{DataSet, DeviceId, Message, parse};
@@ -18,18 +19,18 @@ use sh201_core::sysex::{DataSet, DeviceId, Message, parse};
 /// session 2).
 const PATCH_NUMBER_BYTES: u32 = 3;
 
-/// The MIDI channel of the Control Changes the editor sends: channel 1, the
-/// SH-201's default and the owner's. Task 22a reads the synth's own channel
-/// from System Common.
-const CHANNEL: u8 = 0;
+/// The MIDI channel of the Control Changes the editor sends until it has
+/// read the synth's own from System Common: channel 1, the SH-201's default
+/// and the owner's.
+const DEFAULT_CHANNEL: u8 = 0;
 
 /// The audio filter the editor sets when it connects, because it cannot read
 /// it: open, without resonance. The owner's choice (2026-12-15).
 const AUDIO_FILTER_START: [(&str, u16); 2] = [("cutoff", 127), ("resonance", 0)];
 
 /// A group of parameters, as the frontend names it: a block of the temporary
-/// patch, or the audio filter of EXT IN, which is not part of the patch. The
-/// arpeggio patterns have no parameter table yet (V2).
+/// patch, the audio filter of EXT IN, which is not part of the patch, or
+/// System Common. The arpeggio patterns have no parameter table yet (V2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Block {
@@ -40,10 +41,11 @@ pub enum Block {
     Reverb,
     ArpeggioCommon,
     AudioFilter,
+    System,
 }
 
 impl Block {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Common,
         Self::Upper,
         Self::Lower,
@@ -51,9 +53,11 @@ impl Block {
         Self::Reverb,
         Self::ArpeggioCommon,
         Self::AudioFilter,
+        Self::System,
     ];
 
-    /// The block of the patch, or `None` for the audio filter.
+    /// The block of the patch, or `None` for the audio filter and System
+    /// Common.
     pub fn patch_block(self) -> Option<PatchBlock> {
         match self {
             Self::Common => Some(PatchBlock::Common),
@@ -62,13 +66,18 @@ impl Block {
             Self::Delay => Some(PatchBlock::Delay),
             Self::Reverb => Some(PatchBlock::Reverb),
             Self::ArpeggioCommon => Some(PatchBlock::ArpeggioCommon),
-            Self::AudioFilter => None,
+            Self::AudioFilter | Self::System => None,
         }
     }
 
     /// The parameters of the group.
     pub fn table(self) -> &'static [Param] {
-        self.patch_block().map_or(audio_filter::PARAMS, table)
+        match (self, self.patch_block()) {
+            (Self::AudioFilter, _) => audio_filter::PARAMS,
+            (Self::System, _) => system::PARAMS,
+            (_, Some(block)) => table(block),
+            (_, None) => &[],
+        }
     }
 
     fn of(block: PatchBlock) -> Option<Self> {
@@ -93,15 +102,25 @@ pub fn lookup(block: Block, id: &str) -> Option<&'static Param> {
     find(block.table(), id)
 }
 
-/// The message that sets a parameter: a DT1 to the temporary patch, or the
-/// audio filter's Control Change. `None` if the value is outside the
-/// parameter's range.
-pub fn message(device: DeviceId, block: Block, param: &Param, value: u16) -> Option<Vec<u8>> {
-    let Some(patch_block) = block.patch_block() else {
-        return audio_filter::message(CHANNEL, param, value).map(Vec::from);
+/// The message that sets a parameter: a DT1 to the temporary patch or to
+/// System Common, or the audio filter's Control Change on MIDI channel
+/// `channel` (0 to 15). `None` if the value is outside the parameter's range.
+pub fn message(
+    device: DeviceId,
+    channel: u8,
+    block: Block,
+    param: &Param,
+    value: u16,
+) -> Option<Vec<u8>> {
+    let target = match (block, block.patch_block()) {
+        (Block::AudioFilter, _) => {
+            return audio_filter::message(channel, param, value).map(Vec::from);
+        }
+        (Block::System, _) => system::address(param),
+        (_, Some(patch_block)) => address(PatchSlot::Temporary, patch_block, param),
+        (_, None) => return None,
     };
     let data = param.encode(value)?;
-    let target = address(PatchSlot::Temporary, patch_block, param);
     DataSet::new(device, target, data)
         .ok()
         .map(|message| message.to_bytes())
@@ -121,29 +140,47 @@ pub fn audio_filter_start() -> Vec<ParamValue> {
         .collect()
 }
 
-/// What the editor knows of the synth: its temporary patch, and the audio
-/// filter of EXT IN, which the editor sets itself because it cannot read it.
+/// What the editor knows of the synth: its temporary patch, the audio filter
+/// of EXT IN, which the editor sets itself because it cannot read it, and
+/// System Common once it has been read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Mirror {
     pub patch: Patch,
     pub audio_filter: AudioFilter,
+    pub system: Option<SystemCommon>,
 }
 
 impl Mirror {
     pub fn get(&self, block: Block, param: &Param) -> Option<u16> {
-        match block.patch_block() {
-            Some(patch_block) => self.patch.get(patch_block, param),
-            None => self.audio_filter.get(param),
+        match (block, block.patch_block()) {
+            (Block::AudioFilter, _) => self.audio_filter.get(param),
+            (Block::System, _) => self.system.as_ref()?.get(param),
+            (_, Some(patch_block)) => self.patch.get(patch_block, param),
+            (_, None) => None,
         }
     }
 
     /// Sets a parameter. Returns `false`, and changes nothing, if the value
-    /// does not fit.
+    /// does not fit, or System Common has not been read.
     pub fn set(&mut self, block: Block, param: &Param, value: u16) -> bool {
-        match block.patch_block() {
-            Some(patch_block) => self.patch.set(patch_block, param, value).is_ok(),
-            None => self.audio_filter.set(param, value),
+        match (block, block.patch_block()) {
+            (Block::AudioFilter, _) => self.audio_filter.set(param, value),
+            (Block::System, _) => self
+                .system
+                .as_mut()
+                .is_some_and(|system| system.set(param, value)),
+            (_, Some(patch_block)) => self.patch.set(patch_block, param, value).is_ok(),
+            (_, None) => false,
         }
+    }
+
+    /// The MIDI channel the synth listens on, 0 to 15: its Rx/Tx Channel,
+    /// or channel 1 until System Common has been read.
+    pub fn channel(&self) -> u8 {
+        find(system::PARAMS, "rx_tx_channel")
+            .and_then(|param| self.get(Block::System, param))
+            .and_then(|channel| u8::try_from(channel).ok())
+            .unwrap_or(DEFAULT_CHANNEL)
     }
 
     /// Every value, block by block.
@@ -181,7 +218,7 @@ pub fn incoming(mirror: &mut Mirror, bytes: &[u8]) -> Incoming {
         [status, number, value] if status & 0xF0 == 0xB0 => control_change(mirror, number, value),
         [status, _] if status & 0xF0 == 0xC0 => Incoming::PatchChanged,
         _ => match parse(bytes) {
-            Ok(Message::DataSet(set)) => data_set_received(&mut mirror.patch, &set),
+            Ok(Message::DataSet(set)) => data_set_received(mirror, &set),
             _ => Incoming::Other,
         },
     }
@@ -213,12 +250,24 @@ fn control_change(mirror: &mut Mirror, number: u8, value: u8) -> Incoming {
     }])
 }
 
-/// A DT1: either a parameter of the temporary patch (Transmit Edit Data), or
-/// the patch number in System Common when another patch is chosen.
-fn data_set_received(patch: &mut Patch, set: &DataSet) -> Incoming {
+/// A DT1 (Transmit Edit Data): a parameter of the temporary patch, a system
+/// setting, or the patch number in System Common when another patch is
+/// chosen. HW-UNVERIFIED: that the synth sends system settings.
+fn data_set_received(mirror: &mut Mirror, set: &DataSet) -> Incoming {
+    let before = mirror.clone();
     let system_offset = set.address().linear().checked_sub(SYSTEM_COMMON.linear());
     if system_offset.is_some_and(|offset| offset < PATCH_NUMBER_BYTES) {
+        if let Some(system) = mirror.system.as_mut() {
+            system.apply(set);
+        }
         return Incoming::PatchChanged;
+    }
+    if mirror
+        .system
+        .as_mut()
+        .is_some_and(|system| system.apply(set).is_some())
+    {
+        return changes(Block::System, &before, mirror);
     }
     let Some(location) = locate(set.address()) else {
         return Incoming::Other;
@@ -226,18 +275,22 @@ fn data_set_received(patch: &mut Patch, set: &DataSet) -> Incoming {
     let Some(block) = Block::of(location.block) else {
         return Incoming::Other;
     };
-    if location.slot != PatchSlot::Temporary {
+    if location.slot != PatchSlot::Temporary
+        || mirror.patch.apply(PatchSlot::Temporary, set).is_err()
+    {
         return Incoming::Other;
     }
-    let before = patch.clone();
-    if patch.apply(PatchSlot::Temporary, set).is_err() {
-        return Incoming::Other;
-    }
-    let changes: Vec<ParamValue> = table(location.block)
+    changes(block, &before, mirror)
+}
+
+/// The values of a block that differ between two mirrors.
+fn changes(block: Block, before: &Mirror, after: &Mirror) -> Incoming {
+    let changes: Vec<ParamValue> = block
+        .table()
         .iter()
         .filter_map(|param| {
-            let value = patch.get(location.block, param)?;
-            (before.get(location.block, param) != Some(value)).then_some(ParamValue {
+            let value = after.get(block, param)?;
+            (before.get(block, param) != Some(value)).then_some(ParamValue {
                 block,
                 param: param.id,
                 value,
@@ -308,28 +361,84 @@ mod tests {
         }
     }
 
+    fn system(param: &'static str, value: u16) -> ParamValue {
+        ParamValue {
+            block: Block::System,
+            param,
+            value,
+        }
+    }
+
+    /// A mirror whose System Common has been read.
+    fn mirror_with_system() -> Mirror {
+        Mirror {
+            system: Some(SystemCommon::new()),
+            ..Mirror::default()
+        }
+    }
+
     #[test]
     fn writes_a_parameter_of_the_temporary_patch() {
         // MIDI Implementation, example 1, with value 3: REVERB SIZE.
         let size = param(Block::Reverb, "size");
         assert_eq!(
-            message(DeviceId::DEFAULT, Block::Reverb, size, 3),
+            message(DeviceId::DEFAULT, 0, Block::Reverb, size, 3),
             Some(hex("F0 41 10 00 00 16 12 10 00 04 02 03 67 F7"))
         );
-        assert_eq!(message(DeviceId::DEFAULT, Block::Reverb, size, 999), None);
+        assert_eq!(
+            message(DeviceId::DEFAULT, 0, Block::Reverb, size, 999),
+            None
+        );
     }
 
     #[test]
-    fn sets_the_audio_filter_with_its_cc_on_channel_1() {
+    fn writes_a_system_setting_to_system_common() {
+        let level = param(Block::System, "metronome_level");
+        assert_eq!(
+            message(DeviceId::DEFAULT, 0, Block::System, level, 5),
+            Some(hex("F0 41 10 00 00 16 12 01 00 00 20 05 5A F7"))
+        );
+        assert_eq!(message(DeviceId::DEFAULT, 0, Block::System, level, 8), None);
+    }
+
+    #[test]
+    fn sets_the_audio_filter_with_its_cc_on_the_synths_channel() {
         let resonance = param(Block::AudioFilter, "resonance");
         assert_eq!(
-            message(DeviceId::DEFAULT, Block::AudioFilter, resonance, 30),
+            message(DeviceId::DEFAULT, 0, Block::AudioFilter, resonance, 30),
             Some(vec![0xB0, 4, 30])
         );
         assert_eq!(
-            message(DeviceId::DEFAULT, Block::AudioFilter, resonance, 128),
+            message(DeviceId::DEFAULT, 2, Block::AudioFilter, resonance, 30),
+            Some(vec![0xB2, 4, 30])
+        );
+        assert_eq!(
+            message(DeviceId::DEFAULT, 0, Block::AudioFilter, resonance, 128),
             None
         );
+    }
+
+    #[test]
+    fn the_channel_is_the_synths_own_once_system_common_is_read() {
+        let mut mirror = Mirror::default();
+        assert_eq!(mirror.channel(), 0);
+        mirror = mirror_with_system();
+        assert!(mirror.set(Block::System, param(Block::System, "rx_tx_channel"), 5));
+        assert_eq!(mirror.channel(), 5);
+    }
+
+    #[test]
+    fn a_system_dt1_from_the_synth_changes_its_setting() {
+        let mut mirror = mirror_with_system();
+        let level = param(Block::System, "metronome_level");
+        let message = DataSet::new(DeviceId::DEFAULT, system::address(level), vec![4])
+            .unwrap()
+            .to_bytes();
+        assert_eq!(
+            incoming(&mut mirror, &message),
+            Incoming::Changed(vec![system("metronome_level", 4)])
+        );
+        assert_eq!(incoming(&mut mirror, &message), Incoming::Other);
     }
 
     #[test]
@@ -427,21 +536,33 @@ mod tests {
             .unwrap()
             .to_bytes();
         assert_eq!(incoming(&mut mirror, &patch_number), Incoming::PatchChanged);
+        // Also once System Common is read.
+        let mut mirror = mirror_with_system();
+        assert_eq!(incoming(&mut mirror, &patch_number), Incoming::PatchChanged);
     }
 
     #[test]
-    fn lists_every_parameter_of_the_patch_and_the_audio_filter() {
+    fn lists_every_value_it_knows() {
         let mut mirror = Mirror::default();
         assert!(mirror.set(Block::AudioFilter, param(Block::AudioFilter, "cutoff"), 127));
+        let count =
+            |blocks: &[Block]| -> usize { blocks.iter().map(|block| block.table().len()).sum() };
+        // Until System Common is read, its settings are unknown.
+        let known: Vec<Block> = Block::ALL
+            .into_iter()
+            .filter(|block| *block != Block::System)
+            .collect();
+        assert_eq!(mirror.values().len(), count(&known));
+        mirror.system = Some(SystemCommon::new());
         let all = mirror.values();
-        let count: usize = Block::ALL.iter().map(|block| block.table().len()).sum();
-        assert_eq!(all.len(), count);
+        assert_eq!(all.len(), count(&Block::ALL));
         assert!(all.contains(&ParamValue {
             block: Block::Lower,
             param: "filter_cutoff",
             value: 0,
         }));
         assert!(all.contains(&audio("cutoff", 127)));
+        assert!(all.contains(&system("d_beam_sens", 1)));
     }
 
     #[test]

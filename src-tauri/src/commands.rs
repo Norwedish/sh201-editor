@@ -380,26 +380,35 @@ impl Connection {
     pub fn emulator_panel_change(&self, block: Block, id: &str, value: u16) -> Result<(), String> {
         let param = params::lookup(block, id)
             .ok_or_else(|| format!("{block:?} has no parameter {id:?}"))?;
-        match block.patch_block() {
-            Some(patch_block) => self
-                .emulator
-                .panel_change(patch_block, param, value)
-                .map_err(|error| error.to_string()),
-            None => self
+        let out_of_range = || format!("{value} is out of range for {id}");
+        match (block, block.patch_block()) {
+            (Block::AudioFilter, _) => self
                 .emulator
                 .audio_filter_change(param, value)
                 .then_some(())
-                .ok_or_else(|| format!("{value} is out of range for {id}")),
+                .ok_or_else(out_of_range),
+            (Block::System, _) => self
+                .emulator
+                .system_change(param, value)
+                .then_some(())
+                .ok_or_else(out_of_range),
+            (_, Some(patch_block)) => self
+                .emulator
+                .panel_change(patch_block, param, value)
+                .map_err(|error| error.to_string()),
+            (_, None) => Err(format!("{block:?} is not on the emulated panel")),
         }
     }
 
-    /// A value in the emulator's temporary patch or audio filter, for the
-    /// smoke test.
+    /// A value in the emulator's temporary patch, audio filter or System
+    /// Common, for the smoke test.
     pub fn emulator_value(&self, block: Block, id: &str) -> Option<u16> {
         let param = params::lookup(block, id)?;
-        match block.patch_block() {
-            Some(patch_block) => self.emulator.value(patch_block, param),
-            None => self.emulator.audio_filter().get(param),
+        match (block, block.patch_block()) {
+            (Block::AudioFilter, _) => self.emulator.audio_filter().get(param),
+            (Block::System, _) => self.emulator.system().get(param),
+            (_, Some(patch_block)) => self.emulator.value(patch_block, param),
+            (_, None) => None,
         }
     }
 
@@ -718,6 +727,29 @@ mod tests {
         assert_eq!(Connection::block_info(Block::Common).len(), 19);
         assert_eq!(Connection::block_info(Block::ArpeggioCommon).len(), 7);
         assert_eq!(Connection::block_info(Block::AudioFilter).len(), 2);
+        assert_eq!(Connection::block_info(Block::System).len(), 25);
+    }
+
+    #[test]
+    fn a_system_setting_reaches_the_emulator_and_one_changed_there_is_published() {
+        let (connection, patches) = live_connection();
+        connection.connect(EMULATOR);
+        next_patch_update(&patches);
+        assert_eq!(
+            connection.set_param(Block::System, "metronome_level", 6),
+            Ok(())
+        );
+        wait_until(|| connection.emulator_value(Block::System, "metronome_level") == Some(6));
+        connection
+            .emulator_panel_change(Block::System, "d_beam_sens", 7)
+            .unwrap();
+        wait_until(|| {
+            connection.patch_values().contains(&ParamValue {
+                block: Block::System,
+                param: "d_beam_sens",
+                value: 7,
+            })
+        });
     }
 
     #[test]

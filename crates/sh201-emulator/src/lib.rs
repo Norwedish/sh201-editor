@@ -19,7 +19,7 @@ use sh201_core::audio_filter::{self, AudioFilter};
 use sh201_core::cc::{cc_for, cc_value};
 use sh201_core::map::{PatchBlock, PatchSlot, SYSTEM_COMMON, UserPatch, locate};
 use sh201_core::params::system::{self, SystemCommon};
-use sh201_core::params::{Param, address};
+use sh201_core::params::{Param, address, find};
 use sh201_core::patch::{Patch, PatchError};
 use sh201_core::sysex::{
     DataRequest, DataSet, DeviceId, IdentityReply, Message, ROLAND_ID, SH201_FAMILY, parse,
@@ -27,16 +27,14 @@ use sh201_core::sysex::{
 
 /// The software revision the hardware reported in session 1.
 pub const REVISION: [u8; 4] = [0x00, 0x03, 0x00, 0x00];
-/// MIDI channel 1, the channel the SH-201 sent its panel CCs on in hardware
-/// session 2.
-const CHANNEL: u8 = 0;
-/// A Control Change on the synth's channel.
-const CONTROL_CHANGE: u8 = 0xB0 | CHANNEL;
-/// A Program Change on the synth's channel.
-const PROGRAM_CHANGE: u8 = 0xC0 | CHANNEL;
+/// A Control Change; the synth's channel is added to it.
+const CONTROL_CHANGE: u8 = 0xB0;
+/// A Program Change; the synth's channel is added to it.
+const PROGRAM_CHANGE: u8 = 0xC0;
 /// Bank Select as the SH-201 sends it for a user patch (hardware session 2):
-/// MSB 87, LSB 0. The preset patches use LSB 64.
-const BANK_SELECT_USER: [[u8; 3]; 2] = [[CONTROL_CHANGE, 0x00, 87], [CONTROL_CHANGE, 0x20, 0]];
+/// MSB 87, LSB 0, as controller numbers and values. The preset patches use
+/// LSB 64.
+const BANK_SELECT_USER: [[u8; 2]; 2] = [[0x00, 87], [0x20, 0]];
 
 /// How the emulator behaves in time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -154,7 +152,7 @@ impl Emulator {
     /// (seen on the hardware on 2026-12-15). `None`, changing nothing, for
     /// another parameter or a value outside the range.
     pub fn audio_filter_change(&mut self, param: &Param, value: u16) -> Option<Vec<u8>> {
-        let message = audio_filter::message(CHANNEL, param, value)?;
+        let message = audio_filter::message(self.channel(), param, value)?;
         self.audio_filter.set(param, value);
         Some(message.to_vec())
     }
@@ -166,10 +164,11 @@ impl Emulator {
     pub fn choose_patch(&mut self, patch: UserPatch) -> Vec<Vec<u8>> {
         self.temporary = self.user[user_index(patch)].clone();
         let program = patch.number() - 1;
+        let channel = self.channel();
         BANK_SELECT_USER
             .iter()
-            .map(|message| message.to_vec())
-            .chain([vec![PROGRAM_CHANGE, program]])
+            .map(|[number, value]| vec![CONTROL_CHANGE | channel, *number, *value])
+            .chain([vec![PROGRAM_CHANGE | channel, program]])
             .collect()
     }
 
@@ -192,7 +191,7 @@ impl Emulator {
         self.temporary.set(block, param, value)?;
         if let Some(cc) = cc_for(block, param.id) {
             let value = cc_value(param, value).ok_or(out_of_range)?;
-            return Ok(vec![CONTROL_CHANGE, cc, value]);
+            return Ok(vec![CONTROL_CHANGE | self.channel(), cc, value]);
         }
         let data = param.encode(value).ok_or(out_of_range)?;
         let message = DataSet::new(
@@ -207,7 +206,9 @@ impl Emulator {
     /// Handles one complete message received at `at` (time since the start
     /// of the session) and returns the replies.
     pub fn receive(&mut self, at: Duration, bytes: &[u8]) -> Vec<Reply> {
-        if let [CONTROL_CHANGE, number, value] = *bytes {
+        if let [status, number, value] = *bytes
+            && status == CONTROL_CHANGE | self.channel()
+        {
             // Of the Control Changes, only the audio filter's are handled.
             self.audio_filter.control_change(number, value);
             return Vec::new();
@@ -233,6 +234,16 @@ impl Emulator {
             PatchSlot::Temporary => &mut self.temporary,
             PatchSlot::User(patch) => &mut self.user[user_index(patch)],
         }
+    }
+
+    /// The MIDI channel the synth listens and sends on: its Rx/Tx Channel, 0
+    /// to 15 for channels 1 to 16. Channel 1 at first, as in hardware
+    /// session 2.
+    fn channel(&self) -> u8 {
+        find(system::PARAMS, "rx_tx_channel")
+            .and_then(|param| self.system.get(param))
+            .and_then(|channel| u8::try_from(channel).ok())
+            .unwrap_or(0)
     }
 
     fn is_addressed(&self, device: DeviceId) -> bool {
@@ -600,6 +611,31 @@ mod tests {
         assert_eq!(parse(&bytes), Ok(Message::DataSet(expected)));
         assert_eq!(synth.system().get(level), Some(3));
         assert_eq!(synth.system_change(level, 8), None);
+    }
+
+    #[test]
+    fn listens_and_sends_on_its_own_channel() {
+        let mut synth = Emulator::new();
+        let channel = find(system::PARAMS, "rx_tx_channel").unwrap();
+        synth.system_change(channel, 2).unwrap();
+        let cutoff = audio_filter::target(2).unwrap();
+        synth.receive(Duration::ZERO, &[0xB0, 2, 10]);
+        assert_eq!(synth.audio_filter().get(cutoff), Some(0));
+        synth.receive(Duration::ZERO, &[0xB2, 2, 10]);
+        assert_eq!(synth.audio_filter().get(cutoff), Some(10));
+        assert_eq!(
+            synth.audio_filter_change(cutoff, 20),
+            Some(vec![0xB2, 2, 20])
+        );
+        let upper_cutoff = find(tone::PARAMS, "filter_cutoff").unwrap();
+        assert_eq!(
+            synth.panel_change(UPPER, upper_cutoff, 90),
+            Ok(vec![0xB2, 74, 90])
+        );
+        assert_eq!(
+            synth.choose_patch(UserPatch::new(1).unwrap()),
+            vec![vec![0xB2, 0x00, 87], vec![0xB2, 0x20, 0], vec![0xC2, 0]]
+        );
     }
 
     #[test]
