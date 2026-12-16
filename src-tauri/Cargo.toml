@@ -1,6 +1,6 @@
 [package]
 name = "sh201-editor"
-description = "The SH-201 editor app (Tauri). For now it hosts the frontend prototypes of Task 18."
+description = "The SH-201 editor app (Tauri): live editing, patches, and backup and restore of the user patches."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

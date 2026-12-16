@@ -102,6 +102,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: ShellCheck
-        run: shellcheck tools/hw-discovery.sh
+        run: shellcheck tools/hw-discovery.sh tools/check-version.sh
+      - name: Version check (the release workflow's)
+        run: bash tools/check-version.sh "v$(node -p "require('./package.json').version")"
       - name: Self-test (message builder and safety guard)
         run: bash tools/hw-discovery.sh --self-test

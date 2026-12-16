@@ -1,0 +1,122 @@
+name: Release
+
+# The installers (Task 26, docs/releasing.md): NSIS for Windows, and an
+# AppImage and a deb for Linux.
+# - A tag v* builds them and attaches them to a draft release, which the
+#   owner checks and publishes.
+# - Started by hand, the workflow only keeps them as workflow artifacts, so
+#   they can be tested before a tag.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Third-party actions are pinned to a commit.
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, 2026-12-10
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the USB setup helper
+        # The installer puts it next to the editor: tauri.installer.conf.json
+        # names it as an external binary, which Tauri expects under the
+        # target triple.
+        shell: bash
+        run: |
+          cargo build --release --locked -p usb-setup
+          mkdir -p src-tauri/binaries
+          cp target/release/sh201-usb-setup.exe src-tauri/binaries/sh201-usb-setup-x86_64-pc-windows-msvc.exe
+      - name: Build the installer
+        run: npx tauri build --config src-tauri/tauri.installer.conf.json -- --locked
+      - name: Name the installer
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          mkdir -p release
+          cp target/release/bundle/nsis/*-setup.exe "release/sh201-editor_${version}_x64-setup.exe"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: Linux packages
+    # Built on 24.04, so they run on 24.04 and newer (the owner's choice).
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      # Third-party actions are pinned to a commit.
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, 2026-12-10
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install system libraries
+        # ALSA for midir; WebKitGTK and the other libraries Tauri needs;
+        # patchelf for the AppImage, as Tauri's guide for GitHub lists it.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libwebkit2gtk-4.1-dev libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - run: npm ci
+      - name: Build the packages
+        run: npx tauri build -- --locked
+      - name: Name the packages
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          mkdir -p release
+          cp target/release/bundle/appimage/*.AppImage "release/sh201-editor_${version}_amd64.AppImage"
+          cp target/release/bundle/deb/*.deb "release/sh201-editor_${version}_amd64.deb"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-packages
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the version against the tag
+        run: bash tools/check-version.sh "$GITHUB_REF_NAME"
+      - uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --verify-tag \
+            --title "SH-201 Editor ${GITHUB_REF_NAME#v}" \
+            --notes-file docs/release-notes.md

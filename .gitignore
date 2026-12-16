@@ -11,6 +11,8 @@ e2e/screenshots/
 # Tauri
 src-tauri/target/
 src-tauri/gen/
+# The USB setup helper, copied here for the Windows installer (docs/releasing.md)
+src-tauri/binaries/
 
 # OS / editor
 .DS_Store
