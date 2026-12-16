@@ -81,7 +81,7 @@ Work starts on two tracks at once:
 - [x] Task 21: Front panel, tone sections (design approved on 2026-12-15: `docs/design/panel.md`; checked by the owner on Windows with the SH-201)
 - [x] Task 22: Front panel, patch and patch settings (keyboard, effects, EXT IN, arpeggio common, controllers)
 - [x] Task 22a: System settings (moved from V2 on 2026-12-15)
-- [ ] Task 22b: Patch bar: name, patch choice and WRITE (added on 2026-12-15)
+- [x] Task 22b: Patch bar: name, patch choice and WRITE (added on 2026-12-15)
 - [ ] Task 23: Backup and restore
 
 ### Checkpoint D

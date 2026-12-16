@@ -300,3 +300,16 @@ The logs stay local, in `captures/session-2/`.
   - a right click opens no menu;
   - F5, Ctrl+R, Ctrl+F and Ctrl+P do nothing;
   - the editor's zoom keys still work.
+
+## 2026-12-16: the patch bar on Windows (Task 22b)
+
+**Setup:** the owner's Windows PC, the SH-201 over WinUSB, and a Windows build of the editor at `8cb30cb`.
+
+- **At the start:** the synth was on PRESET D-8, "INIT PATCH", with Receive Program Change and Bank Select off. The patch keys were disabled under the warning.
+- **Choosing:** with both receive switches turned on in SYSTEM, the editor chose USER D-4, "Equi6 Seq", with Bank Select and a Program Change. The synth switched, and the editor read the new patch and showed its name. The owner turned the switches off again afterwards.
+- **Unsaved edits:** the confirmation came when another patch was chosen while the patch was EDITED.
+- **WRITE:**
+  - **Dialog:** it named the slot, USER D-4, and the patch it would replace.
+  - **Write:** two writes to USER D-4 stored the temporary patch, each checked by reading the slot back. The 22 DT1s went out 40 ms apart.
+  - **Content:** the owner had changed the upper tone's OSC pitches, and kept them in the slot on purpose.
+- **Not checked on its own:** renaming. The name's DT1 goes to the temporary patch like every other parameter.

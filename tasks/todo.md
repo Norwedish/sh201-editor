@@ -571,7 +571,7 @@ The setup and the undo themselves were tested with the owner in hardware session
   - **Bank Select and Program Change (hardware session 2):** CC 0 = 87, CC 32 = 0 for USER or 64 for PRESET, and Program Change 0–31 for A-1 to D-8.
   - **Presets:** they have no address of their own, so they are read through the temporary patch.
 
-**Status (2026-12-16):** built and tested against the emulator; the hardware check is next.
+**Status:** done. The owner checked it on Windows with the SH-201 on 2026-12-16; see `docs/hardware-findings.md`.
 - **Core:**
   - `program::PatchNumber`: a patch the synth can choose, with its Bank Select and Program Change;
   - `SystemCommon`'s current patch, which starts at USER A-1.
@@ -595,11 +595,9 @@ The setup and the undo themselves were tested with the owner in hardware session
 
 **Verification:**
 - [x] Integration tests against the emulator, and the smoke test.
-- [ ] On the hardware, with the owner's approval:
-  - choose a patch;
-  - WRITE to one user slot, whose original is restored afterwards.
-
-  Plan for the WRITE: the owner renames a user patch slightly and writes it to its own slot. A read after choosing it again shows the new name. Then the old name goes back by the same way, so the slot ends as it began.
+- [x] On the hardware (2026-12-16), the owner making each write:
+  - **Choosing:** the synth switched from PRESET D-8 to USER D-4, and the editor read the new patch.
+  - **WRITE:** the patch was written twice to USER D-4 and checked by reading the slot back. The owner kept the changed OSC pitches in the slot on purpose.
 
 **Dependencies:** Task 21
 **Files:** `crates/sh201-core/src/program.rs`, `crates/sh201-core/src/params/system.rs`, `crates/sh201-emulator/src/lib.rs`, `src-tauri/src/*`, `src/lib/patchBar.ts`, `src/lib/patchState.svelte.ts`, `src/lib/sections/{PatchBar,WriteDialog,Dialog}.svelte`, `e2e/specs/patch-bar.e2e.js`
