@@ -313,3 +313,20 @@ The logs stay local, in `captures/session-2/`.
   - **Write:** two writes to USER D-4 stored the temporary patch, each checked by reading the slot back. The 22 DT1s went out 40 ms apart.
   - **Content:** the owner had changed the upper tone's OSC pitches, and kept them in the slot on purpose.
 - **Not checked on its own:** renaming. The name's DT1 goes to the temporary patch like every other parameter.
+
+## 2026-12-16: backup in the editor on Windows (Task 23)
+
+**Setup:** the owner's Windows PC, the SH-201 over WinUSB, and a Windows build of the editor at `7a06599`.
+
+- **Backup:**
+  - **Time:** Back up now read the 32 user patches in about 17 s, as fast as the CLI tools (17.1 s in session 2).
+  - **File:** `SH-201 backup 2026-12-16 22-27-55.syx` in `Documents\SH-201 Editor\Backups`, which the editor created. It held 704 DT1 messages and 48,832 bytes, with the same size and layout as the CLI tools' `all-user-patches.syx`.
+- **Against the backup of 2026-12-14 17:44 (`captures/20261214-174458-linux`):**
+  - **Identical:** 26 of 32 slots, byte for byte.
+  - **Different:** A-4, A-7, B-8, D-4, D-6 and D-8. The owner confirmed saving all six since then. D-6 is now "ManMach.Seq"; D-4 holds the OSC pitches of Task 22b.
+- **The window:**
+  - **Progress:** the bar ran to 32 of 32, then "Saved as" named the file.
+  - **Open folder:** it opened the folder in Explorer.
+  - **Other file…:** it opened the Windows Open dialog. The backup of 2026-12-14 listed its 32 slots with their names.
+- **Monitor:** PrintWindow often missed the modal window and caught WebView2 halfway through a frame. The owner's own view was correct.
+- **Not checked yet:** a restore from the editor. The owner chose to do it later.

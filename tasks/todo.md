@@ -611,7 +611,7 @@ The setup and the undo themselves were tested with the owner in hardware session
   - a restore takes one from that folder's list, or any `.syx` through an Open dialog. That brings in `tauri-plugin-dialog`, which the owner approved;
   - a restore writes all 32 user patches, or only the ticked slots.
 
-**Status:** built. The owner's check on the hardware comes next.
+**Status:** built. The backup was checked on the hardware on 2026-12-16; the restore check comes later, by the owner's choice.
 - **Core:** `patch::user_patches_to_syx` and `user_patches_from_syx`.
   - A backup is one `.syx` of the 22 DT1s of each user patch.
   - Reading one refuses anything that is not a whole user patch, so a restore writes nothing unexpected. The backups of the CLI tools read the same way.
@@ -636,7 +636,8 @@ The setup and the undo themselves were tested with the owner in hardware session
 
 **Verification:**
 - [x] Integration tests against the emulator, and the smoke test.
-- [ ] On the hardware, with the owner's approval for each restore.
+- [x] **Backup on the hardware (2026-12-16):** 32 user patches in about 17 s. 26 slots were byte-identical to the backup of 2026-12-14, and the owner had saved the other six since. See `docs/hardware-findings.md`.
+- [ ] **Restore on the hardware,** with the owner's approval for each restore. Plan: first USER A-1, then all 32 from a fresh backup, followed by another backup that must be byte-identical to it.
 
 **Dependencies:** Tasks 10 and 19
 **Files:** `crates/sh201-core/src/patch.rs`, `src-tauri/src/{backup,session,commands,lib}.rs`, `src/lib/{Backup.svelte,backup.ts}`, `src/lib/sections/Dialog.svelte`, `e2e/specs/backup.e2e.js`
