@@ -693,6 +693,22 @@ The setup and the undo themselves were tested with the owner in hardware session
     - Started by hand, the workflow only keeps them as workflow artifacts, to test them before tagging.
     - It uses GitHub's own `gh`, not a new third-party action.
 
+**Status:** built. See `docs/releasing.md`.
+- **First test build (2026-12-16, run 49915290501):**
+  - **Windows:** the installer built in 6 minutes, 2.3 MB.
+  - **Linux:** the AppImage (82 MB) and the deb (3.7 MB) built in 5 minutes.
+  - **Release:** the draft-release job was skipped, as it should be without a tag.
+- **Next, the owner's checks:**
+  - **Windows:** install (no USB question expected, as this PC's port already runs WinUSB), uninstall with the undo, and install again with the setup question.
+  - **Linux:** the deb and the AppImage on the laptop.
+- **Helper:** `--check` exits with 7 when an SH-201 without a driver is plugged in.
+- **Windows:**
+  - NSIS only, installed per machine;
+  - `sh201-usb-setup.exe` next to the editor, as an external binary from `src-tauri/tauri.installer.conf.json`;
+  - `src-tauri/windows/hooks.nsh` offers the setup and the undo.
+- **Linux:** an AppImage and a deb, built on Ubuntu 24.04. Both build locally in WSL too.
+- **Workflow:** `.github/workflows/release.yml`, with `tools/check-version.sh` for the tag. CI checks on every push that the three versions agree.
+
 **Acceptance criteria:**
 - [ ] A tag produces installable artifacts for both platforms.
 - [ ] The Windows installer installs per machine, so only administrators can change the WinUSB helper. It offers the WinUSB setup when the SH-201 is connected, and the uninstaller offers the undo (`docs/design/winusb-setup.md`).
