@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Backup from "./lib/Backup.svelte";
   import Connection from "./lib/Connection.svelte";
   import Panel from "./lib/Panel.svelte";
   import ZoomControl from "./lib/ZoomControl.svelte";
@@ -8,6 +9,7 @@
   <h1>SH-201 <span>Editor</span></h1>
   <Connection />
   <div class="end">
+    <Backup />
     <ZoomControl />
     <nav class="jump" aria-label="Go to">
       <a href="#patch">Patch</a>

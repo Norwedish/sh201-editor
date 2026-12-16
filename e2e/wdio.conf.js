@@ -6,7 +6,7 @@
 // WebKitWebDriver (Debian/Ubuntu package webkitgtk-webdriver). Run with
 // `npm run e2e`; on a machine without a display, `xvfb-run -a npm run e2e`.
 
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
@@ -49,6 +49,8 @@ export const config = {
   },
 
   beforeSession: () => {
+    // Backups of the smoke test go to a fresh folder, not to the documents.
+    process.env.SH201_BACKUPS_DIR = mkdtempSync(path.join(os.tmpdir(), "sh201-backups-"));
     tauriDriver = spawn(path.join(os.homedir(), ".cargo", "bin", "tauri-driver"), [], {
       stdio: [null, process.stdout, process.stderr],
     });
@@ -64,7 +66,10 @@ export const config = {
     });
   },
 
-  afterSession: () => closeTauriDriver(),
+  afterSession: () => {
+    closeTauriDriver();
+    rmSync(process.env.SH201_BACKUPS_DIR, { recursive: true, force: true });
+  },
 };
 
 function closeTauriDriver() {

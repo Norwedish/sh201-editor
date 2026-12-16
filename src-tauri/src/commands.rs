@@ -45,8 +45,10 @@ const STORE_TIMEOUT: Duration = Duration::from_secs(20);
 /// The longest the name of a user patch may take to read.
 const NAME_TIMEOUT: Duration = Duration::from_secs(3);
 /// The longest one step of a backup or a restore may take: reading a patch,
-/// or writing one at a slow pace and reading it back.
-const STEP_TIMEOUT: Duration = Duration::from_secs(30);
+/// or writing one at the slowest pace allowed (21 pauses of 1 s and one of
+/// 5 s) and reading it back. A synth that stops answering ends the transfer
+/// sooner, as each read times out on its own.
+const STEP_TIMEOUT: Duration = Duration::from_secs(60);
 /// ALSA's port that sends back what it gets; it is never an SH-201.
 const MIDI_THROUGH: &str = "Midi Through";
 
@@ -864,8 +866,12 @@ pub fn patch_info(connection: State<'_, Connection>) -> Option<PatchInfoView> {
     connection.patch_info()
 }
 
-/// The editor's folder of backups, in the user's documents.
+/// The editor's folder of backups, in the user's documents, or the folder
+/// that `SH201_BACKUPS_DIR` names, as the smoke test does.
 fn backups_folder(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    if let Some(folder) = std::env::var_os("SH201_BACKUPS_DIR") {
+        return Ok(folder.into());
+    }
     app.path()
         .document_dir()
         .map(|documents| backup::folder(&documents))

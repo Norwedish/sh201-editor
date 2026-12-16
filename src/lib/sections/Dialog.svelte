@@ -5,6 +5,7 @@
     id,
     open,
     title,
+    wide = false,
     oncancel,
     children,
     buttons,
@@ -12,6 +13,8 @@
     id: string;
     open: boolean;
     title: string;
+    /** Room for more, such as the 32 slots of a backup. */
+    wide?: boolean;
     /** Escape, or the cancel button: the dialog closes only if the owner sets `open` to false. */
     oncancel: () => void;
     children: Snippet;
@@ -37,6 +40,7 @@
   bind:this={dialog}
   {id}
   class="dialog"
+  class:wide
   aria-labelledby="{id}-title"
   oncancel={(event) => {
     event.preventDefault();
@@ -58,6 +62,10 @@
     background: #1d1e20;
     box-shadow: 0 12px 40px #000;
     color: #e6e6e6;
+  }
+
+  .dialog.wide {
+    width: 780px;
   }
 
   .dialog::backdrop {
