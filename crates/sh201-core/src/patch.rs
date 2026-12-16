@@ -5,7 +5,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::address::Address;
-use crate::map::{PATCH_DATA_SIZE, PatchBlock, PatchSlot, locate};
+use crate::map::{PATCH_DATA_SIZE, PatchBlock, PatchSlot, UserPatch, locate};
 use crate::params::{Param, common, table};
 use crate::sysex::{DataSet, DeviceId, Message};
 
@@ -60,15 +60,19 @@ pub enum SyxPatchError {
     NotOnlyPatchData,
     /// The DT1 messages are not one complete patch for the slot.
     Patch(PatchError),
+    /// A backup holds a patch for a slot that a restore does not write, such
+    /// as the temporary patch.
+    OtherSlot(PatchSlot),
 }
 
 impl fmt::Display for SyxPatchError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotOnlyPatchData => {
-                write!(f, "the file holds more than one patch's DT1 messages")
+                write!(f, "the file holds more than the patches' DT1 messages")
             }
             Self::Patch(error) => write!(f, "{error}"),
+            Self::OtherSlot(slot) => write!(f, "the file holds a patch for {slot:?}"),
         }
     }
 }
@@ -191,19 +195,7 @@ impl Patch {
     /// file of a backup does, for example to restore it. A file with
     /// anything else in it is refused, so a restore writes nothing unexpected.
     pub fn from_syx(slot: PatchSlot, bytes: &[u8]) -> Result<Self, SyxPatchError> {
-        let contents = crate::syx::read(bytes);
-        if !contents.errors.is_empty() || contents.foreign > 0 || contents.stray_bytes > 0 {
-            return Err(SyxPatchError::NotOnlyPatchData);
-        }
-        let sets = contents
-            .messages
-            .iter()
-            .map(|message| match message {
-                Message::DataSet(set) => Ok(set),
-                _ => Err(SyxPatchError::NotOnlyPatchData),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        Self::from_messages(slot, sets).map_err(SyxPatchError::Patch)
+        Self::from_messages(slot, &only_data_sets(bytes)?).map_err(SyxPatchError::Patch)
     }
 
     /// Applies a DT1 message addressed to this patch in `slot`. The message
@@ -255,6 +247,47 @@ pub fn collect_patches<'a>(
     by_slot
         .into_iter()
         .map(|(slot, messages)| Ok((slot, Patch::from_messages(slot, messages)?)))
+        .collect()
+}
+
+/// Reads a backup: a `.syx` file of whole user patches, the 22 DT1 messages
+/// of each, as the editor saves them. A file with anything else in it is
+/// refused, so a restore writes nothing unexpected.
+pub fn user_patches_from_syx(bytes: &[u8]) -> Result<BTreeMap<UserPatch, Patch>, SyxPatchError> {
+    collect_patches(&only_data_sets(bytes)?)
+        .map_err(SyxPatchError::Patch)?
+        .into_iter()
+        .map(|(slot, patch)| match slot {
+            PatchSlot::User(user) => Ok((user, patch)),
+            other => Err(SyxPatchError::OtherSlot(other)),
+        })
+        .collect()
+}
+
+/// Writes user patches as a backup: the 22 DT1 messages of each, in the
+/// order of the slots.
+pub fn user_patches_to_syx(patches: &BTreeMap<UserPatch, Patch>, device: DeviceId) -> Vec<u8> {
+    let messages: Vec<Message> = patches
+        .iter()
+        .flat_map(|(user, patch)| patch.to_messages(PatchSlot::User(*user), device))
+        .map(Message::DataSet)
+        .collect();
+    crate::syx::write(&messages)
+}
+
+/// The DT1 messages of a `.syx` file that holds nothing else.
+fn only_data_sets(bytes: &[u8]) -> Result<Vec<DataSet>, SyxPatchError> {
+    let contents = crate::syx::read(bytes);
+    if !contents.errors.is_empty() || contents.foreign > 0 || contents.stray_bytes > 0 {
+        return Err(SyxPatchError::NotOnlyPatchData);
+    }
+    contents
+        .messages
+        .into_iter()
+        .map(|message| match message {
+            Message::DataSet(set) => Ok(set),
+            _ => Err(SyxPatchError::NotOnlyPatchData),
+        })
         .collect()
 }
 
@@ -427,6 +460,46 @@ mod tests {
         assert_eq!(patches.len(), 2);
         assert_eq!(patches[&user(1)], first);
         assert_eq!(patches[&user(2)], second);
+    }
+
+    fn backup() -> BTreeMap<UserPatch, Patch> {
+        let mut patches = BTreeMap::new();
+        patches.insert(UserPatch::new(1).unwrap(), sample_patch());
+        patches.insert(UserPatch::new(28).unwrap(), Patch::new());
+        patches
+    }
+
+    #[test]
+    fn a_backup_of_user_patches_reads_back() {
+        let bytes = user_patches_to_syx(&backup(), DeviceId::DEFAULT);
+        assert_eq!(bytes.len(), 2 * 1526);
+        assert_eq!(user_patches_from_syx(&bytes), Ok(backup()));
+    }
+
+    #[test]
+    fn a_backup_with_anything_else_is_refused() {
+        let mut stray = user_patches_to_syx(&backup(), DeviceId::DEFAULT);
+        stray.push(0x00);
+        assert_eq!(
+            user_patches_from_syx(&stray),
+            Err(SyxPatchError::NotOnlyPatchData)
+        );
+        let temporary: Vec<Message> = Patch::new()
+            .to_messages(PatchSlot::Temporary, DeviceId::DEFAULT)
+            .into_iter()
+            .map(Message::DataSet)
+            .collect();
+        assert_eq!(
+            user_patches_from_syx(&crate::syx::write(&temporary)),
+            Err(SyxPatchError::OtherSlot(PatchSlot::Temporary))
+        );
+        let mut incomplete = Patch::new().to_messages(user(3), DeviceId::DEFAULT);
+        incomplete.pop();
+        let incomplete: Vec<Message> = incomplete.into_iter().map(Message::DataSet).collect();
+        assert!(matches!(
+            user_patches_from_syx(&crate::syx::write(&incomplete)),
+            Err(SyxPatchError::Patch(PatchError::MissingBlock(_)))
+        ));
     }
 
     #[test]
