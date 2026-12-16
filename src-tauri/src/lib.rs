@@ -31,6 +31,8 @@ fn bench_done(app: AppHandle) {
 
 pub fn run() {
     let built = tauri::Builder::default()
+        // The Open dialog of a restore from any .syx file (Task 23).
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             bench_auto,
             bench_report,
