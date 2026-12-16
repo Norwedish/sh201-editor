@@ -571,19 +571,38 @@ The setup and the undo themselves were tested with the owner in hardware session
   - **Bank Select and Program Change (hardware session 2):** CC 0 = 87, CC 32 = 0 for USER or 64 for PRESET, and Program Change 0–31 for A-1 to D-8.
   - **Presets:** they have no address of their own, so they are read through the temporary patch.
 
+**Status (2026-12-16):** built and tested against the emulator; the hardware check is next.
+- **Core:**
+  - `program::PatchNumber`: a patch the synth can choose, with its Bank Select and Program Change;
+  - `SystemCommon`'s current patch, which starts at USER A-1.
+- **Emulator:** takes Bank Select and Program Change on its channel, only with its receive switches on. A patch chosen on its panel also sends the DT1 of the patch number.
+- **Session:** the editor's requests are commands to the session thread:
+  - **Renaming:** a DT1 of the 12-character name.
+  - **Choosing:** Bank Select and a Program Change, after which the session reads System Common and the patch again.
+  - **WRITE:** sends the queued changes, reads the temporary patch as the synth holds it, and writes its 22 blocks to the USER slot 40 ms apart. Then it reads the slot back to check it.
+  - **Name of a USER slot:** read with an RQ1 of its Common block.
+  - **After each read of the patch:** the session reports the name and the current patch.
+- **Patch bar:**
+  - the name, the current patch with EDITED, GROUP, BANK and NUMBER, and WRITE;
+  - with the receive switches off, the patch keys are disabled under a warning;
+  - choosing while EDITED asks first;
+  - the WRITE dialog chooses its USER slot, names the patch it replaces, and shows the outcome.
+
 **Acceptance criteria:**
-- [ ] Choosing a patch makes the emulator switch, and the editor reads the new patch.
-- [ ] WRITE cannot start without a confirmation. Afterwards the user slot holds the edited patch (emulator).
-- [ ] Preset patches cannot be overwritten.
+- [x] Choosing a patch makes the emulator switch, and the editor reads the new patch.
+- [x] WRITE cannot start without a confirmation. Afterwards the user slot holds the edited patch (emulator).
+- [x] Preset patches cannot be overwritten: WRITE can only choose a USER slot.
 
 **Verification:**
-- [ ] Integration tests against the emulator, and the smoke test.
+- [x] Integration tests against the emulator, and the smoke test.
 - [ ] On the hardware, with the owner's approval:
   - choose a patch;
-  - WRITE to one user slot, whose original is restored from the backup afterwards.
+  - WRITE to one user slot, whose original is restored afterwards.
+
+  Plan for the WRITE: the owner renames a user patch slightly and writes it to its own slot. A read after choosing it again shows the new name. Then the old name goes back by the same way, so the slot ends as it began.
 
 **Dependencies:** Task 21
-**Files:** `src-tauri/src/*`, `src/lib/PatchBar.*`, `crates/sh201-emulator/src/lib.rs`
+**Files:** `crates/sh201-core/src/program.rs`, `crates/sh201-core/src/params/system.rs`, `crates/sh201-emulator/src/lib.rs`, `src-tauri/src/*`, `src/lib/patchBar.ts`, `src/lib/patchState.svelte.ts`, `src/lib/sections/{PatchBar,WriteDialog,Dialog}.svelte`, `e2e/specs/patch-bar.e2e.js`
 **Scope:** M
 
 ### Task 23: Backup and restore

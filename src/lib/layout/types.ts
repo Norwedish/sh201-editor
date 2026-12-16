@@ -50,6 +50,11 @@ export interface Matrix {
   rows: { key: string; label: string }[];
 }
 
+/** The patch's name, the current patch with GROUP, BANK and NUMBER, and WRITE. */
+export interface PatchBar {
+  kind: "patchBar";
+}
+
 export interface Group {
   kind: "group";
   title?: string;
@@ -66,7 +71,7 @@ export interface Line {
   items: Item[];
 }
 
-export type Item = Control | Action | Matrix | Group | Column | Line;
+export type Item = Control | Action | Matrix | PatchBar | Group | Column | Line;
 
 export type Look = "white" | "dark" | "black" | "maroon";
 
@@ -95,7 +100,9 @@ export interface Area {
   rows: Row[];
 }
 
-function* walk(items: Item[]): Generator<Control | Action | Matrix> {
+type Leaf = Control | Action | Matrix | PatchBar;
+
+function* walk(items: Item[]): Generator<Leaf> {
   for (const item of items) {
     if (item.kind === "group" || item.kind === "col" || item.kind === "row") yield* walk(item.items);
     else yield item;
@@ -111,13 +118,15 @@ function* parts(area: Area): Generator<Section> {
   }
 }
 
-function leaves(area: Area): (Control | Action | Matrix)[] {
+function leaves(area: Area): Leaf[] {
   return [...parts(area)].flatMap((section) => [...walk(section.items)]);
 }
 
 /** Every control of an area, in order. A matrix's rows are not among them. */
 export function controls(area: Area): Control[] {
-  return leaves(area).filter((item): item is Control => item.kind !== "action" && item.kind !== "matrix");
+  return leaves(area).filter(
+    (item): item is Control => item.kind !== "action" && item.kind !== "matrix" && item.kind !== "patchBar",
+  );
 }
 
 /** Every one-off button of an area. */
@@ -128,7 +137,7 @@ export function actions(area: Area): Action[] {
 /** The keys of every parameter an area controls, in order, a matrix's rows included. */
 export function controlKeys(area: Area): string[] {
   return leaves(area).flatMap((item) => {
-    if (item.kind === "action") return [];
+    if (item.kind === "action" || item.kind === "patchBar") return [];
     if (item.kind === "matrix") return item.rows.map((row) => row.key);
     return [item.key];
   });
@@ -151,6 +160,7 @@ export const matrix = (label: string, ...rows: [key: string, label: string][]): 
   label,
   rows: rows.map(([key, rowLabel]) => ({ key, label: rowLabel })),
 });
+export const patchBar = (): PatchBar => ({ kind: "patchBar" });
 export const group = (title: string | undefined, ...items: Item[]): Group => ({ kind: "group", title, items });
 export const col = (...items: Item[]): Column => ({ kind: "col", items });
 export const row = (...items: Item[]): Line => ({ kind: "row", items });

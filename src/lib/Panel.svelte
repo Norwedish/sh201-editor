@@ -16,12 +16,16 @@
     blockInfo,
     keyOf,
     onPatchUpdate,
+    patchInfo,
     patchValues,
     setParam,
     splitKey,
     type Block,
     type ParamInfo,
+    type PatchUpdate,
   } from "./params";
+  import { isPatchKey } from "./patchBar";
+  import { patchState, resetPatchState } from "./patchState.svelte";
 
   /** The areas of the approved design that are built so far (Tasks 21, 22 and 22a). */
   const AREAS = [patchArea(), settingsArea(), toneArea("upper"), toneArea("lower"), systemArea()];
@@ -46,6 +50,7 @@
     const value = info ? clamp(wanted, info.min, info.max) : wanted;
     if (values.get(key) === value) return;
     values = new Map(values).set(key, value);
+    if (isPatchKey(key)) patchState.edited = true;
     setParam(splitKey(key), value).catch(() => {
       // Refused, for example while the connection changes. The next update
       // of the patch corrects the control.
@@ -55,7 +60,29 @@
   function status(update: StatusUpdate) {
     latest = newest(latest, update);
     // A new connection reads the patch again; until then nothing is known.
-    if (latest.status.state === "connecting") values = new Map();
+    if (latest.status.state === "connecting") {
+      values = new Map();
+      resetPatchState();
+    }
+  }
+
+  /** What an update of the patch means for the patch bar. */
+  function follow(update: PatchUpdate) {
+    switch (update.kind) {
+      case "loaded":
+        patchState.edited = false;
+        break;
+      case "info":
+        patchState.name = update.name;
+        patchState.current = update.current;
+        break;
+      case "changed":
+        if (update.values.some((value) => isPatchKey(keyOf(value)))) patchState.edited = true;
+        break;
+      case "unreadable":
+        resetPatchState();
+        break;
+    }
   }
 
   onMount(() => {
@@ -66,10 +93,14 @@
     connectionStatus().then(status);
     const stopPatch = onPatchUpdate((update) => {
       values = applyUpdate(values, update);
-      unreadable = update.kind === "unreadable";
+      if (update.kind !== "info") unreadable = update.kind === "unreadable";
+      follow(update);
     });
     patchValues().then((known) => {
       if (known.length > 0) values = applyUpdate(values, { kind: "loaded", values: known });
+    });
+    patchInfo().then((info) => {
+      if (info) follow({ kind: "info", ...info });
     });
     return () => {
       stopStatus.then((stop) => stop());

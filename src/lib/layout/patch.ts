@@ -1,8 +1,8 @@
-// The PATCH area (Task 22), as in the approved mockup
-// (docs/design/panel-mockup.html). Task 22b adds the patch's name, the
-// patch choice and WRITE.
+// The PATCH area (Tasks 22 and 22b), as in the approved mockup
+// (docs/design/panel-mockup.html): the patch bar with the name, the patch
+// choice and WRITE, and the keyboard.
 
-import { choice, keys, knob, section, type Area, type Getter } from "./types";
+import { choice, keys, knob, patchBar, section, type Area, type Getter } from "./types";
 
 const mode = (get: Getter) => get("common.keyboard_mode");
 const SINGLE = 0;
@@ -12,10 +12,11 @@ export function patchArea(): Area {
   return {
     id: "patch",
     title: "Patch",
-    sub: "keyboard",
+    sub: "name, choice and keyboard",
     rows: [
       {
         sections: [
+          section("Patch", "black", [patchBar()]),
           section("Keyboard", "black", [
             // The panel's DUAL/SPLIT button steps through the modes.
             choice("common.keyboard_mode", "Mode", { step: "press" }),
