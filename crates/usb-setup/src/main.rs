@@ -22,7 +22,8 @@ for each port. It never replaces a driver and touches no other device.
 
 Exit codes: 0 done, 1 wrong arguments, 2 done but Windows needs a restart,
 3 no SH-201 plugged in, 4 an SH-201 has another driver (left alone),
-5 administrator rights needed, 6 failed.";
+5 administrator rights needed, 6 failed, 7 (--check only) an SH-201 without
+a driver is plugged in, so the setup has work to do.";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

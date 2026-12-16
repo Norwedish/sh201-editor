@@ -45,7 +45,8 @@ impl UsbSetup {
             Some(Outcome::NotFound) => Self::NotFound,
             Some(Outcome::OtherDriver) => Self::OtherDriver,
             Some(Outcome::NeedsAdmin) => Self::NeedsAdmin,
-            Some(Outcome::Failed | Outcome::Usage) | None => Self::Failed,
+            // The setup never reports a setup still needed; only --check does.
+            Some(Outcome::Failed | Outcome::Usage | Outcome::SetupNeeded) | None => Self::Failed,
         }
     }
 }
@@ -100,8 +101,9 @@ mod tests {
         assert_eq!(UsbSetup::from_exit_code(4), UsbSetup::OtherDriver);
         assert_eq!(UsbSetup::from_exit_code(5), UsbSetup::NeedsAdmin);
         assert_eq!(UsbSetup::from_exit_code(6), UsbSetup::Failed);
-        // Wrong arguments, and a crash.
+        // Wrong arguments, a code that only --check gives, and a crash.
         assert_eq!(UsbSetup::from_exit_code(1), UsbSetup::Failed);
+        assert_eq!(UsbSetup::from_exit_code(7), UsbSetup::Failed);
         assert_eq!(UsbSetup::from_exit_code(0xC000_0005), UsbSetup::Failed);
     }
 

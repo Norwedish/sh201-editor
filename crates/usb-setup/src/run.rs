@@ -163,7 +163,7 @@ fn check() -> Outcome {
                         driver.description,
                         driver.inf_file
                     );
-                    Outcome::Done
+                    Outcome::SetupNeeded
                 }
                 Err(error) => failed("finding Windows' WinUSB driver", &error),
             },

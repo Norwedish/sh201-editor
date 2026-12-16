@@ -98,6 +98,9 @@ pub fn sentence(text: &str) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Outcome {
     Done,
+    /// Only from `--check`: an SH-201 without a driver is plugged in, so the
+    /// setup has work to do. The installer offers the setup only then.
+    SetupNeeded,
     /// Done, but Windows needs a restart to finish.
     NeedsRestart,
     /// No SH-201 is plugged in.
@@ -113,8 +116,9 @@ pub enum Outcome {
 
 impl Outcome {
     /// Every outcome, from best to worst.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Done,
+        Self::SetupNeeded,
         Self::NeedsRestart,
         Self::NotFound,
         Self::OtherDriver,
@@ -133,6 +137,7 @@ impl Outcome {
             Self::OtherDriver => 4,
             Self::NeedsAdmin => 5,
             Self::Failed => 6,
+            Self::SetupNeeded => 7,
         }
     }
 
@@ -240,7 +245,27 @@ mod tests {
             Outcome::OtherDriver.max(Outcome::NeedsAdmin),
             Outcome::NeedsAdmin
         );
-        assert_eq!(Outcome::ALL.map(Outcome::exit_code), [0, 2, 3, 4, 5, 6, 1]);
+        assert_eq!(
+            Outcome::ALL.map(Outcome::exit_code),
+            [0, 7, 2, 3, 4, 5, 6, 1]
+        );
+    }
+
+    #[test]
+    fn a_check_that_finds_an_sh201_without_a_driver_exits_with_7() {
+        // The installer offers the setup only then (Task 26).
+        assert_eq!(Outcome::SetupNeeded.exit_code(), 7);
+        assert_eq!(Outcome::from_exit_code(7), Some(Outcome::SetupNeeded));
+        // With another SH-201 already set up, a setup is still needed.
+        assert_eq!(
+            Outcome::Done.max(Outcome::SetupNeeded),
+            Outcome::SetupNeeded
+        );
+        // A problem with another SH-201 counts for more.
+        assert_eq!(
+            Outcome::SetupNeeded.max(Outcome::OtherDriver),
+            Outcome::OtherDriver
+        );
     }
 
     #[test]
