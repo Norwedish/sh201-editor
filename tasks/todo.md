@@ -611,15 +611,35 @@ The setup and the undo themselves were tested with the owner in hardware session
   - a restore takes one from that folder's list, or any `.syx` through an Open dialog. That brings in `tauri-plugin-dialog`, which the owner approved;
   - a restore writes all 32 user patches, or only the ticked slots.
 
+**Status:** built. The owner's check on the hardware comes next.
+- **Core:** `patch::user_patches_to_syx` and `user_patches_from_syx`.
+  - A backup is one `.syx` of the 22 DT1s of each user patch.
+  - Reading one refuses anything that is not a whole user patch, so a restore writes nothing unexpected. The backups of the CLI tools read the same way.
+- **Session:**
+  - A backup reads the 32 user patches, one RQ1 each.
+  - A restore writes the chosen patches at a pace (40 ms between messages and 250 ms between patches at first) and reads each back. It stops at the first slot that does not check out.
+  - Both report each step. WRITE shares their way of writing a slot.
+- **Backend:**
+  - `backup.rs` keeps the folder, lists it newest first, and saves without ever overwriting a file.
+  - The commands are `list_backups`, `back_up`, `backup_contents`, `restore` and `open_backups_folder`, with the `transfer-step` event.
+  - The smoke test sets `SH201_BACKUPS_DIR` to a temporary folder.
+- **BACKUP window:**
+  - Back up now, with a progress bar, and Open folder;
+  - the list of backups, the newest chosen at first, and Other file… (`tauri-plugin-dialog`);
+  - a check box per slot, named with the backup's patch, all ticked at first, with All and None;
+  - the two pauses;
+  - Restore N patches…, which asks for a confirmation that names the slots.
+
 **Acceptance criteria:**
-- [ ] Against the emulator, backup → restore → backup is byte-identical.
-- [ ] Restore cannot start without confirmation.
+- [x] Against the emulator, backup → restore → backup is byte-identical (a session test).
+- [x] Restore cannot start without confirmation.
 
 **Verification:**
-- [ ] An integration test, plus a manual hardware run at Checkpoint C or Task 28.
+- [x] Integration tests against the emulator, and the smoke test.
+- [ ] On the hardware, with the owner's approval for each restore.
 
 **Dependencies:** Tasks 10 and 19
-**Files:** `src-tauri/src/backup.rs`, `src/lib/Backup.*`, tests
+**Files:** `crates/sh201-core/src/patch.rs`, `src-tauri/src/{backup,session,commands,lib}.rs`, `src/lib/{Backup.svelte,backup.ts}`, `src/lib/sections/Dialog.svelte`, `e2e/specs/backup.e2e.js`
 **Scope:** M
 
 ### Checkpoint D

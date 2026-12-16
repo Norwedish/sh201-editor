@@ -100,6 +100,11 @@ The owner's choices of 2026-12-16, for Task 23. The approved mockup has no desig
   - **Backup:** it saves the 32 user patches as one `.syx` in a fixed folder, `Documents\SH-201 Editor\Backups`, with the date and time in the name. A button opens the folder.
   - **Restore:** it takes a backup from the list of that folder, or any other `.syx` through an Open dialog (`tauri-plugin-dialog`).
 - **Restore:** it writes all 32 user patches, or only the slots that are ticked. It asks for a confirmation first, paces its messages and reads each slot back.
+- **As built:**
+  - **Names:** a backup is called after its local date and time, such as `SH-201 backup 2026-12-16 21-50-03.syx`, so the list shows the newest first. The editor never overwrites a file.
+  - **Slots:** one check box per user slot, named with the patch that the backup holds for it, all ticked at first, with All and None. A slot that the file does not hold is greyed out.
+  - **Pace:** the pause between messages (40 ms at first) and between patches (250 ms) can be changed in the window, from 1 to 1000 ms and 1 to 5000 ms.
+  - **Stopping:** a restore stops at the first slot that does not read back as written, and says which one.
 
 ## The owner's decisions
 
