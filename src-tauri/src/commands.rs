@@ -5,18 +5,21 @@
 //! [`PATCH_EVENT`] event.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::time::Duration;
 
 use midi_transport::{MidiTransport, MidirTransport, TransportError};
 use serde::{Deserialize, Serialize};
-use sh201_core::map::UserPatch;
+use sh201_core::map::{PatchSlot, UserPatch};
 use sh201_core::params::Param;
 use tauri::{AppHandle, Manager, State};
 use usb_transport::UsbMidiTransport;
 use win_pnp::{DeviceNode, Driver};
 
+use sh201_core::program::{Group, PatchNumber};
+
 use crate::emulator::EmulatorHandle;
 use crate::params::{self, Block, ParamValue};
-use crate::session::{Session, SessionError, SessionEvent, Status, Timing};
+use crate::session::{PatchInfo, Session, SessionError, SessionEvent, Status, Timing};
 
 /// The event that carries each [`StatusUpdate`] to the frontend.
 pub const STATUS_EVENT: &str = "connection-status";
@@ -28,6 +31,11 @@ const USB_LABEL: &str = "SH-201 (USB)";
 const EMULATOR: &str = "emulator";
 const EMULATOR_LABEL: &str = "Emulator (no hardware)";
 const MIDI_PREFIX: &str = "midi:";
+/// The longest a WRITE may take: it sends the queued writes, reads the
+/// patch, writes 22 blocks 40 ms apart and reads the slot back.
+const STORE_TIMEOUT: Duration = Duration::from_secs(20);
+/// The longest the name of a user patch may take to read.
+const NAME_TIMEOUT: Duration = Duration::from_secs(3);
 /// ALSA's port that sends back what it gets; it is never an SH-201.
 const MIDI_THROUGH: &str = "Midi Through";
 
@@ -117,10 +125,78 @@ impl Board {
 pub enum PatchUpdate {
     /// The patch was read: every value.
     Loaded { values: Vec<ParamValue> },
+    /// The patch's name and the current patch, after each read.
+    Info(PatchInfoView),
     /// The patch could not be read.
     Unreadable,
     /// The synth changed these values.
     Changed { values: Vec<ParamValue> },
+}
+
+/// The two groups of patches, as the frontend names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PatchGroup {
+    Preset,
+    User,
+}
+
+impl PatchGroup {
+    fn of(group: Group) -> Self {
+        match group {
+            Group::Preset => Self::Preset,
+            Group::User => Self::User,
+        }
+    }
+
+    fn group(self) -> Group {
+        match self {
+            Self::Preset => Group::Preset,
+            Self::User => Group::User,
+        }
+    }
+}
+
+/// A patch the synth can choose, as the frontend names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PatchChoice {
+    pub group: PatchGroup,
+    /// 0–3 for A–D.
+    pub bank: u8,
+    /// 1–8.
+    pub number: u8,
+}
+
+impl PatchChoice {
+    fn of(patch: PatchNumber) -> Self {
+        Self {
+            group: PatchGroup::of(patch.group()),
+            bank: patch.bank(),
+            number: patch.number(),
+        }
+    }
+
+    fn patch(self) -> Option<PatchNumber> {
+        PatchNumber::new(self.group.group(), self.bank, self.number)
+    }
+}
+
+/// The temporary patch's name and the current patch, for the patch bar.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PatchInfoView {
+    pub name: String,
+    pub current: Option<PatchChoice>,
+}
+
+impl PatchInfoView {
+    fn of(info: PatchInfo) -> Self {
+        Self {
+            name: info.name,
+            current: info.current.map(PatchChoice::of),
+        }
+    }
 }
 
 /// A parameter, as the frontend names it.
@@ -159,10 +235,11 @@ impl ParamInfo {
     }
 }
 
-/// The values the editor knows of the temporary patch, and where its
-/// changes go.
+/// The values the editor knows of the temporary patch, its name and the
+/// current patch, and where their changes go.
 struct PatchBoard {
     values: Mutex<Vec<ParamValue>>,
+    info: Mutex<Option<PatchInfoView>>,
     publish: Box<dyn Fn(&PatchUpdate) + Send + Sync>,
 }
 
@@ -172,7 +249,11 @@ impl PatchBoard {
             let mut values = lock(&self.values);
             match &update {
                 PatchUpdate::Loaded { values: all } => values.clone_from(all),
-                PatchUpdate::Unreadable => values.clear(),
+                PatchUpdate::Info(info) => *lock(&self.info) = Some(info.clone()),
+                PatchUpdate::Unreadable => {
+                    values.clear();
+                    *lock(&self.info) = None;
+                }
                 PatchUpdate::Changed { values: changed } => {
                     for value in changed {
                         remember(&mut values, *value);
@@ -188,12 +269,24 @@ impl PatchBoard {
         remember(&mut lock(&self.values), value);
     }
 
+    /// Remembers a name the editor gave the patch itself.
+    fn rename(&self, name: &str) {
+        if let Some(info) = lock(&self.info).as_mut() {
+            info.name = name.to_string();
+        }
+    }
+
     fn clear(&self) {
         lock(&self.values).clear();
+        *lock(&self.info) = None;
     }
 
     fn values(&self) -> Vec<ParamValue> {
         lock(&self.values).clone()
+    }
+
+    fn info(&self) -> Option<PatchInfoView> {
+        lock(&self.info).clone()
     }
 }
 
@@ -231,6 +324,7 @@ impl Connection {
             }),
             patch: Arc::new(PatchBoard {
                 values: Mutex::new(Vec::new()),
+                info: Mutex::new(None),
                 publish: Box::new(publish_patch),
             }),
             emulator: EmulatorHandle::default(),
@@ -293,6 +387,9 @@ impl Connection {
                         board.set(status);
                     }
                     SessionEvent::Patch(values) => patch.publish(PatchUpdate::Loaded { values }),
+                    SessionEvent::PatchInfo(info) => {
+                        patch.publish(PatchUpdate::Info(PatchInfoView::of(info)));
+                    }
                     SessionEvent::PatchUnreadable => patch.publish(PatchUpdate::Unreadable),
                     SessionEvent::Changed(values) => {
                         patch.publish(PatchUpdate::Changed { values });
@@ -340,13 +437,7 @@ impl Connection {
     pub fn set_param(&self, block: Block, id: &str, value: u16) -> Result<(), String> {
         let param = params::lookup(block, id)
             .ok_or_else(|| format!("{block:?} has no parameter {id:?}"))?;
-        let session = match self.session.try_lock() {
-            Ok(session) => session,
-            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
-            Err(TryLockError::WouldBlock) => return Err("the connection is changing".to_string()),
-        };
-        let session = session.as_ref().ok_or("not connected")?;
-        if !session.set(block, param, value) {
+        if !self.with_session(|session| session.set(block, param, value))? {
             return Err(format!("{value} does not fit {id}, or the session ended"));
         }
         self.patch.remember(ParamValue {
@@ -355,6 +446,67 @@ impl Connection {
             value,
         });
         Ok(())
+    }
+
+    /// Renames the temporary patch: printable ASCII, at most 12 characters.
+    pub fn set_patch_name(&self, name: &str) -> Result<(), String> {
+        if !self.with_session(|session| session.set_name(name))? {
+            return Err(format!(
+                "{name:?} is not a name of at most 12 printable ASCII characters, or the session ended"
+            ));
+        }
+        self.patch.rename(name);
+        Ok(())
+    }
+
+    /// Chooses a patch on the synth with Bank Select and a Program Change.
+    /// The editor then reads it.
+    pub fn choose_patch(&self, choice: PatchChoice) -> Result<(), String> {
+        let patch = choice
+            .patch()
+            .ok_or_else(|| format!("there is no patch {choice:?}"))?;
+        if self.with_session(|session| session.choose(patch))? {
+            Ok(())
+        } else {
+            Err("the session ended".to_string())
+        }
+    }
+
+    /// Stores the temporary patch in user slot `bank` (0–3 for A–D),
+    /// `number` (1–8), and checks it by reading it back. This takes a few
+    /// seconds, so it is called off the main thread.
+    pub fn write_patch(&self, bank: u8, number: u8) -> Result<(), String> {
+        let slot = user_slot(bank, number)?;
+        let answer = self.with_session(|session| session.store(slot))?;
+        match answer.recv_timeout(STORE_TIMEOUT) {
+            Ok(stored) => stored.map_err(|error| error.to_string()),
+            Err(_) => Err("the SH-201 did not finish the write".to_string()),
+        }
+    }
+
+    /// The name of the patch in user slot `bank`, `number`, read from the
+    /// synth; `None` if it did not answer.
+    pub fn user_patch_name(&self, bank: u8, number: u8) -> Result<Option<String>, String> {
+        let slot = user_slot(bank, number)?;
+        let answer = self.with_session(|session| session.read_name(slot))?;
+        Ok(answer.recv_timeout(NAME_TIMEOUT).ok().flatten())
+    }
+
+    /// The temporary patch's name and the current patch, once read.
+    pub fn patch_info(&self) -> Option<PatchInfoView> {
+        self.patch.info()
+    }
+
+    /// Runs `work` with the session. It never waits for a connection attempt
+    /// to finish, because the frontend calls on the main thread.
+    fn with_session<T>(&self, work: impl FnOnce(&Session) -> T) -> Result<T, String> {
+        let session = match self.session.try_lock() {
+            Ok(session) => session,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return Err("the connection is changing".to_string()),
+        };
+        let session = session.as_ref().ok_or("not connected")?;
+        Ok(work(session))
     }
 
     /// The values the editor knows of the temporary patch.
@@ -426,6 +578,25 @@ impl Connection {
         Ok(())
     }
 
+    /// The name of user patch `number` (1–32) in the emulator, for the smoke
+    /// test.
+    pub fn emulator_user_patch_name(&self, number: u8) -> Option<String> {
+        let patch = UserPatch::new(number)?;
+        Some(self.emulator.patch(PatchSlot::User(patch)).name())
+    }
+
+    /// Names user patch `number` (1–32) in the emulator, to set up the smoke
+    /// test.
+    pub fn emulator_name_user_patch(&self, number: u8, name: &str) -> Result<(), String> {
+        let slot = PatchSlot::User(
+            UserPatch::new(number).ok_or_else(|| format!("no user patch {number}"))?,
+        );
+        let mut patch = self.emulator.patch(slot);
+        patch.set_name(name).map_err(|error| error.to_string())?;
+        self.emulator.set_patch(slot, patch);
+        Ok(())
+    }
+
     fn open(&self, target: &Target) -> Result<Box<dyn MidiTransport + Send>, SessionError> {
         Ok(match target {
             Target::Usb => Box::new(UsbMidiTransport::open().map_err(|error| match error {
@@ -470,6 +641,13 @@ fn diagnose(nodes: &[DeviceNode]) -> SessionError {
         .iter()
         .find_map(|node| node.problem)
         .map_or(SessionError::UsbNotFound, SessionError::UsbDeviceProblem)
+}
+
+/// The user slot in `bank` (0–3 for A–D) with `number` (1–8).
+fn user_slot(bank: u8, number: u8) -> Result<UserPatch, String> {
+    PatchNumber::new(Group::User, bank, number)
+        .and_then(PatchNumber::user)
+        .ok_or_else(|| format!("there is no user patch in bank {bank}, number {number}"))
 }
 
 /// The emulator is offered in debug builds, or when `SH201_EMULATOR` is set.
@@ -538,6 +716,43 @@ pub fn set_param(
     connection.set_param(block, &param, value)
 }
 
+/// The patch name was edited. Called for every keystroke; the session sends
+/// the newest name, paced.
+#[tauri::command]
+pub fn set_patch_name(connection: State<'_, Connection>, name: String) -> Result<(), String> {
+    connection.set_patch_name(&name)
+}
+
+/// GROUP, BANK or NUMBER was pressed: choose that patch on the synth.
+#[tauri::command]
+pub fn choose_patch(connection: State<'_, Connection>, patch: PatchChoice) -> Result<(), String> {
+    connection.choose_patch(patch)
+}
+
+/// WRITE, after the confirmation: store the temporary patch in a user slot.
+#[tauri::command]
+pub async fn write_patch(app: AppHandle, bank: u8, number: u8) -> Result<(), String> {
+    blocking(app, move |connection| connection.write_patch(bank, number)).await?
+}
+
+/// The name of the patch in a user slot, for the WRITE confirmation.
+#[tauri::command]
+pub async fn user_patch_name(
+    app: AppHandle,
+    bank: u8,
+    number: u8,
+) -> Result<Option<String>, String> {
+    blocking(app, move |connection| {
+        connection.user_patch_name(bank, number)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub fn patch_info(connection: State<'_, Connection>) -> Option<PatchInfoView> {
+    connection.patch_info()
+}
+
 #[tauri::command]
 pub fn param_info(params: Vec<ParamKey>) -> Vec<ParamInfo> {
     Connection::param_info(&params)
@@ -568,6 +783,22 @@ pub fn emulator_panel_change(
 #[tauri::command]
 pub fn emulator_choose_patch(connection: State<'_, Connection>, number: u8) -> Result<(), String> {
     connection.emulator_choose_patch(number)
+}
+
+/// For the smoke test: the name of a user patch in the emulator.
+#[tauri::command]
+pub fn emulator_user_patch_name(connection: State<'_, Connection>, number: u8) -> Option<String> {
+    connection.emulator_user_patch_name(number)
+}
+
+/// For the smoke test: name a user patch in the emulator.
+#[tauri::command]
+pub fn emulator_name_user_patch(
+    connection: State<'_, Connection>,
+    number: u8,
+    name: String,
+) -> Result<(), String> {
+    connection.emulator_name_user_patch(number, &name)
 }
 
 /// For the smoke test: a value in the emulator's temporary patch.
@@ -679,11 +910,95 @@ mod tests {
         );
     }
 
+    /// Waits for the patch that a connection reads, and the info after it.
+    fn settle(patches: &Receiver<PatchUpdate>) -> PatchInfoView {
+        assert!(matches!(
+            next_patch_update(patches),
+            PatchUpdate::Loaded { .. }
+        ));
+        match next_patch_update(patches) {
+            PatchUpdate::Info(info) => info,
+            other => panic!("no info after the patch: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn publishes_the_name_and_the_current_patch_after_the_patch() {
+        let (connection, patches) = live_connection();
+        connection.connect(EMULATOR);
+        let info = settle(&patches);
+        assert_eq!(
+            info.current,
+            Some(PatchChoice {
+                group: PatchGroup::User,
+                bank: 0,
+                number: 1,
+            })
+        );
+        assert_eq!(connection.patch_info(), Some(info));
+    }
+
+    #[test]
+    fn renames_the_temporary_patch() {
+        let (connection, patches) = live_connection();
+        connection.connect(EMULATOR);
+        settle(&patches);
+        assert_eq!(connection.set_patch_name("New Name"), Ok(()));
+        wait_until(|| {
+            connection
+                .emulator
+                .patch(sh201_core::map::PatchSlot::Temporary)
+                .name()
+                == "New Name"
+        });
+        assert_eq!(
+            connection.patch_info().map(|info| info.name),
+            Some("New Name".to_string())
+        );
+        assert!(connection.set_patch_name("Ünïcode").is_err());
+    }
+
+    #[test]
+    fn chooses_only_a_patch_that_exists() {
+        let (connection, patches) = live_connection();
+        connection.connect(EMULATOR);
+        settle(&patches);
+        let choice = |bank, number| PatchChoice {
+            group: PatchGroup::Preset,
+            bank,
+            number,
+        };
+        assert!(connection.choose_patch(choice(4, 1)).is_err());
+        assert_eq!(connection.choose_patch(choice(3, 8)), Ok(()));
+    }
+
+    #[test]
+    fn writes_the_patch_to_a_user_slot_and_reads_its_name() {
+        let (connection, patches) = live_connection();
+        connection.connect(EMULATOR);
+        settle(&patches);
+        connection
+            .set_param(Block::Upper, "filter_cutoff", 77)
+            .unwrap();
+        connection.set_patch_name("Written").unwrap();
+        // USER C-8 is user patch 24.
+        assert_eq!(connection.write_patch(2, 8), Ok(()));
+        assert_eq!(
+            connection.emulator_user_patch_name(24),
+            Some("Written".to_string())
+        );
+        assert_eq!(
+            connection.user_patch_name(2, 8),
+            Ok(Some("Written".to_string()))
+        );
+        assert!(connection.write_patch(4, 1).is_err());
+    }
+
     #[test]
     fn a_control_moved_on_the_emulator_is_published() {
         let (connection, patches) = live_connection();
         connection.connect(EMULATOR);
-        next_patch_update(&patches);
+        settle(&patches);
         connection
             .emulator_panel_change(Block::Upper, "filter_resonance", 100)
             .unwrap();

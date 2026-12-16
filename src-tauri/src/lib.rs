@@ -40,6 +40,11 @@ pub fn run() {
             commands::connection_status,
             commands::unplug_emulator,
             commands::set_param,
+            commands::set_patch_name,
+            commands::choose_patch,
+            commands::write_patch,
+            commands::user_patch_name,
+            commands::patch_info,
             commands::param_info,
             commands::block_info,
             commands::patch_values,
@@ -47,6 +52,8 @@ pub fn run() {
             commands::emulator_choose_patch,
             commands::emulator_value,
             commands::emulator_ignore_system,
+            commands::emulator_user_patch_name,
+            commands::emulator_name_user_patch,
             setup::set_up_usb,
         ])
         .build(tauri::generate_context!());

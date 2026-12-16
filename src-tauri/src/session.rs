@@ -1,7 +1,8 @@
 //! The device session: it checks that a transport leads to an SH-201, then
-//! runs the connection in a thread until it ends. The thread sets the audio
-//! filter, reads the temporary patch, sends the editor's parameter changes,
-//! paced, and reports what the synth changes (Tasks 20 and 22).
+//! runs the connection in a thread until it ends. The thread reads System
+//! Common, sets the audio filter, reads the temporary patch, sends the
+//! editor's changes, paced, chooses and stores patches, and reports what the
+//! synth changes (Tasks 20 to 22b).
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
@@ -12,11 +13,12 @@ use std::time::{Duration, Instant};
 use midi_transport::{MidiTransport, TransportError};
 use serde::Serialize;
 use sh201_core::map::{
-    PATCH_SPAN, PatchBlock, PatchSlot, SYSTEM_COMMON, SYSTEM_COMMON_SIZE, locate,
+    PATCH_SPAN, PatchBlock, PatchSlot, SYSTEM_COMMON, SYSTEM_COMMON_SIZE, UserPatch, locate,
 };
-use sh201_core::params::Param;
 use sh201_core::params::system::SystemCommon;
+use sh201_core::params::{Param, common};
 use sh201_core::patch::Patch;
+use sh201_core::program::PatchNumber;
 use sh201_core::sysex::{
     DataRequest, DataSet, DeviceId, IdentityReply, Message, identity_request, parse,
 };
@@ -44,13 +46,16 @@ pub struct Timing {
     /// apart (hardware session 2), and took whole blocks 40 ms apart in the
     /// restores of part C.
     pub write_gap: Duration,
-    /// How long to wait for the 22 blocks of the temporary patch.
+    /// How long to wait for the 22 blocks of a patch.
     pub patch_timeout: Duration,
-    /// How long to wait for System Common, a single block.
-    pub system_timeout: Duration,
+    /// How long to wait for a single block, such as System Common.
+    pub block_timeout: Duration,
     /// How long to wait after the synth reports another patch before it is
     /// read, so that the messages of one patch change lead to one read.
     pub reread_delay: Duration,
+    /// Time between the 22 DT1s that store a patch in a user slot: the pace
+    /// of the restores in hardware session 2, part C.
+    pub store_gap: Duration,
 }
 
 impl Default for Timing {
@@ -58,8 +63,9 @@ impl Default for Timing {
         Self {
             write_gap: Duration::from_millis(20),
             patch_timeout: Duration::from_secs(3),
-            system_timeout: Duration::from_secs(1),
+            block_timeout: Duration::from_secs(1),
             reread_delay: Duration::from_millis(100),
+            store_gap: Duration::from_millis(40),
         }
     }
 }
@@ -71,12 +77,44 @@ pub enum SessionEvent {
     Status(Status),
     /// The temporary patch was read: every value of the patch, and of the
     /// audio filter as the editor set it. The patch is read when the session
-    /// starts, and again when another patch is chosen on the synth.
+    /// starts, and again when another patch is chosen.
     Patch(Vec<ParamValue>),
+    /// The temporary patch's name and the current patch, after each
+    /// [`SessionEvent::Patch`].
+    PatchInfo(PatchInfo),
     /// The temporary patch could not be read.
     PatchUnreadable,
     /// Parameters changed on the synth.
     Changed(Vec<ParamValue>),
+}
+
+/// What the patch bar shows of the temporary patch.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PatchInfo {
+    pub name: String,
+    /// The patch the synth has chosen, once System Common has been read.
+    pub current: Option<PatchNumber>,
+}
+
+/// Why a WRITE did not store the patch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoreError {
+    /// The temporary patch, or the user slot afterwards, could not be read.
+    Unreadable,
+    /// The user slot reads back otherwise than it was written.
+    Mismatch,
+    /// The session ended first.
+    Stopped,
+}
+
+impl fmt::Display for StoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Unreadable => "the patch could not be read from the SH-201",
+            Self::Mismatch => "the user slot does not hold what was written",
+            Self::Stopped => "the connection ended",
+        })
+    }
 }
 
 /// What the UI shows about the connection.
@@ -224,11 +262,21 @@ struct Write {
     value: u16,
 }
 
+/// What the editor asks of the session thread.
+enum Command {
+    Set(Write),
+    /// The temporary patch's name, which fits.
+    Name(String),
+    Choose(PatchNumber),
+    Store(UserPatch, Sender<Result<(), StoreError>>),
+    ReadName(UserPatch, Sender<Option<String>>),
+}
+
 /// A connected session: a thread that owns the transport, sends the
 /// editor's parameter changes and reports what happens on the synth.
 pub struct Session {
     /// Dropping it tells the thread to stop.
-    writes: Option<Sender<Write>>,
+    commands: Option<Sender<Command>>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -251,13 +299,13 @@ impl Session {
             device_id: reply.device.value(),
             revision: reply.revision,
         }));
-        let (writes, queued) = mpsc::channel();
+        let (commands, queued) = mpsc::channel();
         let device = reply.device;
         let thread = std::thread::spawn(move || {
             Live::new(transport, device, timing).run(&queued, &report);
         });
         Ok(Self {
-            writes: Some(writes),
+            commands: Some(commands),
             thread: Some(thread),
         })
     }
@@ -267,17 +315,48 @@ impl Session {
     /// Returns `false` if the value is outside the parameter's range, or the
     /// session has ended.
     pub fn set(&self, block: Block, param: &'static Param, value: u16) -> bool {
-        if param.encode(value).is_none() {
-            return false;
-        }
-        let write = Write {
-            block,
-            param,
-            value,
-        };
-        self.writes
+        param.encode(value).is_some()
+            && self.send(Command::Set(Write {
+                block,
+                param,
+                value,
+            }))
+    }
+
+    /// Renames the temporary patch. Returns `false` for a name that is not
+    /// printable ASCII of at most 12 characters, or when the session has
+    /// ended.
+    pub fn set_name(&self, name: &str) -> bool {
+        common::encode_name(name).is_ok() && self.send(Command::Name(name.to_string()))
+    }
+
+    /// Chooses a patch on the synth with Bank Select and a Program Change,
+    /// then reads System Common and the patch again. The synth follows only
+    /// while its Receive Program Change and Receive Bank Select are on.
+    pub fn choose(&self, patch: PatchNumber) -> bool {
+        self.send(Command::Choose(patch))
+    }
+
+    /// Stores the temporary patch, as the synth holds it, in a user slot,
+    /// and reads the slot back to check it. The answer comes when that is
+    /// done; none comes if the session ends.
+    pub fn store(&self, slot: UserPatch) -> Receiver<Result<(), StoreError>> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Command::Store(slot, reply));
+        answer
+    }
+
+    /// The name of the patch in a user slot, read from the synth.
+    pub fn read_name(&self, slot: UserPatch) -> Receiver<Option<String>> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Command::ReadName(slot, reply));
+        answer
+    }
+
+    fn send(&self, command: Command) -> bool {
+        self.commands
             .as_ref()
-            .is_some_and(|writes| writes.send(write).is_ok())
+            .is_some_and(|commands| commands.send(command).is_ok())
     }
 
     /// Ends the session and closes the transport. Once this returns, nothing
@@ -296,7 +375,7 @@ impl Session {
 
     fn shutdown(&mut self) {
         // Dropping the sender tells the thread to stop.
-        drop(self.writes.take());
+        drop(self.commands.take());
         if let Some(thread) = self.thread.take() {
             let _ignored = thread.join();
         }
@@ -337,9 +416,11 @@ struct Live {
     pending: Pending,
     /// Messages that arrived while the patch was being read.
     held: VecDeque<Vec<u8>>,
+    /// Choices, stores and name reads, which the main loop runs in turn.
+    jobs: VecDeque<Command>,
     last_write: Option<Instant>,
-    /// When to read the temporary patch again, after the synth reported
-    /// another patch.
+    /// When to read System Common and the temporary patch again, after
+    /// another patch was chosen.
     reread_at: Option<Instant>,
 }
 
@@ -352,13 +433,14 @@ impl Live {
             mirror: Mirror::default(),
             pending: Pending::default(),
             held: VecDeque::new(),
+            jobs: VecDeque::new(),
             last_write: None,
             reread_at: None,
         }
     }
 
-    fn run(mut self, writes: &Receiver<Write>, report: &impl Fn(SessionEvent)) {
-        if let Err(error) = self.serve(writes, report) {
+    fn run(mut self, commands: &Receiver<Command>, report: &impl Fn(SessionEvent)) {
+        if let Err(error) = self.serve(commands, report) {
             report(SessionEvent::Status(
                 SessionError::Transport(error).status(),
             ));
@@ -368,23 +450,28 @@ impl Live {
     /// Runs until the session is stopped, or the transport fails.
     fn serve(
         &mut self,
-        writes: &Receiver<Write>,
+        commands: &Receiver<Command>,
         report: &impl Fn(SessionEvent),
     ) -> Result<(), TransportError> {
         // System Common first: it holds the channel for the audio filter's
         // Control Changes.
-        if !self.read_system(writes)? {
+        if !self.read_system(commands)? {
             return Ok(());
         }
         self.set_audio_filter();
-        if !self.read_patch(writes, report)? {
+        if !self.read_patch(commands, report)? {
             return Ok(());
         }
-        while self.take_writes(writes) {
+        while self.take_commands(commands) {
             self.write_if_due()?;
+            if let Some(job) = self.jobs.pop_front()
+                && !self.run_job(job, commands)?
+            {
+                return Ok(());
+            }
             if self.reread_at.is_some_and(|at| Instant::now() >= at) {
                 self.reread_at = None;
-                if !self.read_patch(writes, report)? {
+                if !self.read_system(commands)? || !self.read_patch(commands, report)? {
                     return Ok(());
                 }
             }
@@ -416,16 +503,143 @@ impl Live {
         }
     }
 
-    /// Queues the editor's new parameter changes. Returns `false` once the
-    /// session has been stopped.
-    fn take_writes(&mut self, writes: &Receiver<Write>) -> bool {
+    /// Queues the editor's new changes, and its other requests as jobs for
+    /// the main loop. Returns `false` once the session has been stopped.
+    fn take_commands(&mut self, commands: &Receiver<Command>) -> bool {
         loop {
-            match writes.try_recv() {
-                Ok(write) => self.queue(write),
+            match commands.try_recv() {
+                Ok(Command::Set(write)) => self.queue(write),
+                Ok(Command::Name(name)) => self.queue_name(&name),
+                Ok(job) => self.jobs.push_back(job),
                 Err(TryRecvError::Empty) => return true,
                 Err(TryRecvError::Disconnected) => return false,
             }
         }
+    }
+
+    /// Runs a choice, a store or a name read. Returns `false` if the session
+    /// was stopped meanwhile.
+    fn run_job(
+        &mut self,
+        job: Command,
+        commands: &Receiver<Command>,
+    ) -> Result<bool, TransportError> {
+        match job {
+            Command::Set(write) => self.queue(write),
+            Command::Name(name) => self.queue_name(&name),
+            Command::Choose(patch) => {
+                if let Some(messages) = patch.messages(self.mirror.channel()) {
+                    for message in messages {
+                        self.transport.send(&message)?;
+                    }
+                }
+                self.reread_at = Some(Instant::now() + self.timing.reread_delay);
+            }
+            Command::Store(slot, reply) => {
+                let stored = self.store(slot, commands)?;
+                let stopped = stored == Err(StoreError::Stopped);
+                let _gone = reply.send(stored);
+                return Ok(!stopped);
+            }
+            Command::ReadName(slot, reply) => match self.read_name(slot, commands)? {
+                Collected::All(name) => {
+                    let _gone = reply.send(Some(name));
+                }
+                Collected::Incomplete => {
+                    let _gone = reply.send(None);
+                }
+                Collected::Stopped => return Ok(false),
+            },
+        }
+        Ok(true)
+    }
+
+    /// Queues the DT1 of the temporary patch's name.
+    fn queue_name(&mut self, name: &str) {
+        let Ok(bytes) = common::encode_name(name) else {
+            return;
+        };
+        let address = PatchSlot::Temporary.block_address(PatchBlock::Common);
+        let Ok(message) = DataSet::new(self.device, address, bytes.to_vec()) else {
+            return;
+        };
+        let _named = self.mirror.patch.set_name(name);
+        self.pending.push(Block::Common, "name", message.to_bytes());
+    }
+
+    /// Stores the temporary patch in a user slot: it sends the queued
+    /// writes, reads the patch as the synth holds it, writes its 22 blocks to
+    /// the slot, and reads the slot back.
+    fn store(
+        &mut self,
+        slot: UserPatch,
+        commands: &Receiver<Command>,
+    ) -> Result<Result<(), StoreError>, TransportError> {
+        self.flush()?;
+        let patch = match self.read_slot(commands, PatchSlot::Temporary)? {
+            Read::Patch(patch) => patch,
+            Read::Unreadable => return Ok(Err(StoreError::Unreadable)),
+            Read::Stopped => return Ok(Err(StoreError::Stopped)),
+        };
+        let target = PatchSlot::User(slot);
+        for (index, message) in patch.to_messages(target, self.device).iter().enumerate() {
+            if index > 0 {
+                std::thread::sleep(self.timing.store_gap);
+            }
+            self.transport.send(&message.to_bytes())?;
+        }
+        self.last_write = Some(Instant::now());
+        Ok(match self.read_slot(commands, target)? {
+            Read::Patch(stored) if stored == patch => Ok(()),
+            Read::Patch(_) => Err(StoreError::Mismatch),
+            Read::Unreadable => Err(StoreError::Unreadable),
+            Read::Stopped => Err(StoreError::Stopped),
+        })
+    }
+
+    /// Reads the name of the patch in a user slot: its Common block.
+    fn read_name(
+        &mut self,
+        slot: UserPatch,
+        commands: &Receiver<Command>,
+    ) -> Result<Collected<String>, TransportError> {
+        let address = PatchSlot::User(slot).block_address(PatchBlock::Common);
+        let size = PatchBlock::Common.size();
+        let request = u32::try_from(size)
+            .ok()
+            .and_then(|span| DataRequest::new(self.device, address, span).ok());
+        let Some(request) = request else {
+            return Ok(Collected::Incomplete);
+        };
+        let accept = |message: &[u8]| {
+            let Ok(Message::DataSet(set)) = parse(message) else {
+                return None;
+            };
+            let whole = set.address() == address && set.data().len() == size;
+            whole.then(|| ((), common::decode_name(set.data())))
+        };
+        let timeout = self.timing.block_timeout;
+        Ok(
+            match self.collect(commands, &request.to_bytes(), 1, timeout, accept)? {
+                Collected::All(mut names) => names
+                    .pop_first()
+                    .map_or(Collected::Incomplete, |(_, name)| Collected::All(name)),
+                Collected::Incomplete => Collected::Incomplete,
+                Collected::Stopped => Collected::Stopped,
+            },
+        )
+    }
+
+    /// Sends every queued write, paced.
+    fn flush(&mut self) -> Result<(), TransportError> {
+        while !self.pending.is_empty() {
+            if let Some(at) = self.last_write {
+                let due = at + self.timing.write_gap;
+                std::thread::sleep(due.saturating_duration_since(Instant::now()));
+            }
+            self.write_if_due()?;
+        }
+        Ok(())
     }
 
     fn queue(&mut self, write: Write) {
@@ -477,17 +691,25 @@ impl Live {
         self.transport.receive(wait.max(MIN_WAIT))
     }
 
-    /// Reads the temporary patch and reports it. Returns `false` if the
-    /// session was stopped meanwhile.
+    /// Reads the temporary patch and reports it, with its name and the
+    /// current patch. Returns `false` if the session was stopped meanwhile.
     fn read_patch(
         &mut self,
-        writes: &Receiver<Write>,
+        commands: &Receiver<Command>,
         report: &impl Fn(SessionEvent),
     ) -> Result<bool, TransportError> {
-        match self.read_temporary(writes)? {
+        match self.read_slot(commands, PatchSlot::Temporary)? {
             Read::Patch(patch) => {
                 self.mirror.patch = patch;
                 report(SessionEvent::Patch(self.mirror.values()));
+                report(SessionEvent::PatchInfo(PatchInfo {
+                    name: self.mirror.patch.name(),
+                    current: self
+                        .mirror
+                        .system
+                        .as_ref()
+                        .and_then(SystemCommon::current_patch),
+                }));
             }
             Read::Unreadable => report(SessionEvent::PatchUnreadable),
             Read::Stopped => return Ok(false),
@@ -495,27 +717,22 @@ impl Live {
         Ok(true)
     }
 
-    /// Asks for the whole temporary patch with one RQ1 and collects its 22
-    /// blocks.
-    fn read_temporary(&mut self, writes: &Receiver<Write>) -> Result<Read, TransportError> {
-        let Ok(request) = DataRequest::new(self.device, PatchSlot::Temporary.base(), PATCH_SPAN)
-        else {
+    /// Asks for a whole patch with one RQ1 and collects its 22 blocks.
+    fn read_slot(
+        &mut self,
+        commands: &Receiver<Command>,
+        slot: PatchSlot,
+    ) -> Result<Read, TransportError> {
+        let Ok(request) = DataRequest::new(self.device, slot.base(), PATCH_SPAN) else {
             return Ok(Read::Unreadable);
         };
         let count = PatchBlock::all().count();
         let timeout = self.timing.patch_timeout;
+        let accept = |message: &[u8]| whole_block(message, slot);
         Ok(
-            match self.collect(
-                writes,
-                &request.to_bytes(),
-                count,
-                timeout,
-                whole_temporary_block,
-            )? {
-                Collected::All(blocks) => {
-                    Patch::from_messages(PatchSlot::Temporary, blocks.values())
-                        .map_or(Read::Unreadable, Read::Patch)
-                }
+            match self.collect(commands, &request.to_bytes(), count, timeout, accept)? {
+                Collected::All(blocks) => Patch::from_messages(slot, blocks.values())
+                    .map_or(Read::Unreadable, Read::Patch),
                 Collected::Incomplete => Read::Unreadable,
                 Collected::Stopped => Read::Stopped,
             },
@@ -525,7 +742,7 @@ impl Live {
     /// Reads System Common into the mirror, as the SH-201 sends it (hardware
     /// check of Task 22a). If it does not come, the system settings stay
     /// unknown. Returns `false` if the session was stopped meanwhile.
-    fn read_system(&mut self, writes: &Receiver<Write>) -> Result<bool, TransportError> {
+    fn read_system(&mut self, commands: &Receiver<Command>) -> Result<bool, TransportError> {
         let request = u32::try_from(SYSTEM_COMMON_SIZE)
             .ok()
             .and_then(|size| DataRequest::new(self.device, SYSTEM_COMMON, size).ok());
@@ -533,8 +750,8 @@ impl Live {
             return Ok(true);
         };
         let whole = |message: &[u8]| whole_system_common(message).map(|system| ((), system));
-        let timeout = self.timing.system_timeout;
-        match self.collect(writes, &request.to_bytes(), 1, timeout, whole)? {
+        let timeout = self.timing.block_timeout;
+        match self.collect(commands, &request.to_bytes(), 1, timeout, whole)? {
             Collected::All(mut replies) => {
                 self.mirror.system = replies.pop_first().map(|(_, system)| system);
             }
@@ -549,7 +766,7 @@ impl Live {
     /// arrive meanwhile are held back for later.
     fn collect<K: Ord, V>(
         &mut self,
-        writes: &Receiver<Write>,
+        commands: &Receiver<Command>,
         request: &[u8],
         count: usize,
         timeout: Duration,
@@ -559,7 +776,7 @@ impl Live {
         let mut replies = BTreeMap::new();
         let deadline = Instant::now() + timeout;
         while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
-            if !self.take_writes(writes) {
+            if !self.take_commands(commands) {
                 return Ok(Collected::Stopped);
             }
             let Some(message) = self.transport.receive(remaining.min(POLL).max(MIN_WAIT))? else {
@@ -588,16 +805,15 @@ fn whole_system_common(message: &[u8]) -> Option<SystemCommon> {
     SystemCommon::from_data_set(&set)
 }
 
-/// A DT1 that holds a whole block of the temporary patch, as the synth
+/// A DT1 that holds a whole block of the patch in `slot`, as the synth
 /// answers an RQ1. A single-parameter DT1 from Transmit Edit Data is not.
-fn whole_temporary_block(message: &[u8]) -> Option<(PatchBlock, DataSet)> {
+fn whole_block(message: &[u8], slot: PatchSlot) -> Option<(PatchBlock, DataSet)> {
     let Ok(Message::DataSet(set)) = parse(message) else {
         return None;
     };
     let location = locate(set.address())?;
-    let whole = location.slot == PatchSlot::Temporary
-        && location.offset == 0
-        && set.data().len() == location.block.size();
+    let whole =
+        location.slot == slot && location.offset == 0 && set.data().len() == location.block.size();
     whole.then_some((location.block, set))
 }
 
@@ -608,6 +824,7 @@ mod tests {
 
     use super::*;
     use crate::emulator::EmulatorHandle;
+    use sh201_core::program::Group;
 
     const REPLY: [u8; 15] = [
         0xF0, 0x7E, 0x10, 0x06, 0x02, 0x41, 0x16, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0xF7,
@@ -760,7 +977,7 @@ mod tests {
     fn a_patch_that_does_not_come_is_reported() {
         let timing = Timing {
             patch_timeout: Duration::from_millis(50),
-            system_timeout: Duration::from_millis(50),
+            block_timeout: Duration::from_millis(50),
             ..Timing::default()
         };
         let (session, reports) = start(Script::new([Some(REPLY.to_vec())]), timing);
@@ -1015,7 +1232,7 @@ mod tests {
         handle.ignore_system_requests(true);
         let (sender, events) = mpsc::channel();
         let timing = Timing {
-            system_timeout: Duration::from_millis(100),
+            block_timeout: Duration::from_millis(100),
             ..Timing::default()
         };
         let _session = Session::start(
@@ -1041,6 +1258,93 @@ mod tests {
         let (_session, events) = start_live(&handle);
         patch_values(&events);
         until(|| handle.audio_filter().get(audio_param("cutoff")) == Some(127));
+    }
+
+    // The patch bar (Task 22b).
+
+    fn patch_info(events: &mpsc::Receiver<SessionEvent>) -> PatchInfo {
+        match next(events, |event| matches!(event, SessionEvent::PatchInfo(_))) {
+            SessionEvent::PatchInfo(info) => info,
+            _ => PatchInfo::default(),
+        }
+    }
+
+    fn named(name: &str) -> Patch {
+        let mut patch = Patch::new();
+        patch.set_name(name).unwrap();
+        patch
+    }
+
+    fn user_patch(number: u8) -> sh201_core::map::UserPatch {
+        sh201_core::map::UserPatch::new(number).unwrap()
+    }
+
+    #[test]
+    fn reports_the_name_and_the_current_patch_with_the_patch() {
+        let handle = EmulatorHandle::default();
+        handle.set_patch(PatchSlot::Temporary, named("Brass Pad"));
+        let (_session, events) = start_live(&handle);
+        assert_eq!(
+            patch_info(&events),
+            PatchInfo {
+                name: "Brass Pad".to_string(),
+                current: PatchNumber::new(Group::User, 0, 1),
+            }
+        );
+    }
+
+    #[test]
+    fn writes_the_name_as_a_dt1() {
+        let handle = EmulatorHandle::default();
+        let (session, _events) = start_settled(&handle);
+        assert!(session.set_name("Solo Lead"));
+        until(|| handle.patch(PatchSlot::Temporary).name() == "Solo Lead");
+        assert!(!session.set_name("Much too long a name"));
+    }
+
+    #[test]
+    fn chooses_a_patch_and_reads_it() {
+        let handle = EmulatorHandle::default();
+        handle.system_change(system_param("rx_program_change"), 1);
+        handle.system_change(system_param("rx_bank_select"), 1);
+        handle.set_patch(PatchSlot::User(user_patch(3)), named("Third"));
+        let (session, events) = start_settled(&handle);
+        patch_info(&events);
+        let third = PatchNumber::new(Group::User, 0, 3).unwrap();
+        assert!(session.choose(third));
+        assert_eq!(
+            patch_info(&events),
+            PatchInfo {
+                name: "Third".to_string(),
+                current: Some(third),
+            }
+        );
+    }
+
+    #[test]
+    fn stores_the_temporary_patch_in_a_user_slot_and_checks_it() {
+        let handle = EmulatorHandle::default();
+        let (session, _events) = start_settled(&handle);
+        let cutoff = tone_param("filter_cutoff");
+        assert!(session.set(Block::Upper, cutoff, 99));
+        assert!(session.set_name("Stored"));
+        let reply = session.store(user_patch(5));
+        assert_eq!(reply.recv_timeout(Duration::from_secs(5)), Ok(Ok(())));
+        let stored = handle.patch(PatchSlot::User(user_patch(5)));
+        assert_eq!(stored.get(UPPER, cutoff), Some(99));
+        assert_eq!(stored.name(), "Stored");
+    }
+
+    #[test]
+    fn reads_the_name_of_a_user_patch() {
+        let handle = EmulatorHandle::default();
+        handle.set_patch(PatchSlot::User(user_patch(6)), named("Sixth"));
+        let (session, _events) = start_settled(&handle);
+        let reply = session.read_name(user_patch(6));
+        assert_eq!(
+            reply.recv_timeout(Duration::from_secs(3)),
+            Ok(Some("Sixth".to_string()))
+        );
     }
 
     #[test]

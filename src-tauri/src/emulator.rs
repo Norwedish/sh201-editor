@@ -13,9 +13,7 @@ use sh201_core::audio_filter::AudioFilter;
 use sh201_core::map::{PatchBlock, PatchSlot, SYSTEM_COMMON, UserPatch};
 use sh201_core::params::Param;
 use sh201_core::params::system::SystemCommon;
-#[cfg(test)]
-use sh201_core::patch::Patch;
-use sh201_core::patch::PatchError;
+use sh201_core::patch::{Patch, PatchError};
 use sh201_core::sysex::{Message, parse};
 use sh201_emulator::Emulator;
 
@@ -132,9 +130,13 @@ impl EmulatorHandle {
     }
 
     /// Replaces a patch of the synth, to set up a test.
-    #[cfg(test)]
     pub fn set_patch(&self, slot: PatchSlot, patch: Patch) {
         self.with(|shared| shared.synth.set_patch(slot, patch));
+    }
+
+    /// A patch of the synth.
+    pub fn patch(&self, slot: PatchSlot) -> Patch {
+        self.with(|shared| shared.synth.patch(slot).clone())
     }
 
     /// How many messages the synth has received.
