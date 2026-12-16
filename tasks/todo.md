@@ -684,6 +684,14 @@ The setup and the undo themselves were tested with the owner in hardware session
 
 ### Task 26: Packaging in CI
 **Description:** Tauri bundles for Windows (NSIS) and Linux (AppImage, deb), built on tags and attached to a draft GitHub release.
+- **The owner's choices (2026-12-16):**
+  - **Offering the setup:** `sh201-usb-setup.exe --check` exits with 7 when an SH-201 without a driver is plugged in, and the installer asks only then, with Yes as the default.
+  - **Offering the undo:** the uninstaller asks, with Yes as the default. Silent, passive and update runs never set up or undo anything.
+  - **Linux:** the AppImage and the deb are built on Ubuntu 24.04, so they run on 24.04 and newer, such as Zorin OS 18.
+  - **Releasing:**
+    - A tag `v*` builds the three files and attaches them to a draft release, which the owner publishes.
+    - Started by hand, the workflow only keeps them as workflow artifacts, to test them before tagging.
+    - It uses GitHub's own `gh`, not a new third-party action.
 
 **Acceptance criteria:**
 - [ ] A tag produces installable artifacts for both platforms.

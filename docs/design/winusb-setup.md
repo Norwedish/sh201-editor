@@ -108,6 +108,10 @@ With B, the trust in libwdi's certificates rests on the private key really being
 3. On a new USB port the same screen appears, explaining that Windows treats every port as a new device.
 4. Settings → USB access → **Undo the USB setup**, through a UAC prompt.
 5. **The installer** runs with administrator rights anyway. If the SH-201 is connected during installation, the installer offers the setup right away, which saves a UAC prompt.
+   - **When:** only if `sh201-usb-setup.exe --check` exits with 7, which means an SH-201 without a driver is plugged in. An SH-201 that already runs WinUSB brings no question.
+   - **The question:** Yes is the default. With Yes the installer runs the helper and shows the outcome.
+   - **The uninstaller:** it asks whether to undo the setup too, with Yes as the default. A reinstall also runs the old uninstaller, so the question names that case: choose No when installing the editor again.
+   - **Unattended runs:** silent (`/S`), passive (`/P`) and update runs never set up or undo anything.
 6. **Effect on other programs:** with WinUSB the SH-201 is not a MIDI port that other programs, such as a DAW, can see. While the editor is connected, it has the synth to itself. Making the SH-201 available to other programs is not part of V1.
 
 ## Verification
@@ -129,3 +133,7 @@ With B, the trust in libwdi's certificates rests on the private key really being
   - **When the setup is offered:** by the installer, when the SH-201 is connected during installation, and by the editor otherwise or on a new USB port.
   - **Zadig:** the setup guide does not recommend it. It only says that an existing WinUSB binding made with Zadig also works.
   - **Hardware session 2:** the binding is made by hand through Device Manager on the owner's Windows PC, together with the owner, and undone afterwards.
+- [x] The installer's part, chosen by the owner on 2026-12-16 (Task 26):
+  - **Offering the setup:** `--check` got exit code 7 for "a setup is needed", and the installer asks only then. The setup and the undo themselves did not change.
+  - **Offering the undo:** the uninstaller asks, with Yes as the default.
+  - **Unattended runs:** silent, passive and update runs never set up or undo anything.
