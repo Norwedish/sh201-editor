@@ -91,6 +91,16 @@ The editor follows the design language of the SH-201 itself. A first mockup in t
 - **WRITE:** it stores the edited temporary patch in a USER slot, but only after a confirmation that names the slot and the patch it replaces. Preset patches cannot be overwritten.
   - **Target:** the confirmation has its own choice of USER bank and number, set to the current slot at first. It shows the name of the patch that the write would replace.
 
+## Backup and restore
+
+The owner's choices of 2026-12-16, for Task 23. The approved mockup has no design for them.
+
+- **Where:** a BACKUP button in the top bar opens a window with Backup, the list of backups, Restore and a progress bar.
+- **Files:**
+  - **Backup:** it saves the 32 user patches as one `.syx` in a fixed folder, `Documents\SH-201 Editor\Backups`, with the date and time in the name. A button opens the folder.
+  - **Restore:** it takes a backup from the list of that folder, or any other `.syx` through an Open dialog (`tauri-plugin-dialog`).
+- **Restore:** it writes all 32 user patches, or only the slots that are ticked. It asks for a confirmation first, paces its messages and reads each slot back.
+
 ## The owner's decisions
 
 On 2026-12-14 and 2026-12-15, while reviewing the mockups:

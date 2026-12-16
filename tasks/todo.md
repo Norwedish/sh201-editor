@@ -605,6 +605,11 @@ The setup and the undo themselves were tested with the owner in hardware session
 
 ### Task 23: Backup and restore
 **Description:** Back up all 32 patches with progress and save them as `.syx`. Restore asks for an explicit confirmation before overwriting, uses configurable timing, and verifies the result by reading it back.
+- **The owner's choices (2026-12-16):**
+  - a BACKUP button in the top bar opens a window;
+  - backups go to a fixed folder, `Documents\SH-201 Editor\Backups`, as one `.syx` each;
+  - a restore takes one from that folder's list, or any `.syx` through an Open dialog. That brings in `tauri-plugin-dialog`, which the owner approved;
+  - a restore writes all 32 user patches, or only the ticked slots.
 
 **Acceptance criteria:**
 - [ ] Against the emulator, backup → restore → backup is byte-identical.
