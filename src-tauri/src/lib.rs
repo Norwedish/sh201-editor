@@ -1,6 +1,7 @@
 //! The SH-201 editor app: the connection to the synth (Task 19), and the
 //! commands the knob prototype's benchmark uses (Task 18).
 
+mod backup;
 mod commands;
 mod emulator;
 mod params;
@@ -45,6 +46,11 @@ pub fn run() {
             commands::write_patch,
             commands::user_patch_name,
             commands::patch_info,
+            commands::list_backups,
+            commands::back_up,
+            commands::backup_contents,
+            commands::restore,
+            commands::open_backups_folder,
             commands::param_info,
             commands::block_info,
             commands::patch_values,

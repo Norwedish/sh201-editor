@@ -4,6 +4,9 @@
 //! that arrives late. What happens to the temporary patch goes out as the
 //! [`PATCH_EVENT`] event.
 
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::Duration;
 
@@ -11,20 +14,25 @@ use midi_transport::{MidiTransport, MidirTransport, TransportError};
 use serde::{Deserialize, Serialize};
 use sh201_core::map::{PatchSlot, UserPatch};
 use sh201_core::params::Param;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use usb_transport::UsbMidiTransport;
 use win_pnp::{DeviceNode, Driver};
 
 use sh201_core::program::{Group, PatchNumber};
 
+use crate::backup;
 use crate::emulator::EmulatorHandle;
 use crate::params::{self, Block, ParamValue};
-use crate::session::{PatchInfo, Session, SessionError, SessionEvent, Status, Timing};
+use crate::session::{
+    Pace, PatchInfo, Progress, Session, SessionError, SessionEvent, Status, Timing, TransferError,
+};
 
 /// The event that carries each [`StatusUpdate`] to the frontend.
 pub const STATUS_EVENT: &str = "connection-status";
 /// The event that carries each [`PatchUpdate`] to the frontend.
 pub const PATCH_EVENT: &str = "patch-update";
+/// The event that carries each [`TransferStep`] of a backup or a restore.
+pub const TRANSFER_EVENT: &str = "transfer-step";
 
 const USB: &str = "usb";
 const USB_LABEL: &str = "SH-201 (USB)";
@@ -36,6 +44,9 @@ const MIDI_PREFIX: &str = "midi:";
 const STORE_TIMEOUT: Duration = Duration::from_secs(20);
 /// The longest the name of a user patch may take to read.
 const NAME_TIMEOUT: Duration = Duration::from_secs(3);
+/// The longest one step of a backup or a restore may take: reading a patch,
+/// or writing one at a slow pace and reading it back.
+const STEP_TIMEOUT: Duration = Duration::from_secs(30);
 /// ALSA's port that sends back what it gets; it is never an SH-201.
 const MIDI_THROUGH: &str = "Midi Through";
 
@@ -180,6 +191,31 @@ impl PatchChoice {
     fn patch(self) -> Option<PatchNumber> {
         PatchNumber::new(self.group.group(), self.bank, self.number)
     }
+}
+
+/// A user slot, as the frontend names it: bank 0–3 for A–D, number 1–8.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserSlot {
+    pub bank: u8,
+    pub number: u8,
+}
+
+/// A user slot of a backup, with the name of its patch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SlotName {
+    pub bank: u8,
+    pub number: u8,
+    pub name: String,
+}
+
+/// How far a backup or a restore has come, for the progress bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferStep {
+    pub done: usize,
+    pub total: usize,
 }
 
 /// The temporary patch's name and the current patch, for the patch bar.
@@ -497,6 +533,64 @@ impl Connection {
         self.patch.info()
     }
 
+    /// Reads every user patch and saves them as `<name>.syx` in `folder`.
+    /// `on_step` hears of each patch read. Returns the file's path.
+    pub fn back_up(
+        &self,
+        folder: &Path,
+        name: &str,
+        on_step: impl Fn(usize, usize),
+    ) -> Result<String, String> {
+        let progress = self.with_session(Session::back_up)?;
+        let patches = follow(&progress, on_step)?;
+        backup::save(folder, name, &patches).map(|path| path.to_string_lossy().into_owned())
+    }
+
+    /// The slots of a backup file and the names of their patches, to choose
+    /// what to restore.
+    pub fn backup_contents(path: &Path) -> Result<Vec<SlotName>, String> {
+        Ok(backup::load(path)?
+            .iter()
+            .map(|(slot, patch)| {
+                let number = PatchNumber::from_user(*slot);
+                SlotName {
+                    bank: number.bank(),
+                    number: number.number(),
+                    name: patch.name(),
+                }
+            })
+            .collect())
+    }
+
+    /// Writes the chosen slots of a backup file to the synth at `pace`, and
+    /// reads each back to check it. `on_step` hears of each slot done.
+    pub fn restore(
+        &self,
+        path: &Path,
+        slots: &[UserSlot],
+        pace: Pace,
+        on_step: impl Fn(usize, usize),
+    ) -> Result<(), String> {
+        let chosen = slots
+            .iter()
+            .map(|slot| user_slot(slot.bank, slot.number))
+            .collect::<Result<BTreeSet<UserPatch>, String>>()?;
+        let mut patches = backup::load(path)?;
+        patches.retain(|slot, _| chosen.contains(slot));
+        if patches.is_empty() {
+            return Err("none of the chosen slots is in the backup".to_string());
+        }
+        let progress = self.with_session(|session| session.restore(patches, pace))?;
+        follow(&progress, on_step)
+    }
+
+    /// The same connection, with another emulator, such as a faster one.
+    #[cfg(test)]
+    fn with_emulator(mut self, emulator: EmulatorHandle) -> Self {
+        self.emulator = emulator;
+        self
+    }
+
     /// Runs `work` with the session. It never waits for a connection attempt
     /// to finish, because the frontend calls on the main thread.
     fn with_session<T>(&self, work: impl FnOnce(&Session) -> T) -> Result<T, String> {
@@ -643,6 +737,23 @@ fn diagnose(nodes: &[DeviceNode]) -> SessionError {
         .map_or(SessionError::UsbNotFound, SessionError::UsbDeviceProblem)
 }
 
+/// Follows a backup or a restore to its end, handing each step to `on_step`.
+fn follow<T>(
+    progress: &Receiver<Progress<Result<T, TransferError>>>,
+    on_step: impl Fn(usize, usize),
+) -> Result<T, String> {
+    loop {
+        match progress.recv_timeout(STEP_TIMEOUT) {
+            Ok(Progress::Step { done, total }) => on_step(done, total),
+            Ok(Progress::Done(outcome)) => return outcome.map_err(|error| error.to_string()),
+            Err(RecvTimeoutError::Timeout) => {
+                return Err("the SH-201 stopped answering".to_string());
+            }
+            Err(RecvTimeoutError::Disconnected) => return Err("the connection ended".to_string()),
+        }
+    }
+}
+
 /// The user slot in `bank` (0–3 for A–D) with `number` (1–8).
 fn user_slot(bank: u8, number: u8) -> Result<UserPatch, String> {
     PatchNumber::new(Group::User, bank, number)
@@ -751,6 +862,88 @@ pub async fn user_patch_name(
 #[tauri::command]
 pub fn patch_info(connection: State<'_, Connection>) -> Option<PatchInfoView> {
     connection.patch_info()
+}
+
+/// The editor's folder of backups, in the user's documents.
+fn backups_folder(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path()
+        .document_dir()
+        .map(|documents| backup::folder(&documents))
+        .map_err(|error| error.to_string())
+}
+
+/// The backups in the editor's folder, newest first.
+#[tauri::command]
+pub fn list_backups(app: AppHandle) -> Result<Vec<backup::BackupFile>, String> {
+    Ok(backup::list(&backups_folder(&app)?))
+}
+
+/// Backs up the 32 user patches as `<name>.syx` in the editor's folder. Each
+/// patch read goes out as the [`TRANSFER_EVENT`] event. Returns the path.
+#[tauri::command]
+pub async fn back_up(app: AppHandle, name: String) -> Result<String, String> {
+    let folder = backups_folder(&app)?;
+    let steps = app.clone();
+    blocking(app, move |connection| {
+        connection.back_up(&folder, &name, |done, total| {
+            let _ignored = steps.emit(TRANSFER_EVENT, TransferStep { done, total });
+        })
+    })
+    .await?
+}
+
+/// The slots of a backup file, with the names of their patches.
+#[tauri::command]
+pub fn backup_contents(path: String) -> Result<Vec<SlotName>, String> {
+    Connection::backup_contents(Path::new(&path))
+}
+
+/// Restores the chosen slots of a backup file, `message_gap` and
+/// `patch_gap` milliseconds apart. Each slot done goes out as the
+/// [`TRANSFER_EVENT`] event.
+#[tauri::command]
+pub async fn restore(
+    app: AppHandle,
+    path: String,
+    slots: Vec<UserSlot>,
+    message_gap: u64,
+    patch_gap: u64,
+) -> Result<(), String> {
+    if !(1..=1000).contains(&message_gap) || !(1..=5000).contains(&patch_gap) {
+        return Err(
+            "the pauses must be 1 to 1000 ms between messages and 1 to 5000 ms between patches"
+                .to_string(),
+        );
+    }
+    let pace = Pace {
+        message_gap: Duration::from_millis(message_gap),
+        patch_gap: Duration::from_millis(patch_gap),
+    };
+    let steps = app.clone();
+    blocking(app, move |connection| {
+        connection.restore(Path::new(&path), &slots, pace, |done, total| {
+            let _ignored = steps.emit(TRANSFER_EVENT, TransferStep { done, total });
+        })
+    })
+    .await?
+}
+
+/// Opens the editor's folder of backups in the file manager, creating it if
+/// need be.
+#[tauri::command]
+pub fn open_backups_folder(app: AppHandle) -> Result<(), String> {
+    let folder = backups_folder(&app)?;
+    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    let program = if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(program)
+        .arg(&folder)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -992,6 +1185,59 @@ mod tests {
             Ok(Some("Written".to_string()))
         );
         assert!(connection.write_patch(4, 1).is_err());
+    }
+
+    #[test]
+    fn backs_up_to_a_file_and_restores_only_the_chosen_slots() {
+        let (connection, patches) = live_connection();
+        let connection =
+            connection.with_emulator(EmulatorHandle::with_reply_gap(Duration::from_millis(1)));
+        connection.emulator_name_user_patch(5, "Fifth").unwrap();
+        connection.connect(EMULATOR);
+        settle(&patches);
+        let folder = std::env::temp_dir().join(format!("sh201-commands-{}", std::process::id()));
+        let _gone = std::fs::remove_dir_all(&folder);
+        let steps = Mutex::new(Vec::new());
+        let path = connection
+            .back_up(&folder, "Test backup", |done, total| {
+                lock(&steps).push((done, total));
+            })
+            .unwrap();
+        assert_eq!(lock(&steps).last(), Some(&(32, 32)));
+        let contents = Connection::backup_contents(Path::new(&path)).unwrap();
+        assert_eq!(contents.len(), 32);
+        assert!(contents.contains(&SlotName {
+            bank: 0,
+            number: 5,
+            name: "Fifth".to_string(),
+        }));
+
+        connection.emulator_name_user_patch(5, "Changed").unwrap();
+        connection
+            .emulator_name_user_patch(6, "Also changed")
+            .unwrap();
+        let fast = Pace {
+            message_gap: Duration::from_millis(1),
+            patch_gap: Duration::from_millis(1),
+        };
+        let fifth = UserSlot { bank: 0, number: 5 };
+        assert_eq!(
+            connection.restore(Path::new(&path), &[fifth], fast, |_, _| {}),
+            Ok(())
+        );
+        assert_eq!(
+            connection.emulator_user_patch_name(5),
+            Some("Fifth".to_string())
+        );
+        assert_eq!(
+            connection.emulator_user_patch_name(6),
+            Some("Also changed".to_string())
+        );
+        assert!(
+            connection
+                .restore(Path::new(&path), &[], fast, |_, _| {})
+                .is_err()
+        );
     }
 
     #[test]

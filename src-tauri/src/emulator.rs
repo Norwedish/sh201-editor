@@ -40,6 +40,20 @@ struct Shared {
 }
 
 impl EmulatorHandle {
+    /// A synth that answers faster than the hardware, for tests of long
+    /// transfers such as a backup.
+    #[cfg(test)]
+    pub fn with_reply_gap(gap: Duration) -> Self {
+        let timing = sh201_emulator::Timing {
+            reply_gap: gap,
+            ..sh201_emulator::Timing::default()
+        };
+        Self(Arc::new(Mutex::new(Shared {
+            synth: Emulator::with_timing(timing),
+            ..Shared::default()
+        })))
+    }
+
     /// A transport for a new connection, with the cable plugged in again.
     /// The synth keeps its patches, as a real one does.
     pub fn connect(&self) -> EmulatorTransport {

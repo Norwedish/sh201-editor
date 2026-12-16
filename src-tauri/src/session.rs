@@ -96,6 +96,62 @@ pub struct PatchInfo {
     pub current: Option<PatchNumber>,
 }
 
+/// How a backup or a restore goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Progress<T> {
+    /// `done` of `total` patches are read, or written and checked.
+    Step { done: usize, total: usize },
+    /// The end, with the outcome. None comes if the session ends first.
+    Done(T),
+}
+
+/// How fast a restore writes: the pause between its DT1 messages, and
+/// between two patches. The restores of hardware session 2, part C, took 40
+/// and 250 ms.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pace {
+    pub message_gap: Duration,
+    pub patch_gap: Duration,
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self {
+            message_gap: Duration::from_millis(40),
+            patch_gap: Duration::from_millis(250),
+        }
+    }
+}
+
+/// Why a backup or a restore stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferError {
+    /// A user patch could not be read.
+    Unreadable(UserPatch),
+    /// A user patch reads back otherwise than it was written.
+    Mismatch(UserPatch),
+}
+
+impl fmt::Display for TransferError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unreadable(slot) => {
+                write!(f, "{} could not be read", PatchNumber::from_user(*slot))
+            }
+            Self::Mismatch(slot) => write!(
+                f,
+                "{} does not hold what was written",
+                PatchNumber::from_user(*slot)
+            ),
+        }
+    }
+}
+
+/// What a backup sends: the steps, then the patches.
+pub type BackupProgress = Progress<Result<BTreeMap<UserPatch, Patch>, TransferError>>;
+/// What a restore sends: the steps, then the outcome.
+pub type RestoreProgress = Progress<Result<(), TransferError>>;
+
 /// Why a WRITE did not store the patch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StoreError {
@@ -270,6 +326,8 @@ enum Command {
     Choose(PatchNumber),
     Store(UserPatch, Sender<Result<(), StoreError>>),
     ReadName(UserPatch, Sender<Option<String>>),
+    BackUp(Sender<BackupProgress>),
+    Restore(BTreeMap<UserPatch, Patch>, Pace, Sender<RestoreProgress>),
 }
 
 /// A connected session: a thread that owns the transport, sends the
@@ -351,6 +409,26 @@ impl Session {
         let (reply, answer) = mpsc::channel();
         self.send(Command::ReadName(slot, reply));
         answer
+    }
+
+    /// Reads the 32 user patches, one RQ1 each, reporting each step.
+    pub fn back_up(&self) -> Receiver<BackupProgress> {
+        let (reply, progress) = mpsc::channel();
+        self.send(Command::BackUp(reply));
+        progress
+    }
+
+    /// Writes user patches to their slots at `pace`, and reads each back to
+    /// check it, reporting each step. It stops at the first slot that does
+    /// not check out.
+    pub fn restore(
+        &self,
+        patches: BTreeMap<UserPatch, Patch>,
+        pace: Pace,
+    ) -> Receiver<RestoreProgress> {
+        let (reply, progress) = mpsc::channel();
+        self.send(Command::Restore(patches, pace, reply));
+        progress
     }
 
     fn send(&self, command: Command) -> bool {
@@ -550,8 +628,94 @@ impl Live {
                 }
                 Collected::Stopped => return Ok(false),
             },
+            Command::BackUp(reply) => return self.back_up(commands, &reply),
+            Command::Restore(patches, pace, reply) => {
+                return self.restore(&patches, pace, commands, &reply);
+            }
         }
         Ok(true)
+    }
+
+    /// Reads every user patch. Returns `false` if the session was stopped
+    /// meanwhile.
+    fn back_up(
+        &mut self,
+        commands: &Receiver<Command>,
+        reply: &Sender<BackupProgress>,
+    ) -> Result<bool, TransportError> {
+        let total = UserPatch::all().count();
+        let mut patches = BTreeMap::new();
+        for (index, slot) in UserPatch::all().enumerate() {
+            match self.read_slot(commands, PatchSlot::User(slot))? {
+                Read::Patch(patch) => {
+                    patches.insert(slot, patch);
+                }
+                Read::Unreadable => {
+                    let _gone = reply.send(Progress::Done(Err(TransferError::Unreadable(slot))));
+                    return Ok(true);
+                }
+                Read::Stopped => return Ok(false),
+            }
+            let _gone = reply.send(Progress::Step {
+                done: index + 1,
+                total,
+            });
+        }
+        let _gone = reply.send(Progress::Done(Ok(patches)));
+        Ok(true)
+    }
+
+    /// Writes user patches and checks each. Returns `false` if the session
+    /// was stopped meanwhile.
+    fn restore(
+        &mut self,
+        patches: &BTreeMap<UserPatch, Patch>,
+        pace: Pace,
+        commands: &Receiver<Command>,
+        reply: &Sender<RestoreProgress>,
+    ) -> Result<bool, TransportError> {
+        self.flush()?;
+        let total = patches.len();
+        for (index, (slot, patch)) in patches.iter().enumerate() {
+            if index > 0 {
+                std::thread::sleep(pace.patch_gap);
+            }
+            let target = PatchSlot::User(*slot);
+            self.write_slot(target, patch, pace.message_gap)?;
+            let problem = match self.read_slot(commands, target)? {
+                Read::Patch(stored) if stored == *patch => None,
+                Read::Patch(_) => Some(TransferError::Mismatch(*slot)),
+                Read::Unreadable => Some(TransferError::Unreadable(*slot)),
+                Read::Stopped => return Ok(false),
+            };
+            if let Some(problem) = problem {
+                let _gone = reply.send(Progress::Done(Err(problem)));
+                return Ok(true);
+            }
+            let _gone = reply.send(Progress::Step {
+                done: index + 1,
+                total,
+            });
+        }
+        let _gone = reply.send(Progress::Done(Ok(())));
+        Ok(true)
+    }
+
+    /// Writes the 22 blocks of a patch to a slot, `gap` apart.
+    fn write_slot(
+        &mut self,
+        slot: PatchSlot,
+        patch: &Patch,
+        gap: Duration,
+    ) -> Result<(), TransportError> {
+        for (index, message) in patch.to_messages(slot, self.device).iter().enumerate() {
+            if index > 0 {
+                std::thread::sleep(gap);
+            }
+            self.transport.send(&message.to_bytes())?;
+        }
+        self.last_write = Some(Instant::now());
+        Ok(())
     }
 
     /// Queues the DT1 of the temporary patch's name.
@@ -582,13 +746,7 @@ impl Live {
             Read::Stopped => return Ok(Err(StoreError::Stopped)),
         };
         let target = PatchSlot::User(slot);
-        for (index, message) in patch.to_messages(target, self.device).iter().enumerate() {
-            if index > 0 {
-                std::thread::sleep(self.timing.store_gap);
-            }
-            self.transport.send(&message.to_bytes())?;
-        }
-        self.last_write = Some(Instant::now());
+        self.write_slot(target, &patch, self.timing.store_gap)?;
         Ok(match self.read_slot(commands, target)? {
             Read::Patch(stored) if stored == patch => Ok(()),
             Read::Patch(_) => Err(StoreError::Mismatch),
@@ -1344,6 +1502,83 @@ mod tests {
         assert_eq!(
             reply.recv_timeout(Duration::from_secs(3)),
             Ok(Some("Sixth".to_string()))
+        );
+    }
+
+    // Backup and restore (Task 23).
+
+    /// The steps of a transfer, and its outcome, within ten seconds.
+    fn finish<T>(progress: Receiver<Progress<T>>) -> (Vec<(usize, usize)>, T) {
+        let mut steps = Vec::new();
+        loop {
+            match progress.recv_timeout(Duration::from_secs(10)) {
+                Ok(Progress::Step { done, total }) => steps.push((done, total)),
+                Ok(Progress::Done(outcome)) => return (steps, outcome),
+                Err(error) => panic!("the transfer never finished: {error}"),
+            }
+        }
+    }
+
+    #[test]
+    fn backs_up_every_user_patch() {
+        let handle = EmulatorHandle::with_reply_gap(Duration::from_millis(1));
+        handle.set_patch(PatchSlot::User(user_patch(5)), named("Fifth"));
+        let (session, _events) = start_settled(&handle);
+        let (steps, outcome) = finish(session.back_up());
+        assert_eq!(steps.first(), Some(&(1, 32)));
+        assert_eq!(steps.last(), Some(&(32, 32)));
+        let patches = outcome.unwrap();
+        assert_eq!(patches.len(), 32);
+        assert_eq!(patches[&user_patch(5)].name(), "Fifth");
+    }
+
+    #[test]
+    fn restores_the_chosen_user_patches_and_checks_them() {
+        let handle = EmulatorHandle::with_reply_gap(Duration::from_millis(1));
+        handle.set_patch(PatchSlot::User(user_patch(8)), named("Eighth"));
+        let (session, _events) = start_settled(&handle);
+        let patches = BTreeMap::from([
+            (user_patch(7), named("Seventh")),
+            (user_patch(9), named("Ninth")),
+        ]);
+        let pace = Pace {
+            message_gap: Duration::from_millis(1),
+            patch_gap: Duration::from_millis(1),
+        };
+        let (steps, outcome) = finish(session.restore(patches, pace));
+        assert_eq!(outcome, Ok(()));
+        assert_eq!(steps, vec![(1, 2), (2, 2)]);
+        let name = |number| handle.patch(PatchSlot::User(user_patch(number))).name();
+        assert_eq!(
+            (name(7), name(8), name(9)),
+            ("Seventh".into(), "Eighth".into(), "Ninth".into())
+        );
+    }
+
+    #[test]
+    fn a_backup_restored_and_backed_up_again_is_the_same_byte_for_byte() {
+        let handle = EmulatorHandle::with_reply_gap(Duration::from_millis(1));
+        for number in [1, 12, 32] {
+            handle.set_patch(
+                PatchSlot::User(user_patch(number)),
+                named(&format!("Patch {number}")),
+            );
+        }
+        let (session, _events) = start_settled(&handle);
+        let first = finish(session.back_up()).1.unwrap();
+        let saved = sh201_core::patch::user_patches_to_syx(&first, DeviceId::DEFAULT);
+        // Something changes on the synth, and the backup undoes it.
+        handle.set_patch(PatchSlot::User(user_patch(12)), named("Changed"));
+        let pace = Pace {
+            message_gap: Duration::from_millis(1),
+            patch_gap: Duration::from_millis(1),
+        };
+        let restored = sh201_core::patch::user_patches_from_syx(&saved).unwrap();
+        assert_eq!(finish(session.restore(restored, pace)).1, Ok(()));
+        let second = finish(session.back_up()).1.unwrap();
+        assert_eq!(
+            sh201_core::patch::user_patches_to_syx(&second, DeviceId::DEFAULT),
+            saved
         );
     }
 
