@@ -1,6 +1,7 @@
 <script lang="ts">
   import Backup from "./lib/Backup.svelte";
   import Connection from "./lib/Connection.svelte";
+  import Library from "./lib/Library.svelte";
   import Panel from "./lib/Panel.svelte";
   import Settings from "./lib/Settings.svelte";
   import ZoomControl from "./lib/ZoomControl.svelte";
@@ -10,6 +11,7 @@
   <h1>SH-201 <span>Editor</span></h1>
   <Connection />
   <div class="end">
+    <Library />
     <Backup />
     <Settings />
     <ZoomControl />

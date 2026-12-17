@@ -49,8 +49,10 @@ export const config = {
   },
 
   beforeSession: () => {
-    // Backups of the smoke test go to a fresh folder, not to the documents.
+    // Backups and the library of the smoke test go to fresh folders, not to
+    // the documents and the app data.
     process.env.SH201_BACKUPS_DIR = mkdtempSync(path.join(os.tmpdir(), "sh201-backups-"));
+    process.env.SH201_LIBRARY_DIR = mkdtempSync(path.join(os.tmpdir(), "sh201-library-"));
     tauriDriver = spawn(path.join(os.homedir(), ".cargo", "bin", "tauri-driver"), [], {
       stdio: [null, process.stdout, process.stderr],
     });
@@ -69,6 +71,7 @@ export const config = {
   afterSession: () => {
     closeTauriDriver();
     rmSync(process.env.SH201_BACKUPS_DIR, { recursive: true, force: true });
+    rmSync(process.env.SH201_LIBRARY_DIR, { recursive: true, force: true });
   },
 };
 
