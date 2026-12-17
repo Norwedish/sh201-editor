@@ -2799,6 +2799,7 @@ version = "0.1.0"
 dependencies = [
  "midi-transport",
  "serde",
+ "serde_json",
  "sh201-core",
  "sh201-emulator",
  "tauri",

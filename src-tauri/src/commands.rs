@@ -4,16 +4,17 @@
 //! that arrives late. What happens to the temporary patch goes out as the
 //! [`PATCH_EVENT`] event.
 
-use std::collections::BTreeSet;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use midi_transport::{MidiTransport, MidirTransport, TransportError};
 use serde::{Deserialize, Serialize};
 use sh201_core::map::{PatchSlot, UserPatch};
 use sh201_core::params::Param;
+use sh201_core::patch::Patch;
 use tauri::{AppHandle, Emitter, Manager, State};
 use usb_transport::UsbMidiTransport;
 use win_pnp::{DeviceNode, Driver};
@@ -22,6 +23,7 @@ use sh201_core::program::{Group, PatchNumber};
 
 use crate::backup;
 use crate::emulator::EmulatorHandle;
+use crate::library;
 use crate::params::{self, Block, ParamValue};
 use crate::session::{
     Pace, PatchInfo, Progress, Session, SessionError, SessionEvent, Status, Timing, TransferError,
@@ -616,6 +618,16 @@ impl Connection {
         follow(&progress, on_step)
     }
 
+    /// Writes a patch to user slot `bank` (0–3 for A–D), `number` (1–8), and
+    /// reads it back to check it, as a restore of one slot does, at the
+    /// restore's pace.
+    pub fn send_to_slot(&self, patch: Patch, bank: u8, number: u8) -> Result<(), String> {
+        let slot = user_slot(bank, number)?;
+        let patches = BTreeMap::from([(slot, patch)]);
+        let progress = self.with_session(|session| session.restore(patches, Pace::default()))?;
+        follow(&progress, |_, _| {})
+    }
+
     /// The same connection, with another emulator, such as a faster one.
     #[cfg(test)]
     fn with_emulator(mut self, emulator: EmulatorHandle) -> Self {
@@ -968,18 +980,102 @@ pub async fn restore(
 /// need be.
 #[tauri::command]
 pub fn open_backups_folder(app: AppHandle) -> Result<(), String> {
-    let folder = backups_folder(&app)?;
-    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    open_folder(&backups_folder(&app)?)
+}
+
+/// Opens a folder in the file manager, creating it if need be.
+fn open_folder(folder: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     let program = if cfg!(windows) {
         "explorer"
     } else {
         "xdg-open"
     };
     std::process::Command::new(program)
-        .arg(&folder)
+        .arg(folder)
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
+}
+
+/// The library's folder, in the editor's app data folder, or the folder
+/// that `SH201_LIBRARY_DIR` names, as the smoke test does.
+fn library_folder(app: &AppHandle) -> Result<PathBuf, String> {
+    if let Some(folder) = std::env::var_os("SH201_LIBRARY_DIR") {
+        return Ok(folder.into());
+    }
+    app.path()
+        .app_data_dir()
+        .map(|data| library::folder(&data))
+        .map_err(|error| error.to_string())
+}
+
+/// The library's patches by name, and the files it cannot read.
+#[tauri::command]
+pub fn library_list(app: AppHandle) -> Result<library::Listing, String> {
+    Ok(library::list(&library_folder(&app)?))
+}
+
+/// Imports `.syx` files and the library's own JSON files. Patches that are
+/// in the library already are skipped.
+#[tauri::command]
+pub async fn library_import(
+    app: AppHandle,
+    paths: Vec<String>,
+) -> Result<library::Imported, String> {
+    let folder = library_folder(&app)?;
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        library::import_files(&folder, &paths, SystemTime::now())
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+/// Writes a patch to `path`: `.syx` for the temporary patch, or JSON.
+#[tauri::command]
+pub fn library_export(app: AppHandle, id: String, path: String) -> Result<(), String> {
+    library::export(&library_folder(&app)?, &id, Path::new(&path))
+}
+
+/// Renames a patch of the library: printable ASCII, at most 12 characters.
+#[tauri::command]
+pub fn library_rename(app: AppHandle, id: String, name: String) -> Result<library::Entry, String> {
+    library::rename(&library_folder(&app)?, &id, &name)
+}
+
+/// Gives a patch of the library these tags.
+#[tauri::command]
+pub fn library_set_tags(
+    app: AppHandle,
+    id: String,
+    tags: Vec<String>,
+) -> Result<library::Entry, String> {
+    library::set_tags(&library_folder(&app)?, &id, &tags)
+}
+
+/// Writes a patch of the library to user slot `bank` (0–3 for A–D),
+/// `number` (1–8), and reads it back to check it. The frontend asks first,
+/// naming the patch that the slot holds now.
+#[tauri::command]
+pub async fn library_send(app: AppHandle, id: String, bank: u8, number: u8) -> Result<(), String> {
+    let patch = library::load(&library_folder(&app)?, &id)?;
+    blocking(app, move |connection| {
+        connection.send_to_slot(patch, bank, number)
+    })
+    .await?
+}
+
+/// Moves a patch of the library to its `Deleted` folder.
+#[tauri::command]
+pub fn library_delete(app: AppHandle, id: String) -> Result<(), String> {
+    library::delete(&library_folder(&app)?, &id)
+}
+
+/// Opens the library's folder in the file manager.
+#[tauri::command]
+pub fn open_library_folder(app: AppHandle) -> Result<(), String> {
+    open_folder(&library_folder(&app)?)
 }
 
 #[tauri::command]
@@ -1221,6 +1317,23 @@ mod tests {
             Ok(Some("Written".to_string()))
         );
         assert!(connection.write_patch(4, 1).is_err());
+    }
+
+    #[test]
+    fn sends_a_patch_to_a_user_slot_and_checks_it() {
+        let (connection, patches) = live_connection();
+        let mut patch = sh201_core::patch::Patch::new();
+        patch.set_name("From library").unwrap();
+        assert!(connection.send_to_slot(patch.clone(), 1, 3).is_err());
+        connection.connect(EMULATOR);
+        settle(&patches);
+        // USER B-3 is user patch 11.
+        assert_eq!(connection.send_to_slot(patch.clone(), 1, 3), Ok(()));
+        assert_eq!(
+            connection.emulator_user_patch_name(11),
+            Some("From library".to_string())
+        );
+        assert!(connection.send_to_slot(patch, 4, 1).is_err());
     }
 
     #[test]

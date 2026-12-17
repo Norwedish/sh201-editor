@@ -4,6 +4,7 @@
 mod backup;
 mod commands;
 mod emulator;
+mod library;
 mod params;
 mod session;
 mod setup;
@@ -53,6 +54,14 @@ pub fn run() {
             commands::backup_contents,
             commands::restore,
             commands::open_backups_folder,
+            commands::library_list,
+            commands::library_import,
+            commands::library_export,
+            commands::library_rename,
+            commands::library_set_tags,
+            commands::library_send,
+            commands::library_delete,
+            commands::open_library_folder,
             commands::param_info,
             commands::block_info,
             commands::patch_values,
