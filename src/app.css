@@ -56,6 +56,23 @@ a {
   opacity: 0.6;
 }
 
+/* The top bar's buttons, such as BACKUP and SETTINGS. */
+.topbar-button {
+  padding: 6px 11px;
+  border: 1px solid #50535a;
+  border-radius: 3px;
+  background: #2b2d31;
+  color: #d7d8da;
+  font: 700 12px/1 var(--label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.topbar-button:hover:not(:disabled) {
+  background: #363940;
+}
+
 :focus-visible {
   outline: 2px solid #ff8a6b;
   outline-offset: 2px;

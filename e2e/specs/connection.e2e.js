@@ -13,6 +13,15 @@ async function waitForStatus(text) {
   return status;
 }
 
+/** Calls a command of the app, as its frontend does. */
+function invoke(command, args) {
+  return browser.execute(
+    (command, args) => window.__TAURI_INTERNALS__.invoke(command, args),
+    command,
+    args,
+  );
+}
+
 /** WebKitGTK can hand out the previous frame right after a change. */
 async function screenshot(name) {
   await browser.pause(500);
@@ -34,6 +43,15 @@ describe("Connecting to the emulator", () => {
     expect(await status.getText()).toContain("Device ID 17, software revision 00 03 00 00");
     expect(await $("#connect-button").getText()).toBe("Disconnect");
     await screenshot("connected");
+  });
+
+  // Task 26a: the undo of the USB setup ends only a connection over USB.
+  // Linux has no setup, but the command still runs that far.
+  it("keeps a connection that is not over USB when the USB setup is undone", async () => {
+    expect(await invoke("undo_usb_setup")).toBe("notWindows");
+    const update = await invoke("connection_status");
+    expect(update.status.state).toBe("connected");
+    expect(await $("#connect-button").getText()).toBe("Disconnect");
   });
 
   it("reports a lost connection without crashing", async () => {

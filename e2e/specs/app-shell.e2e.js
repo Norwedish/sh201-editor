@@ -9,6 +9,15 @@ function selection() {
   return browser.execute(() => window.getSelection()?.toString() ?? "");
 }
 
+/** Calls a command of the app, as its frontend does. */
+function invoke(command, args) {
+  return browser.execute(
+    (command, args) => window.__TAURI_INTERNALS__.invoke(command, args),
+    command,
+    args,
+  );
+}
+
 describe("The editor as an app", () => {
   before(async () => {
     await $("#settings-title").waitForExist();
@@ -31,5 +40,12 @@ describe("The editor as an app", () => {
       return document.getElementById("settings-title")?.dispatchEvent(event);
     });
     expect(notCancelled).toBe(false);
+  });
+
+  // Task 26a: the settings hold only the USB setup, which only Windows has.
+  it("shows no editor settings on Linux, where the SH-201 needs no USB setup", async () => {
+    expect(await invoke("usb_access")).toEqual({ state: "notWindows" });
+    expect(await $("#editor-settings-button").isExisting()).toBe(false);
+    expect(await $("#backup-button").isExisting()).toBe(true);
   });
 });

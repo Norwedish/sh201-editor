@@ -60,6 +60,7 @@ group("describe", () => {
     expect(advice).toContain("WinUSB");
     expect(advice).toContain("once for every USB port");
     expect(advice).toContain("Secure Boot");
+    expect(advice).toContain("undo it later in Settings");
   });
 
   it("leaves another driver alone and suggests its MIDI port", () => {

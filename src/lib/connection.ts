@@ -101,7 +101,7 @@ const FAILURES: Record<Problem, Description> = {
     advice:
       "Windows has no driver for the SH-201 on this USB port. The editor can let Windows use its own USB " +
       "driver for it (WinUSB, part of Windows). Windows asks for administrator permission once for every " +
-      "USB port you use. Secure Boot and your other security settings stay on.",
+      "USB port you use. Secure Boot and your other security settings stay on. You can undo it later in Settings.",
   },
   otherDriver: {
     headline: "The SH-201 uses another driver",

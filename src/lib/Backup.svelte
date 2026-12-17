@@ -269,18 +269,6 @@
 </Dialog>
 
 <style>
-  .topbar-button {
-    padding: 6px 11px;
-    border: 1px solid #50535a;
-    border-radius: 3px;
-    background: #2b2d31;
-    color: #d7d8da;
-    font: 700 12px/1 var(--label);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    cursor: pointer;
-  }
-
   section + section {
     margin-top: 18px;
     padding-top: 14px;
