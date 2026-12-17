@@ -41,8 +41,10 @@ The design of the patch library (Tasks 24 and 25), with the owner's choices of 2
 ## Talking to the synth
 
 - **Listening:** the 22 DT1 messages of the patch go to the temporary patch at the restore's pace (40 ms apart). The editor then reads the temporary patch back, which also updates the panel. HW-UNVERIFIED: that the SH-201 takes a whole patch written to its temporary patch, and plays it. The restores wrote only user slots.
-- **Changed since read:** a change made in the editor (a parameter or the name), or one the synth reports, marks the patch as changed. Changes on the synth that it does not report stay unseen. Reading the patch clears the mark: on connecting, after another patch is chosen, and after listening. So do WRITE and saving the patch to the library.
+- **Changed since read:** a change made in the editor (a parameter or the name), or one the synth reports, marks the patch as changed. Changes on the synth that it does not report stay unseen. Reading the patch clears the mark: on connecting, after another patch is chosen, and after listening. So do WRITE and saving the patch to the library. The question before listening offers to save the changes to the library first.
 - **Saving the current patch:** the editor reads the temporary patch fresh, so the library gets what the synth plays, including changes the synth did not report.
+  - Its source names the slot the synth chose, such as "SH-201, USER A-1", with ", edited" if it changed since.
+  - After a library patch was played through the temporary patch, the synth still shows its slot, so the source is "SH-201, temporary patch".
 - **Reading user slots:** one RQ1 per chosen slot, as a backup does.
 - **Sending to a user slot:** after a confirmation that names the slot and the patch in it now, the editor writes the patch and reads it back, as a restore of one slot does.
 - **Without a connection:** browsing, renaming, tagging, importing, exporting and deleting work. Listening, saving the current patch, reading user slots and sending to a slot need a connection.

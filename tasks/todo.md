@@ -661,12 +661,24 @@ The setup and the undo themselves were tested with the owner in hardware session
 - a `.syx` export addresses the temporary patch;
 - `serde_json` is approved as a direct dependency.
 
+**Status:** done (2026-12-17).
+- **Core:** `Patch::from_bytes` refuses bytes above 7F, as SysEx cannot carry them. `patches_from_syx` reads the patches of a `.syx` file for any slot, and `Patch::to_syx` writes one for any slot.
+- **`library.rs`:**
+  - Each patch is one JSON file in `<app data>/Library`, named by its hex id. The file holds the 1240 bytes as hex, the tags, the source in words, and when it was added, in UTC.
+  - Adding skips a patch the library already has, byte for byte.
+  - Renaming changes the name in the patch data.
+  - Each tag is kept once, whatever its case.
+  - Deleting moves the file to `Library/Deleted`, named after the patch.
+  - Import takes `.syx` files for any slot and the library's own JSON, each file on its own.
+  - Export writes `.syx` for the temporary patch, or the JSON.
+  - Files that cannot be read are listed with the reason.
+
 **Acceptance criteria:**
-- [ ] Round trips through JSON and `.syx` work.
-- [ ] Corrupt files are reported, not silently dropped.
+- [x] Round trips through JSON and `.syx` work.
+- [x] Corrupt files are reported, not silently dropped.
 
 **Verification:**
-- [ ] `cargo test`
+- [x] `cargo test`: 17 tests of `library.rs`, plus the core's.
 
 **Dependencies:** Task 10
 **Files:** `src-tauri/src/library.rs`, `crates/sh201-core/src/patch.rs`, tests
@@ -679,13 +691,34 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **Listening:** the editor asks first when the patch on the synth was changed since it was read.
 - **Tags:** free, with the tags in use as suggestions and filters.
 
+**Status:** built (2026-12-17); the owner's check on the hardware is next.
+- **Session:**
+  - It reads the temporary patch fresh, after the queued writes, for saving.
+  - To listen, it writes a patch to the temporary patch at the store's pace (40 ms), then reads it back, which the panel follows.
+  - It reads chosen user slots; a backup is all 32.
+- **Edited flag:**
+  - The backend sets it when the editor changes a parameter of the patch or its name, and when the synth reports a change.
+  - A read of the patch, WRITE and saving to the library clear it.
+  - While it is set, listening answers `changed` and plays nothing.
+- **Source of a saved patch:**
+  - It names the slot the synth chose, such as "SH-201, USER A-1", with ", edited" if the patch changed since.
+  - After a library patch was played through it, the source is "SH-201, temporary patch".
+- **Commands:** `library_list`, `library_import`, `library_export`, `library_rename`, `library_set_tags`, `library_save_current`, `library_read_user_slots` (with `transfer-step`), `library_audition`, `library_send`, `library_delete` and `open_library_folder`. The smoke test sets `SH201_LIBRARY_DIR`.
+- **LIBRARY window** (button before BACKUP):
+  - search and tag filters, and the list;
+  - for the chosen patch: rename, tags with suggestions, source and date, Listen, Send to user slot…, Export… and Delete…;
+  - Save current patch, Read user slots…, Import files… and Open folder.
+  - The question before listening offers Cancel, Save then listen, and Listen.
+  - The Export dialog needs `dialog:allow-save`.
+
 **Acceptance criteria:**
-- [ ] Every action works against the emulator.
-- [ ] Sending to a user slot requires confirmation.
-- [ ] Listening asks first when the current patch was changed.
+- [x] Every action works against the emulator. Import and export go through native dialogs; the backend's tests cover them.
+- [x] Sending to a user slot requires confirmation.
+- [x] Listening asks first when the current patch was changed.
 
 **Verification:**
-- [ ] A smoke test, plus a manual check.
+- [x] A smoke test: `e2e/specs/library.e2e.js`, 8 tests.
+- [ ] A manual check by the owner on the hardware. HW-UNVERIFIED: that the SH-201 takes a whole patch written to its temporary patch, and plays it.
 
 **Dependencies:** Tasks 23 and 24
 **Files:** `src/lib/{Library.svelte,library.ts}`, `src-tauri/src/{commands,session}.rs`, `e2e/specs/library.e2e.js`
