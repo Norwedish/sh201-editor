@@ -79,6 +79,30 @@ impl fmt::Display for SyxPatchError {
 
 impl std::error::Error for SyxPatchError {}
 
+/// Why bytes are not the data of a patch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataError {
+    /// Not the 1240 bytes of a patch.
+    Length(usize),
+    /// A byte above 7F, which SysEx cannot carry.
+    Not7Bit { offset: usize },
+}
+
+impl fmt::Display for DataError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Length(length) => {
+                write!(f, "the patch data is {length} bytes, not {PATCH_DATA_SIZE}")
+            }
+            Self::Not7Bit { offset } => {
+                write!(f, "the patch data has a byte above 7F at offset {offset}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for DataError {}
+
 /// A complete patch: the data of all 22 blocks, in address order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Patch {
@@ -106,6 +130,25 @@ impl Patch {
             }
         }
         Self { data }
+    }
+
+    /// A patch from its data: the 1240 bytes of its 22 blocks in address
+    /// order, as [`Patch::bytes`] gives them, for example from a file.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DataError> {
+        if bytes.len() != PATCH_DATA_SIZE {
+            return Err(DataError::Length(bytes.len()));
+        }
+        if let Some(offset) = bytes.iter().position(|byte| *byte > 0x7F) {
+            return Err(DataError::Not7Bit { offset });
+        }
+        Ok(Self {
+            data: bytes.to_vec(),
+        })
+    }
+
+    /// The patch's data: the 1240 bytes of its 22 blocks, in address order.
+    pub fn bytes(&self) -> &[u8] {
+        &self.data
     }
 
     /// The bytes of one block.
@@ -231,6 +274,16 @@ impl Patch {
             })
             .collect()
     }
+
+    /// A `.syx` file with this patch for `slot`: its 22 DT1 messages.
+    pub fn to_syx(&self, slot: PatchSlot, device: DeviceId) -> Vec<u8> {
+        let messages: Vec<Message> = self
+            .to_messages(slot, device)
+            .into_iter()
+            .map(Message::DataSet)
+            .collect();
+        crate::syx::write(&messages)
+    }
 }
 
 /// Groups DT1 messages by patch slot and builds the patch of each slot, for
@@ -254,14 +307,20 @@ pub fn collect_patches<'a>(
 /// of each, as the editor saves them. A file with anything else in it is
 /// refused, so a restore writes nothing unexpected.
 pub fn user_patches_from_syx(bytes: &[u8]) -> Result<BTreeMap<UserPatch, Patch>, SyxPatchError> {
-    collect_patches(&only_data_sets(bytes)?)
-        .map_err(SyxPatchError::Patch)?
+    patches_from_syx(bytes)?
         .into_iter()
         .map(|(slot, patch)| match slot {
             PatchSlot::User(user) => Ok((user, patch)),
             other => Err(SyxPatchError::OtherSlot(other)),
         })
         .collect()
+}
+
+/// Reads the whole patches of a `.syx` file, for any slot: the temporary
+/// patch or user slots, the 22 DT1 messages of each. A file with anything
+/// else in it is refused. A file without messages holds no patches.
+pub fn patches_from_syx(bytes: &[u8]) -> Result<BTreeMap<PatchSlot, Patch>, SyxPatchError> {
+    collect_patches(&only_data_sets(bytes)?).map_err(SyxPatchError::Patch)
 }
 
 /// Writes user patches as a backup: the 22 DT1 messages of each, in the
@@ -637,6 +696,65 @@ mod tests {
         let file = crate::syx::write(&messages);
         assert!(matches!(
             Patch::from_syx(user(3), &file),
+            Err(SyxPatchError::Patch(PatchError::MissingBlock(_)))
+        ));
+    }
+
+    #[test]
+    fn a_patch_survives_its_bytes_and_back() {
+        let patch = sample_patch();
+        assert_eq!(patch.bytes().len(), PATCH_DATA_SIZE);
+        assert_eq!(&patch.bytes()[..12], b"Test Lead   ");
+        assert_eq!(Patch::from_bytes(patch.bytes()), Ok(patch));
+    }
+
+    #[test]
+    fn refuses_bytes_that_are_not_one_patch() {
+        assert_eq!(Patch::from_bytes(&[0; 1239]), Err(DataError::Length(1239)));
+        assert_eq!(Patch::from_bytes(&[]), Err(DataError::Length(0)));
+        // SysEx carries only 7-bit data, so such a patch could not be sent.
+        let mut data = sample_patch().bytes().to_vec();
+        data[100] = 0x80;
+        assert_eq!(
+            Patch::from_bytes(&data),
+            Err(DataError::Not7Bit { offset: 100 })
+        );
+    }
+
+    #[test]
+    fn writes_a_file_with_one_patch_for_a_slot() {
+        let file = sample_patch().to_syx(PatchSlot::Temporary, DeviceId::DEFAULT);
+        assert_eq!(file, one_patch_file(&sample_patch(), PatchSlot::Temporary));
+        assert_eq!(file.len(), 1526);
+    }
+
+    #[test]
+    fn reads_the_patches_of_a_file_for_any_slot() {
+        let mut file = one_patch_file(&sample_patch(), PatchSlot::Temporary);
+        file.extend(one_patch_file(&Patch::new(), user(5)));
+        let patches = patches_from_syx(&file).unwrap();
+        assert_eq!(patches.len(), 2);
+        assert_eq!(patches[&PatchSlot::Temporary], sample_patch());
+        assert_eq!(patches[&user(5)], Patch::new());
+        // A file without messages holds no patches.
+        assert_eq!(patches_from_syx(&[]), Ok(BTreeMap::new()));
+    }
+
+    #[test]
+    fn reads_no_patches_from_a_file_with_anything_else() {
+        let mut file = one_patch_file(&sample_patch(), PatchSlot::Temporary);
+        file.extend(crate::sysex::identity_request(DeviceId::BROADCAST));
+        assert_eq!(
+            patches_from_syx(&file),
+            Err(SyxPatchError::NotOnlyPatchData)
+        );
+        // Without the last block of the second patch: a pattern block of 66
+        // data bytes, 79 bytes as a message.
+        let mut incomplete = one_patch_file(&sample_patch(), user(2));
+        incomplete.extend(one_patch_file(&sample_patch(), user(3)));
+        incomplete.truncate(incomplete.len() - 79);
+        assert!(matches!(
+            patches_from_syx(&incomplete),
             Err(SyxPatchError::Patch(PatchError::MissingBlock(_)))
         ));
     }
