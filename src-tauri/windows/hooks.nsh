@@ -38,7 +38,7 @@
     nsExec::Exec '"${SH201_USB_SETUP}" --check'
     Pop $0
     ${If} $0 == "7"
-      ${If} ${Cmd} `MessageBox MB_YESNO|MB_ICONQUESTION "An SH-201 is connected, and Windows has no driver for it.$\r$\n$\r$\nSet up USB access now? Windows then uses its own USB driver for the SH-201 (WinUSB, part of Windows). Secure Boot and your other security settings stay on. Uninstalling the editor offers to undo this." IDYES`
+      ${If} ${Cmd} `MessageBox MB_YESNO|MB_ICONQUESTION "An SH-201 is connected, and Windows has no driver for it.$\r$\n$\r$\nSet up USB access now? Windows then uses its own USB driver for the SH-201 (WinUSB, part of Windows). Secure Boot and your other security settings stay on. You can undo this in the editor's Settings, or when you uninstall the editor." IDYES`
         DetailPrint "Setting up USB access for the SH-201..."
         nsExec::ExecToLog '"${SH201_USB_SETUP}"'
         Pop $0

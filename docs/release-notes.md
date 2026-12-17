@@ -5,7 +5,7 @@
 **Windows 11 (x64):** run the `_x64-setup.exe` file.
 - It installs for all users, so Windows asks for administrator permission.
 - The installer is not code-signed. Windows SmartScreen may warn about an unknown publisher; choose "More info" and then "Run anyway".
-- If the SH-201 is connected by USB and Windows has no driver for it, the installer offers to set up USB access. It uses Windows' own WinUSB driver, and Secure Boot and your other security settings stay on. Uninstalling the editor offers to undo it.
+- If the SH-201 is connected by USB and Windows has no driver for it, the installer offers to set up USB access. It uses Windows' own WinUSB driver, and Secure Boot and your other security settings stay on. You can undo it in the editor under Settings, and uninstalling the editor offers to undo it too.
 
 **Linux (x86-64, Ubuntu 24.04 or newer, or a distribution based on it):**
 - **The deb:** `sudo apt install ./sh201-editor_*_amd64.deb`

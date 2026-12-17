@@ -732,14 +732,24 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **USB access:** it lists the USB ports where the setup made the SH-201 use WinUSB, read without administrator rights. It also names ports where another tool, such as Zadig, bound WinUSB; the undo leaves those alone.
 - **Undo the USB setup…:** after a confirmation, the editor ends a connection over USB, because Windows cannot remove a device that is held open. Then it runs `sh201-usb-setup.exe --undo` through a UAC prompt, and shows the outcome.
 
+**Status:** built. The owner's check on Windows comes next.
+- **Backend:**
+  - `usb_access` sorts every SH-201 node Windows knows with the undo's own rule (`undo_step`).
+  - `undo_usb_setup` ends only a session over USB, then runs the helper with `--undo`.
+  - `Connection` remembers where its session leads.
+- **SETTINGS:**
+  - The window lists the ports, such as "port 2 of hub 2, plugged in now", and names those of other tools.
+  - Undo the USB setup… asks first, and shows the outcome. A failed undo points to Device Manager.
+- **Texts:** the setup's advice in the connection panel, the installer's setup question and the release notes say where to undo it. The installer's text comes with the next test build.
+
 **Acceptance criteria:**
-- [ ] The undo cannot start without a confirmation.
-- [ ] A connection over USB ends before the undo; any other connection stays.
+- [x] The undo cannot start without a confirmation.
+- [x] A connection over USB ends before the undo; any other connection stays. Tested with the emulator, both in a unit test and in the smoke test.
 - [ ] After the undo, connecting over USB offers the setup again.
 
 **Verification:**
-- [ ] Unit tests for the ports, the outcomes, and ending only a session over USB.
-- [ ] The smoke test on Linux, where no settings appear.
+- [x] Unit tests for the ports, the outcomes, and ending only a session over USB.
+- [x] The smoke test on Linux, where no settings appear.
 - [ ] On Windows, the owner: undo in the editor → the SH-201 has no driver → set up again from the connection panel → connected.
 
 **Dependencies:** Tasks 17 and 26
