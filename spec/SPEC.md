@@ -112,7 +112,7 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
    - **System:** the system settings (System Common) too, moved from V2 by the owner on 2026-12-15.
    - **Mirroring:** panel changes are mirrored when the hardware reports them. With default settings the SH-201 reports only parameters that have a CC number, so the editor can also refresh everything by reading the temporary patch again (RQ1).
 4. **Backup/restore:** fetch all 32 user patches (one RQ1 per patch) and restore them as `.syx`, with progress and checksum verification.
-5. **Patch library:** save, rename (12 characters), tag, import/export (`.syx`, own JSON), and send a patch to a user slot.
+5. **Patch library:** save, rename (12 characters), tag, import/export (`.syx`, own JSON), and send a patch to a user slot. The design and the owner's choices of 2026-12-17 are in `docs/design/library.md`.
 6. **UI:** the layout and design language of the SH-201 front panel, with every parameter visible: `docs/design/panel.md`, approved by the owner on 2026-12-15.
    - **Patch bar:** choose a patch on the synth, and with WRITE store the edited patch in a USER slot after a confirmation. Added by the owner on 2026-12-15.
 7. **Distribution:** NSIS installer and AppImage/deb, with setup documentation for both platforms.

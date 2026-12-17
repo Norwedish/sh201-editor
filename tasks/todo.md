@@ -654,7 +654,12 @@ The setup and the undo themselves were tested with the owner in hardware session
 ## Phase 4: Patch library
 
 ### Task 24: Library storage and model
-**Description:** JSON files in the app data directory, with names, tags and source metadata. Import and export as `.syx` and JSON.
+**Description:** JSON files in the app data directory, with names, tags and source metadata. Import and export as `.syx` and JSON. The owner's choices of 2026-12-17 are in `docs/design/library.md`:
+- one JSON file per patch;
+- identical patches are skipped on import;
+- deleting moves the file to `Library/Deleted`;
+- a `.syx` export addresses the temporary patch;
+- `serde_json` is approved as a direct dependency.
 
 **Acceptance criteria:**
 - [ ] Round trips through JSON and `.syx` work.
@@ -664,21 +669,26 @@ The setup and the undo themselves were tested with the owner in hardware session
 - [ ] `cargo test`
 
 **Dependencies:** Task 10
-**Files:** `src-tauri/src/library.rs`, tests
+**Files:** `src-tauri/src/library.rs`, `crates/sh201-core/src/patch.rs`, tests
 **Scope:** S
 
 ### Task 25: Library UI
-**Description:** A list with tag filtering and search, and rename limited to 12 ASCII characters. You can audition a patch through the temporary patch, send it to a user slot (with confirmation), and import or export.
+**Description:** A list with tag filtering and search, and rename limited to 12 ASCII characters. You can audition a patch through the temporary patch, send it to a user slot (with confirmation), and import or export. The owner's choices of 2026-12-17 (`docs/design/library.md`):
+- **Window:** a LIBRARY button in the top bar opens the library's window.
+- **Adding:** save the current patch, import `.syx` or JSON, or read chosen user slots from the synth.
+- **Listening:** the editor asks first when the patch on the synth was changed since it was read.
+- **Tags:** free, with the tags in use as suggestions and filters.
 
 **Acceptance criteria:**
 - [ ] Every action works against the emulator.
 - [ ] Sending to a user slot requires confirmation.
+- [ ] Listening asks first when the current patch was changed.
 
 **Verification:**
 - [ ] A smoke test, plus a manual check.
 
 **Dependencies:** Tasks 23 and 24
-**Files:** `src/lib/Library.*`, `src-tauri/src/commands.rs`
+**Files:** `src/lib/{Library.svelte,library.ts}`, `src-tauri/src/{commands,session}.rs`, `e2e/specs/library.e2e.js`
 **Scope:** M
 
 ---
