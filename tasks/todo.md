@@ -321,7 +321,7 @@ In the same session, on the laptop (Zorin OS):
 
 **The editor's side:** when the SH-201 has no driver, the connection panel offers **Set up USB access**. The editor starts the helper next to its own program through `ShellExecuteExW` with the `runas` verb, which shows the UAC prompt (the owner's choice of 2026-12-14; the call lives in win-pnp's unsafe module). It waits for the helper, reads its exit code, and connects over USB when the setup worked. Checked on the owner's PC: a Windows build of the editor (cross-compiled in WSL with MinGW) starts and shows the panel, and a missing program fails without a prompt or an error dialog. Not there yet: the design's **Use a MIDI interface instead** and **More about this** buttons (the latter needs the setup guide of Task 27), and the undo in the editor's settings.
 
-The setup and the undo themselves were tested with the owner in hardware session 2, part C. Left for later tasks: the two other buttons of the design, the undo in the editor's settings, and installing the helper next to the editor (Task 26).
+The setup and the undo themselves were tested with the owner in hardware session 2, part C. Left for later tasks: the two other buttons of the design. The undo in the editor's settings came with Task 26a, and installing the helper next to the editor with Task 26.
 
 **Dependencies:** Tasks 14 and 16
 **Files:** `crates/win-pnp/src/sys/setupapi.rs`, `crates/win-pnp/src/sys/cfgmgr.rs`, `crates/usb-setup/src/main.rs`, `crates/usb-setup/src/plan.rs`, `crates/usb-setup/src/run.rs`
@@ -732,7 +732,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **USB access:** it lists the USB ports where the setup made the SH-201 use WinUSB, read without administrator rights. It also names ports where another tool, such as Zadig, bound WinUSB; the undo leaves those alone.
 - **Undo the USB setup…:** after a confirmation, the editor ends a connection over USB, because Windows cannot remove a device that is held open. Then it runs `sh201-usb-setup.exe --undo` through a UAC prompt, and shows the outcome.
 
-**Status:** built. The owner's check on Windows comes next.
+**Status:** done. The owner checked it on Windows on 2026-12-17 (`docs/hardware-findings.md`).
 - **Backend:**
   - `usb_access` sorts every SH-201 node Windows knows with the undo's own rule (`undo_step`).
   - `undo_usb_setup` ends only a session over USB, then runs the helper with `--undo`.
@@ -745,12 +745,12 @@ The setup and the undo themselves were tested with the owner in hardware session
 **Acceptance criteria:**
 - [x] The undo cannot start without a confirmation.
 - [x] A connection over USB ends before the undo; any other connection stays. Tested with the emulator, both in a unit test and in the smoke test.
-- [ ] After the undo, connecting over USB offers the setup again.
+- [x] After the undo, connecting over USB offers the setup again.
 
 **Verification:**
 - [x] Unit tests for the ports, the outcomes, and ending only a session over USB.
 - [x] The smoke test on Linux, where no settings appear.
-- [ ] On Windows, the owner: undo in the editor → the SH-201 has no driver → set up again from the connection panel → connected.
+- [x] On Windows, the owner on 2026-12-17: undo in the editor → the SH-201 has no driver → set up again from the connection panel → connected.
 
 **Dependencies:** Tasks 17 and 26
 **Files:** `src-tauri/src/{setup,commands,lib}.rs`, `src/lib/{Settings.svelte,usbAccess.ts}`, `src/App.svelte`, `e2e/specs/app-shell.e2e.js`

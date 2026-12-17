@@ -350,3 +350,25 @@ The owner ran the checks alone and reported the results.
   - **What was restored:** first USER A-1 alone, then all 32, on Windows and on the laptop.
   - **Check:** each time the editor reported every slot read back as written. The read-back compares the whole patch.
   - **Not done:** on Windows no backup followed, so there is no byte comparison of the whole set.
+
+## 2026-12-17: the editor's undo of the USB setup on Windows (Task 26a)
+
+**Setup:**
+- **PC:** the owner's, with the SH-201 at Port_#0002.Hub_#0002, running WinUSB from `winusb.inf`.
+- **Editor:** a test build at `357d0f2`, with `sh201-usb-setup.exe` next to it.
+- **Record:** the monitor captured the editor's window. Windows' own logs give the times: `C:\Windows\INF\setupapi.dev.log` and Kernel-PnP/Configuration.
+
+- **The undo:**
+  - The editor was connected over USB. SETTINGS listed "port 2 of hub 2, plugged in now", and the undo asked for a confirmation first.
+  - After the confirmation the editor showed "Not connected" before the UAC prompt appeared, so it ended the session over USB first.
+  - `setupapi.dev.log`: `DiUninstallDevice` of `USB\VID_0582&PID_00AD\8&1B878445&0&2` at 21:07:21, with SUCCESS. Kernel-PnP then logged the node as deleted (event 420) and as configured again without a driver (event 400, Driver Name null).
+  - The window then said that the setup was undone, and "The SH-201 has no USB setup on this PC."
+- **Setting it up again:**
+  - Connect gave "The SH-201 has no USB driver yet", with Set up USB access and the new line "You can undo it later in Settings."
+  - The first UAC prompt was declined. The editor said "Nothing was changed: the setup needs your permission in Windows' prompt."
+  - With Yes, `DiInstallDevice` ran at 21:12:47, with SUCCESS, in 0.5 s. The editor connected and said "USB access is set up."
+  - Afterwards the node ran WinUSB from `winusb.inf` again, plugged in and without a problem.
+- **Side notes:**
+  - The first Connect, at 21:06, said "No SH-201 found on USB". That was right: the synth was still off.
+  - The monitor saw `sh201-usb-setup.exe` running once more, at 21:06:12, for under 2 s. `setupapi.dev.log` has no device action at that time, and the editor showed no outcome, so neither of the editor's two buttons started it. What started it is not known.
+  - The setup took 0.5 s, less than the monitor's 2-second check, so the monitor missed that run.

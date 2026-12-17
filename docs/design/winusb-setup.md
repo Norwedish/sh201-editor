@@ -126,7 +126,7 @@ With B, the trust in libwdi's certificates rests on the private key really being
   - [x] 2026-12-14, read-only, on the owner's PC: the SH-201's node has no setup class while it has no driver. `SetupDiBuildDriverInfoList` with `SPDIT_CLASSDRIVER`, `DI_ENUMSINGLEINF` (only `C:\Windows\INF\winusb.inf`) and `DI_FLAGSEX_ALLOWEXCLUDEDDRVS` then lists "WinUsb Device" with install section `WINUSB`. The helper picks that entry by its section and INF path, because the description is translated, and hands it to `DiInstallDevice`.
   - [x] 2026-12-14, hardware session 2, part C: setup through the editor's button and a UAC prompt → the synth works (identity, and a 32-patch backup and restore that stay byte-identical) → undo through a UAC prompt → code 28 again after a single scan. Windows 11 Pro with Secure Boot and Memory Integrity on.
 - [x] **Task 26 (installer):** on 2026-12-17 the owner installed, uninstalled with the undo, and installed again with the setup question, on Windows 11.
-- [ ] **Task 26a (the editor's undo):** Settings → USB access → Undo the USB setup → the SH-201 has no driver → set up again from the connection panel → connected.
+- [x] **Task 26a (the editor's undo):** on 2026-12-17 the owner went through Settings → USB access → Undo the USB setup → the SH-201 had no driver → set it up again from the connection panel → connected, on Windows 11.
 
 ## Sign-off
 
