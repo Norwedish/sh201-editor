@@ -63,6 +63,8 @@ pub fn run() {
             commands::emulator_user_patch_name,
             commands::emulator_name_user_patch,
             setup::set_up_usb,
+            setup::usb_access,
+            setup::undo_usb_setup,
         ])
         .build(tauri::generate_context!());
     let app = match built {

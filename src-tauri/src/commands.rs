@@ -338,10 +338,16 @@ fn remember(values: &mut Vec<ParamValue>, value: ParamValue) {
     }
 }
 
+/// A session, and where it leads.
+struct Running {
+    target: Target,
+    session: Session,
+}
+
 /// The app's connection to the SH-201: at most one session at a time.
 pub struct Connection {
     /// Held while connecting or disconnecting, so those take turns.
-    session: Mutex<Option<Session>>,
+    session: Mutex<Option<Running>>,
     board: Arc<Board>,
     patch: Arc<PatchBoard>,
     emulator: EmulatorHandle,
@@ -403,7 +409,7 @@ impl Connection {
     pub fn connect(&self, id: &str) -> StatusUpdate {
         let mut session = lock(&self.session);
         if let Some(previous) = session.take() {
-            previous.stop();
+            previous.session.stop();
         }
         let Some(target) = Target::from_id(id) else {
             let error = SessionError::Transport(TransportError::PortNotFound(id.to_string()));
@@ -437,7 +443,10 @@ impl Connection {
         });
         match started {
             Ok(started) => {
-                *session = Some(started);
+                *session = Some(Running {
+                    target,
+                    session: started,
+                });
                 self.board.latest()
             }
             Err(error) => self.board.set(error.status()),
@@ -448,9 +457,30 @@ impl Connection {
     pub fn disconnect(&self) -> StatusUpdate {
         let mut session = lock(&self.session);
         if let Some(previous) = session.take() {
-            previous.stop();
+            previous.session.stop();
         }
         self.board.set(Status::Disconnected)
+    }
+
+    /// Ends a session over USB, before the undo of the USB setup: Windows
+    /// cannot remove a device that the editor holds open. Any other session
+    /// stays. Says whether a session ended.
+    pub fn end_usb_session(&self) -> bool {
+        self.disconnect_from(&Target::Usb)
+    }
+
+    /// Ends the session if it leads to `target`, and says whether it did.
+    /// The transport is closed once this returns.
+    fn disconnect_from(&self, target: &Target) -> bool {
+        let mut session = lock(&self.session);
+        match session.take_if(|running| running.target == *target) {
+            Some(previous) => {
+                previous.session.stop();
+                self.board.set(Status::Disconnected);
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn status(&self) -> StatusUpdate {
@@ -601,8 +631,8 @@ impl Connection {
             Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
             Err(TryLockError::WouldBlock) => return Err("the connection is changing".to_string()),
         };
-        let session = session.as_ref().ok_or("not connected")?;
-        Ok(work(session))
+        let running = session.as_ref().ok_or("not connected")?;
+        Ok(work(&running.session))
     }
 
     /// The values the editor knows of the temporary patch.
@@ -1371,6 +1401,20 @@ mod tests {
             device_id: 0x10,
             revision: [0x00, 0x03, 0x00, 0x00],
         }
+    }
+
+    #[test]
+    fn ending_the_usb_session_leaves_another_connection_alone() {
+        let (connection, _published) = connection();
+        assert!(!connection.end_usb_session());
+        connection.connect(EMULATOR);
+        // The undo of the USB setup ends only a session over USB.
+        assert!(!connection.end_usb_session());
+        assert_eq!(connection.status().status, emulator_connected());
+        // The same check ends a session that does lead to its target.
+        assert!(connection.disconnect_from(&Target::Emulator));
+        assert_eq!(connection.status().status, Status::Disconnected);
+        assert!(!connection.disconnect_from(&Target::Emulator));
     }
 
     #[test]
