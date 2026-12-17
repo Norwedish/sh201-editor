@@ -4,7 +4,7 @@
 //! editor's changes, paced, chooses and stores patches, and reports what the
 //! synth changes (Tasks 20 to 22b).
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::JoinHandle;
@@ -152,22 +152,24 @@ pub type BackupProgress = Progress<Result<BTreeMap<UserPatch, Patch>, TransferEr
 /// What a restore sends: the steps, then the outcome.
 pub type RestoreProgress = Progress<Result<(), TransferError>>;
 
-/// Why a WRITE did not store the patch.
+/// Why a WRITE, listening to a patch or reading the temporary patch did not
+/// work out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StoreError {
-    /// The temporary patch, or the user slot afterwards, could not be read.
+pub enum PatchError {
+    /// A patch could not be read: the temporary patch, or a slot after it
+    /// was written.
     Unreadable,
-    /// The user slot reads back otherwise than it was written.
+    /// A slot reads back otherwise than it was written.
     Mismatch,
     /// The session ended first.
     Stopped,
 }
 
-impl fmt::Display for StoreError {
+impl fmt::Display for PatchError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Unreadable => "the patch could not be read from the SH-201",
-            Self::Mismatch => "the user slot does not hold what was written",
+            Self::Mismatch => "the SH-201 does not hold what was written",
             Self::Stopped => "the connection ended",
         })
     }
@@ -324,9 +326,11 @@ enum Command {
     /// The temporary patch's name, which fits.
     Name(String),
     Choose(PatchNumber),
-    Store(UserPatch, Sender<Result<(), StoreError>>),
+    Store(UserPatch, Sender<Result<(), PatchError>>),
     ReadName(UserPatch, Sender<Option<String>>),
-    BackUp(Sender<BackupProgress>),
+    ReadTemporary(Sender<Result<Patch, PatchError>>),
+    Audition(Patch, Sender<Result<(), PatchError>>),
+    ReadUser(BTreeSet<UserPatch>, Sender<BackupProgress>),
     Restore(BTreeMap<UserPatch, Patch>, Pace, Sender<RestoreProgress>),
 }
 
@@ -398,7 +402,7 @@ impl Session {
     /// Stores the temporary patch, as the synth holds it, in a user slot,
     /// and reads the slot back to check it. The answer comes when that is
     /// done; none comes if the session ends.
-    pub fn store(&self, slot: UserPatch) -> Receiver<Result<(), StoreError>> {
+    pub fn store(&self, slot: UserPatch) -> Receiver<Result<(), PatchError>> {
         let (reply, answer) = mpsc::channel();
         self.send(Command::Store(slot, reply));
         answer
@@ -411,10 +415,34 @@ impl Session {
         answer
     }
 
+    /// The temporary patch as the synth holds it, read after the queued
+    /// writes have gone out, with the changes the synth did not report. The
+    /// panel keeps what it shows.
+    pub fn read_temporary(&self) -> Receiver<Result<Patch, PatchError>> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Command::ReadTemporary(reply));
+        answer
+    }
+
+    /// Plays a patch: writes it to the temporary patch at the store's pace,
+    /// after the queued writes, then reads the temporary patch again and
+    /// reports it, as after choosing a patch. No user slot changes. The
+    /// answer says whether the synth holds the patch as it was written.
+    pub fn audition(&self, patch: Patch) -> Receiver<Result<(), PatchError>> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Command::Audition(patch, reply));
+        answer
+    }
+
     /// Reads the 32 user patches, one RQ1 each, reporting each step.
     pub fn back_up(&self) -> Receiver<BackupProgress> {
+        self.read_user(UserPatch::all().collect())
+    }
+
+    /// Reads the chosen user patches, one RQ1 each, reporting each step.
+    pub fn read_user(&self, slots: BTreeSet<UserPatch>) -> Receiver<BackupProgress> {
         let (reply, progress) = mpsc::channel();
-        self.send(Command::BackUp(reply));
+        self.send(Command::ReadUser(slots, reply));
         progress
     }
 
@@ -543,7 +571,7 @@ impl Live {
         while self.take_commands(commands) {
             self.write_if_due()?;
             if let Some(job) = self.jobs.pop_front()
-                && !self.run_job(job, commands)?
+                && !self.run_job(job, commands, report)?
             {
                 return Ok(());
             }
@@ -595,12 +623,13 @@ impl Live {
         }
     }
 
-    /// Runs a choice, a store or a name read. Returns `false` if the session
-    /// was stopped meanwhile.
+    /// Runs a job: a choice, a store, a read or a write of patches. Returns
+    /// `false` if the session was stopped meanwhile.
     fn run_job(
         &mut self,
         job: Command,
         commands: &Receiver<Command>,
+        report: &impl Fn(SessionEvent),
     ) -> Result<bool, TransportError> {
         match job {
             Command::Set(write) => self.queue(write),
@@ -615,7 +644,7 @@ impl Live {
             }
             Command::Store(slot, reply) => {
                 let stored = self.store(slot, commands)?;
-                let stopped = stored == Err(StoreError::Stopped);
+                let stopped = stored == Err(PatchError::Stopped);
                 let _gone = reply.send(stored);
                 return Ok(!stopped);
             }
@@ -628,7 +657,19 @@ impl Live {
                 }
                 Collected::Stopped => return Ok(false),
             },
-            Command::BackUp(reply) => return self.back_up(commands, &reply),
+            Command::ReadTemporary(reply) => {
+                self.flush()?;
+                let read = match self.read_slot(commands, PatchSlot::Temporary)? {
+                    Read::Patch(patch) => Ok(patch),
+                    Read::Unreadable => Err(PatchError::Unreadable),
+                    Read::Stopped => return Ok(false),
+                };
+                let _gone = reply.send(read);
+            }
+            Command::Audition(patch, reply) => {
+                return self.audition(&patch, commands, report, &reply);
+            }
+            Command::ReadUser(slots, reply) => return self.read_user(&slots, commands, &reply),
             Command::Restore(patches, pace, reply) => {
                 return self.restore(&patches, pace, commands, &reply);
             }
@@ -636,16 +677,40 @@ impl Live {
         Ok(true)
     }
 
-    /// Reads every user patch. Returns `false` if the session was stopped
-    /// meanwhile.
-    fn back_up(
+    /// Writes a patch to the temporary patch and reads it back, which the
+    /// panel follows. Returns `false` if the session was stopped meanwhile.
+    fn audition(
         &mut self,
+        patch: &Patch,
+        commands: &Receiver<Command>,
+        report: &impl Fn(SessionEvent),
+        reply: &Sender<Result<(), PatchError>>,
+    ) -> Result<bool, TransportError> {
+        // The queued writes go first, so that none of them changes the
+        // patch afterwards.
+        self.flush()?;
+        self.write_slot(PatchSlot::Temporary, patch, self.timing.store_gap)?;
+        let played = match self.load_patch(commands, report)? {
+            Read::Patch(read) if read == *patch => Ok(()),
+            Read::Patch(_) => Err(PatchError::Mismatch),
+            Read::Unreadable => Err(PatchError::Unreadable),
+            Read::Stopped => return Ok(false),
+        };
+        let _gone = reply.send(played);
+        Ok(true)
+    }
+
+    /// Reads the chosen user patches. Returns `false` if the session was
+    /// stopped meanwhile.
+    fn read_user(
+        &mut self,
+        slots: &BTreeSet<UserPatch>,
         commands: &Receiver<Command>,
         reply: &Sender<BackupProgress>,
     ) -> Result<bool, TransportError> {
-        let total = UserPatch::all().count();
+        let total = slots.len();
         let mut patches = BTreeMap::new();
-        for (index, slot) in UserPatch::all().enumerate() {
+        for (index, &slot) in slots.iter().enumerate() {
             match self.read_slot(commands, PatchSlot::User(slot))? {
                 Read::Patch(patch) => {
                     patches.insert(slot, patch);
@@ -738,20 +803,20 @@ impl Live {
         &mut self,
         slot: UserPatch,
         commands: &Receiver<Command>,
-    ) -> Result<Result<(), StoreError>, TransportError> {
+    ) -> Result<Result<(), PatchError>, TransportError> {
         self.flush()?;
         let patch = match self.read_slot(commands, PatchSlot::Temporary)? {
             Read::Patch(patch) => patch,
-            Read::Unreadable => return Ok(Err(StoreError::Unreadable)),
-            Read::Stopped => return Ok(Err(StoreError::Stopped)),
+            Read::Unreadable => return Ok(Err(PatchError::Unreadable)),
+            Read::Stopped => return Ok(Err(PatchError::Stopped)),
         };
         let target = PatchSlot::User(slot);
         self.write_slot(target, &patch, self.timing.store_gap)?;
         Ok(match self.read_slot(commands, target)? {
             Read::Patch(stored) if stored == patch => Ok(()),
-            Read::Patch(_) => Err(StoreError::Mismatch),
-            Read::Unreadable => Err(StoreError::Unreadable),
-            Read::Stopped => Err(StoreError::Stopped),
+            Read::Patch(_) => Err(PatchError::Mismatch),
+            Read::Unreadable => Err(PatchError::Unreadable),
+            Read::Stopped => Err(PatchError::Stopped),
         })
     }
 
@@ -856,9 +921,20 @@ impl Live {
         commands: &Receiver<Command>,
         report: &impl Fn(SessionEvent),
     ) -> Result<bool, TransportError> {
-        match self.read_slot(commands, PatchSlot::Temporary)? {
+        Ok(!matches!(self.load_patch(commands, report)?, Read::Stopped))
+    }
+
+    /// Reads the temporary patch into the mirror and reports it, or that it
+    /// could not be read, and gives what the read found.
+    fn load_patch(
+        &mut self,
+        commands: &Receiver<Command>,
+        report: &impl Fn(SessionEvent),
+    ) -> Result<Read, TransportError> {
+        let read = self.read_slot(commands, PatchSlot::Temporary)?;
+        match &read {
             Read::Patch(patch) => {
-                self.mirror.patch = patch;
+                self.mirror.patch = patch.clone();
                 report(SessionEvent::Patch(self.mirror.values()));
                 report(SessionEvent::PatchInfo(PatchInfo {
                     name: self.mirror.patch.name(),
@@ -870,9 +946,9 @@ impl Live {
                 }));
             }
             Read::Unreadable => report(SessionEvent::PatchUnreadable),
-            Read::Stopped => return Ok(false),
+            Read::Stopped => {}
         }
-        Ok(true)
+        Ok(read)
     }
 
     /// Asks for a whole patch with one RQ1 and collects its 22 blocks.
@@ -1580,6 +1656,52 @@ mod tests {
             sh201_core::patch::user_patches_to_syx(&second, DeviceId::DEFAULT),
             saved
         );
+    }
+
+    // The patch library (Task 25).
+
+    #[test]
+    fn reads_the_temporary_patch_as_the_synth_holds_it() {
+        let handle = EmulatorHandle::default();
+        let (session, _events) = start_settled(&handle);
+        let cutoff = tone_param("filter_cutoff");
+        assert!(session.set(Block::Upper, cutoff, 42));
+        // The queued write reaches the synth before the read.
+        let read = session.read_temporary();
+        let patch = read.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(patch.get(UPPER, cutoff), Some(42));
+        assert_eq!(patch, handle.patch(PatchSlot::Temporary));
+    }
+
+    #[test]
+    fn plays_a_patch_through_the_temporary_patch_and_reads_it_again() {
+        let handle = EmulatorHandle::with_reply_gap(Duration::from_millis(1));
+        let (session, events) = start_settled(&handle);
+        patch_info(&events);
+        let mut patch = named("Listen");
+        patch.set(UPPER, tone_param("filter_cutoff"), 88).unwrap();
+        let reply = session.audition(patch.clone());
+        assert_eq!(reply.recv_timeout(Duration::from_secs(5)), Ok(Ok(())));
+        assert_eq!(handle.patch(PatchSlot::Temporary), patch);
+        // The panel follows, as the patch is read again.
+        assert!(patch_values(&events).contains(&upper("filter_cutoff", 88)));
+        assert_eq!(patch_info(&events).name, "Listen");
+        // No user slot changes.
+        let first = handle.patch(PatchSlot::User(user_patch(1)));
+        assert_ne!(first.name(), "Listen");
+    }
+
+    #[test]
+    fn reads_only_the_chosen_user_patches() {
+        let handle = EmulatorHandle::with_reply_gap(Duration::from_millis(1));
+        handle.set_patch(PatchSlot::User(user_patch(4)), named("Fourth"));
+        handle.set_patch(PatchSlot::User(user_patch(30)), named("Thirtieth"));
+        let (session, _events) = start_settled(&handle);
+        let chosen = BTreeSet::from([user_patch(30), user_patch(4)]);
+        let (steps, outcome) = finish(session.read_user(chosen));
+        assert_eq!(steps, vec![(1, 2), (2, 2)]);
+        let names: Vec<String> = outcome.unwrap().values().map(Patch::name).collect();
+        assert_eq!(names, ["Fourth", "Thirtieth"]);
     }
 
     #[test]

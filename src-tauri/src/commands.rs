@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, SystemTime};
@@ -42,7 +43,8 @@ const EMULATOR: &str = "emulator";
 const EMULATOR_LABEL: &str = "Emulator (no hardware)";
 const MIDI_PREFIX: &str = "midi:";
 /// The longest a WRITE may take: it sends the queued writes, reads the
-/// patch, writes 22 blocks 40 ms apart and reads the slot back.
+/// patch, writes 22 blocks 40 ms apart and reads the slot back. Listening
+/// to a patch and reading the temporary patch do less.
 const STORE_TIMEOUT: Duration = Duration::from_secs(20);
 /// The longest the name of a user patch may take to read.
 const NAME_TIMEOUT: Duration = Duration::from_secs(3);
@@ -222,6 +224,17 @@ pub struct TransferStep {
     pub total: usize,
 }
 
+/// What listening to a patch of the library did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Audition {
+    /// The synth plays the patch, and the panel shows it.
+    Played,
+    /// Nothing yet: the temporary patch has changes that listening would
+    /// replace, so the owner is asked first.
+    Changed,
+}
+
 /// The temporary patch's name and the current patch, for the patch bar.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -276,10 +289,18 @@ impl ParamInfo {
 }
 
 /// The values the editor knows of the temporary patch, its name and the
-/// current patch, and where their changes go.
+/// current patch, whether it was changed, and where their changes go.
 struct PatchBoard {
     values: Mutex<Vec<ParamValue>>,
     info: Mutex<Option<PatchInfoView>>,
+    /// Whether the patch was changed since it was read, written to a user
+    /// slot or saved in the library. Listening to another patch would
+    /// replace those changes.
+    edited: AtomicBool,
+    /// Whether a patch of the library was played through the temporary
+    /// patch since it was read, so that it is no longer the patch the synth
+    /// shows.
+    played: AtomicBool,
     publish: Box<dyn Fn(&PatchUpdate) + Send + Sync>,
 }
 
@@ -288,15 +309,22 @@ impl PatchBoard {
         {
             let mut values = lock(&self.values);
             match &update {
-                PatchUpdate::Loaded { values: all } => values.clone_from(all),
+                PatchUpdate::Loaded { values: all } => {
+                    values.clone_from(all);
+                    self.forget_changes();
+                }
                 PatchUpdate::Info(info) => *lock(&self.info) = Some(info.clone()),
                 PatchUpdate::Unreadable => {
                     values.clear();
                     *lock(&self.info) = None;
+                    self.forget_changes();
                 }
                 PatchUpdate::Changed { values: changed } => {
                     for value in changed {
                         remember(&mut values, *value);
+                    }
+                    if changed.iter().any(|value| in_patch(value.block)) {
+                        self.edited.store(true, Ordering::SeqCst);
                     }
                 }
             }
@@ -307,6 +335,9 @@ impl PatchBoard {
     /// Remembers a value the editor sent itself.
     fn remember(&self, value: ParamValue) {
         remember(&mut lock(&self.values), value);
+        if in_patch(value.block) {
+            self.edited.store(true, Ordering::SeqCst);
+        }
     }
 
     /// Remembers a name the editor gave the patch itself.
@@ -314,11 +345,45 @@ impl PatchBoard {
         if let Some(info) = lock(&self.info).as_mut() {
             info.name = name.to_string();
         }
+        self.edited.store(true, Ordering::SeqCst);
     }
 
     fn clear(&self) {
         lock(&self.values).clear();
         *lock(&self.info) = None;
+        self.forget_changes();
+    }
+
+    /// The patch was read: it is the one the synth chose, unchanged.
+    fn forget_changes(&self) {
+        self.edited.store(false, Ordering::SeqCst);
+        self.played.store(false, Ordering::SeqCst);
+    }
+
+    fn edited(&self) -> bool {
+        self.edited.load(Ordering::SeqCst)
+    }
+
+    /// A user slot or the library holds the patch with its changes now.
+    fn mark_saved(&self) {
+        self.edited.store(false, Ordering::SeqCst);
+    }
+
+    /// A patch of the library was played through the temporary patch.
+    fn mark_played(&self) {
+        self.played.store(true, Ordering::SeqCst);
+    }
+
+    /// The patch the synth chose, which the temporary patch was read from.
+    /// `None` after a patch of the library was played through it, or while
+    /// the editor does not know.
+    fn origin(&self) -> Option<PatchNumber> {
+        if self.played.load(Ordering::SeqCst) {
+            return None;
+        }
+        self.info()
+            .and_then(|info| info.current)
+            .and_then(PatchChoice::patch)
     }
 
     fn values(&self) -> Vec<ParamValue> {
@@ -337,6 +402,27 @@ fn remember(values: &mut Vec<ParamValue>, value: ParamValue) {
     {
         Some(known) => known.value = value.value,
         None => values.push(value),
+    }
+}
+
+/// Whether the block is part of the patch, unlike the audio filter and
+/// System Common.
+fn in_patch(block: Block) -> bool {
+    block.patch_block().is_some()
+}
+
+/// Where the temporary patch comes from, in words, for the library: the
+/// patch the synth chose, if the editor knows it, and whether it was
+/// changed since.
+fn current_source(origin: Option<PatchNumber>, edited: bool) -> String {
+    let origin = origin.map_or_else(
+        || "temporary patch".to_string(),
+        |number| number.to_string(),
+    );
+    if edited {
+        format!("SH-201, {origin}, edited")
+    } else {
+        format!("SH-201, {origin}")
     }
 }
 
@@ -371,6 +457,8 @@ impl Connection {
             patch: Arc::new(PatchBoard {
                 values: Mutex::new(Vec::new()),
                 info: Mutex::new(None),
+                edited: AtomicBool::new(false),
+                played: AtomicBool::new(false),
                 publish: Box::new(publish_patch),
             }),
             emulator: EmulatorHandle::default(),
@@ -549,9 +637,95 @@ impl Connection {
         let slot = user_slot(bank, number)?;
         let answer = self.with_session(|session| session.store(slot))?;
         match answer.recv_timeout(STORE_TIMEOUT) {
-            Ok(stored) => stored.map_err(|error| error.to_string()),
+            Ok(stored) => {
+                stored.map_err(|error| error.to_string())?;
+                self.patch.mark_saved();
+                Ok(())
+            }
             Err(_) => Err("the SH-201 did not finish the write".to_string()),
         }
+    }
+
+    /// Whether the temporary patch was changed since it was read, written
+    /// to a user slot or saved in the library. The app learns it from
+    /// [`Connection::audition`].
+    #[cfg(test)]
+    fn patch_edited(&self) -> bool {
+        self.patch.edited()
+    }
+
+    /// Plays a patch through the temporary patch, which the panel then
+    /// shows. A temporary patch with changes is left alone, and the answer
+    /// is [`Audition::Changed`], unless `replace_edits` says the owner
+    /// agreed to lose them.
+    pub fn audition(&self, patch: Patch, replace_edits: bool) -> Result<Audition, String> {
+        let answer = self.with_session(|session| {
+            (replace_edits || !self.patch.edited()).then(|| session.audition(patch))
+        })?;
+        let Some(answer) = answer else {
+            return Ok(Audition::Changed);
+        };
+        match answer.recv_timeout(STORE_TIMEOUT) {
+            Ok(played) => {
+                // Written, so no longer the patch the synth shows.
+                self.patch.mark_played();
+                played
+                    .map(|()| Audition::Played)
+                    .map_err(|error| error.to_string())
+            }
+            Err(_) => Err("the SH-201 did not finish playing the patch".to_string()),
+        }
+    }
+
+    /// The temporary patch as the synth holds it, read after the queued
+    /// writes.
+    fn read_current(&self) -> Result<Patch, String> {
+        let answer = self.with_session(Session::read_temporary)?;
+        match answer.recv_timeout(STORE_TIMEOUT) {
+            Ok(read) => read.map_err(|error| error.to_string()),
+            Err(_) => Err("the SH-201 did not send the patch".to_string()),
+        }
+    }
+
+    /// Saves the temporary patch in the library at `folder`, read fresh so
+    /// that the library gets what the synth plays. A patch the library has
+    /// already is skipped. Either way, the library holds the changes then.
+    pub fn save_current(&self, folder: &Path, now: SystemTime) -> Result<library::Added, String> {
+        let source = current_source(self.patch.origin(), self.patch.edited());
+        let patch = self.read_current()?;
+        let new = library::NewPatch {
+            patch,
+            source,
+            tags: Vec::new(),
+        };
+        let added = library::add(folder, vec![new], now)?;
+        self.patch.mark_saved();
+        Ok(added)
+    }
+
+    /// Reads the chosen user slots, one RQ1 each, and adds their patches to
+    /// the library at `folder`. `on_step` hears of each patch read.
+    pub fn add_user_patches(
+        &self,
+        folder: &Path,
+        slots: &[UserSlot],
+        now: SystemTime,
+        on_step: impl Fn(usize, usize),
+    ) -> Result<library::Added, String> {
+        let chosen = chosen_slots(slots)?;
+        if chosen.is_empty() {
+            return Err("no user slot was chosen".to_string());
+        }
+        let progress = self.with_session(|session| session.read_user(chosen))?;
+        let patches = follow(&progress, on_step)?
+            .into_iter()
+            .map(|(slot, patch)| library::NewPatch {
+                patch,
+                source: format!("SH-201, {}", PatchNumber::from_user(slot)),
+                tags: Vec::new(),
+            })
+            .collect();
+        library::add(folder, patches, now)
     }
 
     /// The name of the patch in user slot `bank`, `number`, read from the
@@ -605,10 +779,7 @@ impl Connection {
         pace: Pace,
         on_step: impl Fn(usize, usize),
     ) -> Result<(), String> {
-        let chosen = slots
-            .iter()
-            .map(|slot| user_slot(slot.bank, slot.number))
-            .collect::<Result<BTreeSet<UserPatch>, String>>()?;
+        let chosen = chosen_slots(slots)?;
         let mut patches = backup::load(path)?;
         patches.retain(|slot, _| chosen.contains(slot));
         if patches.is_empty() {
@@ -803,6 +974,14 @@ fn user_slot(bank: u8, number: u8) -> Result<UserPatch, String> {
     PatchNumber::new(Group::User, bank, number)
         .and_then(PatchNumber::user)
         .ok_or_else(|| format!("there is no user patch in bank {bank}, number {number}"))
+}
+
+/// The user patches in the chosen slots.
+fn chosen_slots(slots: &[UserSlot]) -> Result<BTreeSet<UserPatch>, String> {
+    slots
+        .iter()
+        .map(|slot| user_slot(slot.bank, slot.number))
+        .collect()
 }
 
 /// The emulator is offered in debug builds, or when `SH201_EMULATOR` is set.
@@ -1052,6 +1231,50 @@ pub fn library_set_tags(
     tags: Vec<String>,
 ) -> Result<library::Entry, String> {
     library::set_tags(&library_folder(&app)?, &id, &tags)
+}
+
+/// Saves the synth's current patch in the library, read fresh from the
+/// synth. A patch the library has already is skipped.
+#[tauri::command]
+pub async fn library_save_current(app: AppHandle) -> Result<library::Added, String> {
+    let folder = library_folder(&app)?;
+    blocking(app, move |connection| {
+        connection.save_current(&folder, SystemTime::now())
+    })
+    .await?
+}
+
+/// Reads the chosen user slots from the synth into the library. Each patch
+/// read goes out as the [`TRANSFER_EVENT`] event.
+#[tauri::command]
+pub async fn library_read_user_slots(
+    app: AppHandle,
+    slots: Vec<UserSlot>,
+) -> Result<library::Added, String> {
+    let folder = library_folder(&app)?;
+    let steps = app.clone();
+    blocking(app, move |connection| {
+        connection.add_user_patches(&folder, &slots, SystemTime::now(), |done, total| {
+            let _ignored = steps.emit(TRANSFER_EVENT, TransferStep { done, total });
+        })
+    })
+    .await?
+}
+
+/// Plays a patch of the library through the temporary patch. While the
+/// temporary patch has changes, it answers `changed` and plays nothing,
+/// unless `replace_edits` says the owner agreed to lose them.
+#[tauri::command]
+pub async fn library_audition(
+    app: AppHandle,
+    id: String,
+    replace_edits: bool,
+) -> Result<Audition, String> {
+    let patch = library::load(&library_folder(&app)?, &id)?;
+    blocking(app, move |connection| {
+        connection.audition(patch, replace_edits)
+    })
+    .await?
 }
 
 /// Writes a patch of the library to user slot `bank` (0–3 for A–D),
@@ -1317,6 +1540,202 @@ mod tests {
             Ok(Some("Written".to_string()))
         );
         assert!(connection.write_patch(4, 1).is_err());
+    }
+
+    fn named_patch(name: &str) -> Patch {
+        let mut patch = Patch::new();
+        patch.set_name(name).unwrap();
+        patch
+    }
+
+    fn temporary_name(connection: &Connection) -> String {
+        connection.emulator.patch(PatchSlot::Temporary).name()
+    }
+
+    #[test]
+    fn asks_before_listening_replaces_changes_to_the_patch() {
+        let (connection, patches) = live_connection();
+        assert!(connection.audition(named_patch("Listen"), false).is_err());
+        connection.connect(EMULATOR);
+        settle(&patches);
+        // Unchanged since it was read: it plays at once.
+        assert_eq!(
+            connection.audition(named_patch("Listen"), false),
+            Ok(Audition::Played)
+        );
+        assert_eq!(temporary_name(&connection), "Listen");
+        settle(&patches);
+        // A knob turned in the editor is a change...
+        connection
+            .set_param(Block::Upper, "filter_cutoff", 10)
+            .unwrap();
+        assert!(connection.patch_edited());
+        assert_eq!(
+            connection.audition(named_patch("Other"), false),
+            Ok(Audition::Changed)
+        );
+        assert_eq!(temporary_name(&connection), "Listen");
+        // ...which listening replaces once the owner says so.
+        assert_eq!(
+            connection.audition(named_patch("Other"), true),
+            Ok(Audition::Played)
+        );
+        assert_eq!(temporary_name(&connection), "Other");
+        assert!(!connection.patch_edited());
+    }
+
+    #[test]
+    fn a_system_setting_is_no_change_to_the_patch_but_its_name_is() {
+        let (connection, patches) = live_connection();
+        connection.connect(EMULATOR);
+        settle(&patches);
+        assert!(!connection.patch_edited());
+        connection
+            .set_param(Block::System, "tx_program_change", 0)
+            .unwrap();
+        assert!(!connection.patch_edited());
+        connection.set_patch_name("Renamed").unwrap();
+        assert!(connection.patch_edited());
+    }
+
+    #[test]
+    fn a_change_on_the_synth_counts_until_the_patch_is_written() {
+        let (connection, patches) = live_connection();
+        connection.connect(EMULATOR);
+        settle(&patches);
+        connection
+            .emulator_panel_change(Block::Upper, "filter_cutoff", 50)
+            .unwrap();
+        while !matches!(next_patch_update(&patches), PatchUpdate::Changed { .. }) {}
+        assert!(connection.patch_edited());
+        assert_eq!(connection.write_patch(0, 2), Ok(()));
+        assert!(!connection.patch_edited());
+    }
+
+    /// A library folder of a test's own, empty.
+    fn library_scratch(name: &str) -> PathBuf {
+        let folder =
+            std::env::temp_dir().join(format!("sh201-commands-{name}-{}", std::process::id()));
+        let _gone = std::fs::remove_dir_all(&folder);
+        folder
+    }
+
+    /// 2026-12-17T20:12:47Z.
+    fn now() -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1_797_538_367)
+    }
+
+    #[test]
+    fn saves_the_current_patch_in_the_library_as_the_synth_holds_it() {
+        let (connection, patches) = live_connection();
+        let folder = library_scratch("save-current");
+        assert!(connection.save_current(&folder, now()).is_err());
+        connection.connect(EMULATOR);
+        settle(&patches);
+        connection
+            .set_param(Block::Upper, "filter_cutoff", 33)
+            .unwrap();
+        connection.set_patch_name("Kept").unwrap();
+        let added = connection.save_current(&folder, now()).unwrap();
+        let [entry] = added.added.as_slice() else {
+            panic!("{added:?}")
+        };
+        assert_eq!(
+            (entry.name.as_str(), entry.source.as_str()),
+            ("Kept", "SH-201, USER A-1, edited")
+        );
+        // The queued writes reached the synth before it was read.
+        let saved = library::load(&folder, &entry.id).unwrap();
+        assert_eq!(saved, connection.emulator.patch(PatchSlot::Temporary));
+        assert_eq!(
+            connection.emulator_value(Block::Upper, "filter_cutoff"),
+            Some(33)
+        );
+        // The library has the changes now.
+        assert!(!connection.patch_edited());
+        let again = connection.save_current(&folder, now()).unwrap();
+        assert!(again.added.is_empty());
+        assert_eq!(again.skipped, ["Kept"]);
+    }
+
+    #[test]
+    fn a_patch_played_from_the_library_is_saved_as_the_temporary_patch() {
+        let (connection, patches) = live_connection();
+        let folder = library_scratch("save-played");
+        connection.connect(EMULATOR);
+        settle(&patches);
+        assert_eq!(
+            connection.audition(named_patch("Listen"), false),
+            Ok(Audition::Played)
+        );
+        settle(&patches);
+        connection.set_patch_name("Variant").unwrap();
+        let added = connection.save_current(&folder, now()).unwrap();
+        let sources: Vec<&str> = added
+            .added
+            .iter()
+            .map(|entry| entry.source.as_str())
+            .collect();
+        assert_eq!(sources, ["SH-201, temporary patch, edited"]);
+        // Another patch chosen on the synth is that patch again.
+        connection.emulator_choose_patch(3).unwrap();
+        settle(&patches);
+        let added = connection.save_current(&folder, now()).unwrap();
+        let sources: Vec<&str> = added
+            .added
+            .iter()
+            .map(|entry| entry.source.as_str())
+            .collect();
+        assert_eq!(sources, ["SH-201, USER A-3"]);
+    }
+
+    #[test]
+    fn reads_the_chosen_user_slots_into_the_library() {
+        let (connection, patches) = live_connection();
+        let connection =
+            connection.with_emulator(EmulatorHandle::with_reply_gap(Duration::from_millis(1)));
+        connection.emulator_name_user_patch(9, "Ninth").unwrap();
+        connection.emulator_name_user_patch(32, "Last").unwrap();
+        let folder = library_scratch("read-slots");
+        let slots = [
+            UserSlot { bank: 3, number: 8 },
+            UserSlot { bank: 1, number: 1 },
+        ];
+        assert!(
+            connection
+                .add_user_patches(&folder, &slots, now(), |_, _| {})
+                .is_err()
+        );
+        connection.connect(EMULATOR);
+        settle(&patches);
+        let steps = Mutex::new(Vec::new());
+        let added = connection
+            .add_user_patches(&folder, &slots, now(), |done, total| {
+                lock(&steps).push((done, total));
+            })
+            .unwrap();
+        assert_eq!(lock(&steps).as_slice(), [(1, 2), (2, 2)]);
+        // USER B-1 is user patch 9, USER D-8 is 32.
+        let read: Vec<(&str, &str)> = added
+            .added
+            .iter()
+            .map(|entry| (entry.name.as_str(), entry.source.as_str()))
+            .collect();
+        assert_eq!(
+            read,
+            [("Ninth", "SH-201, USER B-1"), ("Last", "SH-201, USER D-8")]
+        );
+        let nowhere = [UserSlot { bank: 4, number: 1 }];
+        assert!(
+            connection
+                .add_user_patches(&folder, &nowhere, now(), |_, _| {})
+                .is_err()
+        );
+        assert!(
+            connection
+                .add_user_patches(&folder, &[], now(), |_, _| {})
+                .is_err()
+        );
     }
 
     #[test]
