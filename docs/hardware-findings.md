@@ -330,3 +330,23 @@ The logs stay local, in `captures/session-2/`.
   - **Other file…:** it opened the Windows Open dialog. The backup of 2026-12-14 listed its 32 slots with their names.
 - **Monitor:** PrintWindow often missed the modal window and caught WebView2 halfway through a frame. The owner's own view was correct.
 - **Not checked yet:** a restore from the editor. The owner chose to do it later.
+
+## 2026-12-17: the installers, and restores from the editor (Tasks 23 and 26)
+
+**Setup:**
+- **Files:** the first test build of the release workflow (run 49915290501, at `52b8bc9`).
+- **Windows:** the owner's PC, with the SH-201 over WinUSB.
+- **Linux:** the laptop, with Zorin OS 18.2.
+
+The owner ran the checks alone and reported the results.
+
+- **The Windows installer:**
+  - **A, installing:** it installed for all users after a UAC prompt. It asked nothing about USB, as the SH-201's port already ran WinUSB, and the editor connected.
+  - **B, uninstalling:** the uninstaller offered the undo. With Yes, it removed the setup.
+  - **C, installing again:** the installer offered the setup, as the SH-201 had no driver again. With Yes, the helper set up WinUSB, and the editor connected.
+  - **Afterwards:** the owner uninstalled the editor again. On 2026-12-17 the SH-201's node at Port_#0002.Hub_#0002 still ran WinUSB from `winusb.inf`, so that uninstall kept the setup.
+- **The deb on the laptop:** it installed with apt, and the editor worked with the SH-201 over ALSA. The AppImage was not tried.
+- **Restores from the editor:**
+  - **What was restored:** first USER A-1 alone, then all 32, on Windows and on the laptop.
+  - **Check:** each time the editor reported every slot read back as written. The read-back compares the whole patch.
+  - **Not done:** on Windows no backup followed, so there is no byte comparison of the whole set.

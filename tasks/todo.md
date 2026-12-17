@@ -611,7 +611,7 @@ The setup and the undo themselves were tested with the owner in hardware session
   - a restore takes one from that folder's list, or any `.syx` through an Open dialog. That brings in `tauri-plugin-dialog`, which the owner approved;
   - a restore writes all 32 user patches, or only the ticked slots.
 
-**Status:** built. The backup was checked on the hardware on 2026-12-16; the restore check comes later, by the owner's choice.
+**Status:** done. The owner checked the backup on the hardware on 2026-12-16, and the restore on 2026-12-17, on Windows and on Linux.
 - **Core:** `patch::user_patches_to_syx` and `user_patches_from_syx`.
   - A backup is one `.syx` of the 22 DT1s of each user patch.
   - Reading one refuses anything that is not a whole user patch, so a restore writes nothing unexpected. The backups of the CLI tools read the same way.
@@ -637,7 +637,10 @@ The setup and the undo themselves were tested with the owner in hardware session
 **Verification:**
 - [x] Integration tests against the emulator, and the smoke test.
 - [x] **Backup on the hardware (2026-12-16):** 32 user patches in about 17 s. 26 slots were byte-identical to the backup of 2026-12-14, and the owner had saved the other six since. See `docs/hardware-findings.md`.
-- [ ] **Restore on the hardware,** with the owner's approval for each restore. Plan: first USER A-1, then all 32 from a fresh backup, followed by another backup that must be byte-identical to it.
+- [x] **Restore on the hardware (2026-12-17), made by the owner through the editor:**
+  - **What was restored:** first USER A-1 alone, then all 32, on Windows over WinUSB and on the laptop over ALSA.
+  - **Check:** each time the editor reported every slot read back as written.
+  - **Not done:** a backup straight after it for a byte comparison of the whole set.
 
 **Dependencies:** Tasks 10 and 19
 **Files:** `crates/sh201-core/src/patch.rs`, `src-tauri/src/{backup,session,commands,lib}.rs`, `src/lib/{Backup.svelte,backup.ts}`, `src/lib/sections/Dialog.svelte`, `e2e/specs/backup.e2e.js`
@@ -698,9 +701,10 @@ The setup and the undo themselves were tested with the owner in hardware session
   - **Windows:** the installer built in 6 minutes, 2.3 MB.
   - **Linux:** the AppImage (82 MB) and the deb (3.7 MB) built in 5 minutes.
   - **Release:** the draft-release job was skipped, as it should be without a tag.
-- **Next, the owner's checks:**
-  - **Windows:** install (no USB question expected, as this PC's port already runs WinUSB), uninstall with the undo, and install again with the setup question.
-  - **Linux:** the deb and the AppImage on the laptop.
+- **The owner's checks (2026-12-17), with the files of that test build:**
+  - **Windows:** the installer worked in all three steps: installing, uninstalling with the undo, and installing again with the setup question. See `docs/hardware-findings.md`.
+  - **Linux:** the deb installed on the laptop and worked with the SH-201.
+  - **Left:** the AppImage on the laptop.
 - **Helper:** `--check` exits with 7 when an SH-201 without a driver is plugged in.
 - **Windows:**
   - NSIS only, installed per machine;
@@ -711,13 +715,35 @@ The setup and the undo themselves were tested with the owner in hardware session
 
 **Acceptance criteria:**
 - [ ] A tag produces installable artifacts for both platforms.
-- [ ] The Windows installer installs per machine, so only administrators can change the WinUSB helper. It offers the WinUSB setup when the SH-201 is connected, and the uninstaller offers the undo (`docs/design/winusb-setup.md`).
+- [x] The Windows installer installs per machine, so only administrators can change the WinUSB helper. It offers the WinUSB setup when the SH-201 is connected, and the uninstaller offers the undo (`docs/design/winusb-setup.md`).
 
 **Verification:**
-- [ ] Install the NSIS build on Windows 11, and run the AppImage and the deb on the laptop (Zorin OS).
+- [x] Install the NSIS build on Windows 11 (2026-12-17).
+- [x] Install the deb on the laptop, with Zorin OS (2026-12-17).
+- [ ] Run the AppImage on the laptop.
 
 **Dependencies:** Task 19
 **Files:** `.github/workflows/release.yml`, `src-tauri/tauri.conf.json`
+**Scope:** S
+
+### Task 26a: Undo the USB setup in the editor
+**Description:** Added by the owner on 2026-12-17. It builds the design's "Settings → USB access → Undo the USB setup" (`docs/design/winusb-setup.md`), which Task 17 left open.
+- **The owner's choice (2026-12-17):** a SETTINGS button in the top bar opens the editor's settings, with a USB access section. It appears only on Windows: Linux needs no setup.
+- **USB access:** it lists the USB ports where the setup made the SH-201 use WinUSB, read without administrator rights. It also names ports where another tool, such as Zadig, bound WinUSB; the undo leaves those alone.
+- **Undo the USB setup…:** after a confirmation, the editor ends a connection over USB, because Windows cannot remove a device that is held open. Then it runs `sh201-usb-setup.exe --undo` through a UAC prompt, and shows the outcome.
+
+**Acceptance criteria:**
+- [ ] The undo cannot start without a confirmation.
+- [ ] A connection over USB ends before the undo; any other connection stays.
+- [ ] After the undo, connecting over USB offers the setup again.
+
+**Verification:**
+- [ ] Unit tests for the ports, the outcomes, and ending only a session over USB.
+- [ ] The smoke test on Linux, where no settings appear.
+- [ ] On Windows, the owner: undo in the editor → the SH-201 has no driver → set up again from the connection panel → connected.
+
+**Dependencies:** Tasks 17 and 26
+**Files:** `src-tauri/src/{setup,commands,lib}.rs`, `src/lib/{Settings.svelte,usbAccess.ts}`, `src/App.svelte`, `e2e/specs/app-shell.e2e.js`
 **Scope:** S
 
 ### Task 27: Setup guides and README

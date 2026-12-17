@@ -137,3 +137,6 @@ With B, the trust in libwdi's certificates rests on the private key really being
   - **Offering the setup:** `--check` got exit code 7 for "a setup is needed", and the installer asks only then. The setup and the undo themselves did not change.
   - **Offering the undo:** the uninstaller asks, with Yes as the default.
   - **Unattended runs:** silent, passive and update runs never set up or undo anything.
+- [x] The editor's undo, chosen by the owner on 2026-12-17 (Task 26a):
+  - **Where:** a SETTINGS button in the top bar opens the editor's settings, with USB access. It appears only on Windows.
+  - **Before the undo:** a confirmation. The editor ends a connection over USB first, because Windows cannot remove a device that is held open.
