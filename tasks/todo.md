@@ -811,8 +811,11 @@ The setup and the undo themselves were tested with the owner in hardware session
   - **Untested parts:** a short note where they appear.
   - **Smart App Control:** the fact, and where to turn it off. Recent versions of Windows 11 can turn it on again.
   - **No administrator rights:** the setup's advice no longer suggests Device Manager as a way around them, as it needs them too.
+- **The owner's choices (2026-12-19), after reading it:**
+  - **README:** the picture shows the whole editor as one picture, every part below the other.
+  - **Width:** every row of the panel on one line, so that AMP stands beside FILTER.
 
-**Status:** built (2026-12-18). The owner reads it on GitHub, on the branch `review/task-27`, before it goes to main.
+**Status:** built (2026-12-18). The owner read it on GitHub, on the branch `review/task-27`, on 2026-12-19: "alles klopt", apart from the README's picture. That picture now shows the whole editor, and goes to main after the owner's check.
 - **Guides:**
   - `docs/setup-windows.md`: installing, with SmartScreen and Smart App Control; the USB setup and what its failures mean; the setup by hand in Device Manager; the undo in the editor, when uninstalling and by hand; Zadig; a MIDI interface; and a section for every connection problem.
   - `docs/setup-linux.md`: the deb and the AppImage; connecting, and why no udev rule is needed; a MIDI interface; and the problems, including an empty window and an AppImage that does not start.
@@ -822,19 +825,21 @@ The setup and the undo themselves were tested with the owner in hardware session
   - Its tests read both guides' headings the way GitHub makes anchors of them.
 - **Pictures:** `npm run screenshots` (`e2e/docs-screenshots.js`) makes them on Linux, against the emulator.
   - It stages the states of Windows and Linux that the emulator cannot show, by answering a few commands itself.
-  - WebKitGTK's pictures of single elements come out black for some elements, so `e2e/crop-png.js` cuts them out of a picture of the whole window.
+  - WebKitGTK's pictures of single elements come out black for some elements, so `e2e/png.js` cuts them out of a picture of the whole window.
+  - For the README's picture of the whole editor, the window is as wide as the panel's widest row, at 100%. The script scrolls through the page and stacks strips of the window, without the scroll bar and the debug build's footer.
 - **README:** the status, Getting started with both guides, the approach with Linux confirmed on hardware, the layout as it is, and `npm run screenshots`. The release notes link to both guides.
 - **Left:** the design's **Use a MIDI interface instead** button (Task 17).
 
 **Acceptance criteria:**
-- [ ] Someone new can follow each guide without help, as checked by the owner.
+- [x] Someone new can follow each guide without help, as checked by the owner (2026-12-19).
 
 **Verification:**
-- [ ] Owner review.
+- [x] Owner review of the guides, on the branch `review/task-27` (2026-12-19).
+- [ ] The owner's check of the README's picture of the whole editor.
 - [ ] On Windows, **More about this** opens the guide at the problem's section: skipped by the owner on 2026-12-18. HW-UNVERIFIED: that Explorer passes the part after `#` on to the browser. Task 28's session can try it.
 
 **Dependencies:** Tasks 3 and 17
-**Files:** `docs/setup-windows.md`, `docs/setup-linux.md`, `docs/images/*`, `README.md`, `docs/release-notes.md`, `src-tauri/src/guide.rs`, `src/lib/{Connection.svelte,connection.ts}`, `e2e/{docs-screenshots,crop-png}.js`
+**Files:** `docs/setup-windows.md`, `docs/setup-linux.md`, `docs/images/*`, `README.md`, `docs/release-notes.md`, `src-tauri/src/guide.rs`, `src/lib/{Connection.svelte,connection.ts}`, `e2e/{docs-screenshots,png}.js`
 **Scope:** S
 
 ### Task 28: V1 acceptance (hardware session 3)

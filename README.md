@@ -4,7 +4,7 @@ An open-source, cross-platform editor for the **Roland SH-201** synthesizer, for
 
 Roland's original editor (last supported on Windows XP/2000 and Mac OS 10.6) and USB driver (last supported on Windows 8) no longer work on current systems. This project aims to replace them.
 
-![The SH-201 Editor, connected to the SH-201 over USB: the patch bar with the patch's name, choice and WRITE, the keyboard, and the patch settings with their knobs.](docs/images/editor.png)
+![The whole SH-201 Editor, connected to the SH-201 over USB, with its parts below each other: the top bar; PATCH, with the name, the patch choice, WRITE and the keyboard; PATCH SETTINGS, with the effects, EXT IN, the arpeggio and the controllers; the UPPER and LOWER tones, each with its oscillators, pitch envelope, mix, filter, amp, voice and LFOs; and SYSTEM.](docs/images/editor.png)
 
 > **Status: V1 is nearly done.** V1 works against the emulator and, for most features, on a real SH-201. The first release follows after the last hardware checks; until then, [build it from source](#building).
 
@@ -92,7 +92,7 @@ cargo install --locked tauri-driver
 xvfb-run -a npm run e2e   # without xvfb-run when a display is available
 ```
 
-The pictures in the guides and in this README come from `npm run screenshots`, on Linux, with the same tools. It drives a debug build like the smoke test, stages the states of Windows and Linux that the emulator cannot show, and saves the pictures in `docs/images/`.
+The pictures in the guides and in this README come from `npm run screenshots`, on Linux, with the same tools. It drives a debug build like the smoke test, stages the states of Windows and Linux that the emulator cannot show, and saves the pictures in `docs/images/`. For the picture of the whole editor, it scrolls through the page and stacks strips of the window.
 
 Debug builds link to the knob prototype of Task 18: 100 knobs in Svelte 5. To measure it, start a release build with `SH201_BENCH=auto`. The benchmark then runs on its own and prints its results:
 
