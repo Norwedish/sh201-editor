@@ -156,8 +156,8 @@ const SETUP_RESULTS: Record<UsbSetup, string> = {
   notFound: "The setup found no SH-201. Check that it is plugged in and switched on, then try again.",
   otherDriver: "The SH-201 has another driver now, so the setup left it alone.",
   needsAdmin:
-    "The setup did not get administrator rights. Without them, the setup guide describes the manual route; " +
-    "a MIDI interface also works.",
+    "The setup did not get administrator rights. Someone with administrator rights on this PC can set it up; " +
+    "the setup guide explains how. A MIDI interface also works.",
   declined: "Nothing was changed: the setup needs your permission in Windows' prompt.",
   helperMissing:
     "The setup helper, sh201-usb-setup.exe, is missing from the editor's folder. Reinstalling the editor brings it back.",

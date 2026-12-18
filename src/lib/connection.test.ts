@@ -102,6 +102,14 @@ group("describeSetup", () => {
       expect(describeSetup(result)).toContain("MIDI interface");
     }
   });
+
+  // Device Manager needs administrator rights too, so the manual route is no
+  // way around them (the owner's choice, 2026-12-18).
+  it("sends the setup without administrator rights to someone who has them", () => {
+    const advice = describeSetup("needsAdmin");
+    expect(advice).toContain("Someone with administrator rights on this PC can set it up");
+    expect(advice).not.toContain("Without them");
+  });
 });
 
 group("connectButtonLabel", () => {
