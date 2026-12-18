@@ -12,6 +12,7 @@
     disconnect,
     newest,
     onStatus,
+    openGuide,
     setUpUsb,
     unplugEmulator,
     type ConnectionOption,
@@ -29,13 +30,17 @@
   let attempted = $state("");
   /** What the last USB setup said, until the next connection attempt. */
   let setupMessage = $state("");
+  /** Why the guide did not open, until the next connection attempt. */
+  let guideMessage = $state("");
 
   const status = $derived(latest.status);
   const description = $derived(describe(status));
   const connected = $derived(status.state === "connected");
   const busy = $derived(task !== null);
   const connecting = $derived(busy || status.state === "connecting");
-  const needsSetup = $derived(status.state === "failed" && status.problem === "needsSetup");
+  /** What went wrong, if anything: the setup guide has a section about it. */
+  const problem = $derived(status.state === "failed" ? status.problem : null);
+  const needsSetup = $derived(problem === "needsSetup");
 
   function apply(update: StatusUpdate) {
     const before = latest;
@@ -62,6 +67,7 @@
   async function connectOrDisconnect() {
     task = "connect";
     setupMessage = "";
+    guideMessage = "";
     try {
       if (connected) {
         apply(await disconnect());
@@ -93,6 +99,19 @@
       commandFailed(error);
     } finally {
       task = null;
+    }
+  }
+
+  /** "More about this": the setup guide's section about the problem, in the browser. */
+  async function showGuide() {
+    if (!problem) return;
+    guideMessage = "";
+    try {
+      await openGuide(problem);
+    } catch (error) {
+      guideMessage =
+        `The browser did not open: ${String(error)}. ` +
+        "The setup guides are in the docs folder of github.com/Norwedish/sh201-editor.";
     }
   }
 
@@ -135,12 +154,16 @@
     {#if description.advice}<p class="advice">{description.advice}</p>{/if}
     {#if description.detail}<p class="detail">{description.detail}</p>{/if}
   </div>
-  {#if needsSetup || setupMessage}
-    <div class="setup">
+  {#if problem || setupMessage || guideMessage}
+    <div class="actions">
       {#if needsSetup}
         <button type="button" id="setup-button" onclick={setUp} disabled={busy}>Set up USB access</button>
       {/if}
+      {#if problem}
+        <button type="button" id="guide-button" onclick={showGuide}>More about this</button>
+      {/if}
       {#if setupMessage}<p id="setup-message" role="status">{setupMessage}</p>{/if}
+      {#if guideMessage}<p id="guide-message" role="status">{guideMessage}</p>{/if}
     </div>
   {/if}
 </section>
@@ -208,14 +231,14 @@
     font-size: 12px;
   }
 
-  .setup {
+  .actions {
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
     align-items: center;
   }
 
-  .setup p {
+  .actions p {
     margin: 0;
   }
 </style>

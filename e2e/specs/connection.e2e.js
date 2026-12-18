@@ -42,6 +42,7 @@ describe("Connecting to the emulator", () => {
     const status = await waitForStatus(CONNECTED);
     expect(await status.getText()).toContain("Device ID 17, software revision 00 03 00 00");
     expect(await $("#connect-button").getText()).toBe("Disconnect");
+    expect(await $("#guide-button").isExisting()).toBe(false);
     await screenshot("connected");
   });
 
@@ -61,8 +62,15 @@ describe("Connecting to the emulator", () => {
     await screenshot("lost");
   });
 
-  it("connects again", async () => {
+  // Task 27: every problem offers the setup guide's section about it. The
+  // smoke test does not press it, as that would open a browser.
+  it("offers the setup guide with a problem", async () => {
+    expect(await $("#guide-button").getText()).toBe("More about this");
+  });
+
+  it("connects again, and no longer offers the guide", async () => {
     await $("#connect-button").click();
     await waitForStatus(CONNECTED);
+    expect(await $("#guide-button").isExisting()).toBe(false);
   });
 });

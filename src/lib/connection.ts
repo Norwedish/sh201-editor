@@ -59,6 +59,8 @@ export const connectionStatus = () => invoke<StatusUpdate>("connection_status");
 export const unplugEmulator = () => invoke<void>("unplug_emulator");
 /** Runs the WinUSB setup, which shows Windows' UAC prompt. */
 export const setUpUsb = () => invoke<UsbSetup>("set_up_usb");
+/** Opens the setup guide of this platform in the browser, at the section about `problem`. */
+export const openGuide = (problem: Problem) => invoke<void>("open_guide", { problem });
 
 /** Calls `handler` with every status change the backend publishes. */
 export const onStatus = (handler: (update: StatusUpdate) => void): Promise<UnlistenFn> =>
