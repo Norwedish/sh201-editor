@@ -4,7 +4,15 @@ An open-source, cross-platform editor for the **Roland SH-201** synthesizer, for
 
 Roland's original editor (last supported on Windows XP/2000 and Mac OS 10.6) and USB driver (last supported on Windows 8) no longer work on current systems. This project aims to replace them.
 
-> **Status: early development.** The research, specification and plan are done, and the first code is being written. Nothing here is usable yet.
+![The SH-201 Editor, connected to the SH-201 over USB: the patch bar with the patch's name, choice and WRITE, the keyboard, and the patch settings with their knobs.](docs/images/editor.png)
+
+> **Status: V1 is nearly done.** V1 works against the emulator and, for most features, on a real SH-201. The first release follows after the last hardware checks; until then, build it from source.
+
+## Getting started
+
+Download the editor from the [releases page](https://github.com/Norwedish/sh201-editor/releases), then follow the guide for your system:
+- **[Windows 11](docs/setup-windows.md):** installing, and the USB setup, once for every USB port.
+- **[Linux](docs/setup-linux.md):** installing. The SH-201 needs no driver and no setup.
 
 ## Goals
 
@@ -19,10 +27,10 @@ Roland's original editor (last supported on Windows XP/2000 and Mac OS 10.6) and
 
 The SH-201's USB port carries both audio and MIDI. Roland's last driver (for Windows 8) deliberately refuses to install on newer Windows. It is not compatible with Memory Integrity, and Windows 11 is withdrawing trust from drivers signed the way it is. The details are in [`docs/legacy-software-analysis.md`](docs/legacy-software-analysis.md).
 
-The plan:
+The approach:
 
-- **Linux:** the kernel's generic Roland support should handle both MIDI and audio without any driver. This still has to be confirmed on hardware.
-- **Windows 11, MIDI:** the editor talks to the SH-201 over USB itself, through Microsoft's own WinUSB driver and the `nusb` library. There is no kernel driver of our own, and Secure Boot and Memory Integrity stay on. DIN MIDI through any USB-MIDI interface also works.
+- **Linux:** the kernel's generic Roland support handles both MIDI and audio, without a driver or any setup. Confirmed on hardware.
+- **Windows 11, MIDI:** the editor talks to the SH-201 over USB itself, through Microsoft's own WinUSB driver and the `nusb` library. There is no kernel driver of our own, and Secure Boot and Memory Integrity stay on. The editor sets this up once for every USB port; see the [Windows guide](docs/setup-windows.md). DIN MIDI through any USB-MIDI interface also works.
 - **Windows 11, audio (V3):** first an audio bridge in the editor, so you hear the synth through the PC's sound card and can play PC audio through the synth. Then a user-mode ASIO driver for DAWs. A system-wide kernel audio driver is not planned, because it would need Microsoft certification and a paid EV certificate.
 
 See [`spec/SPEC.md`](spec/SPEC.md).
@@ -36,7 +44,7 @@ See [`spec/SPEC.md`](spec/SPEC.md).
 | V3 | USB audio on Windows: an audio bridge in the editor (synth ↔ PC sound card), then a user-mode ASIO driver |
 | V4 | CLAP/VST3 plugin |
 
-## Planned stack
+## Stack
 
 Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN MIDI, `nusb` over WinUSB for USB on Windows, and a [Tauri](https://tauri.app/) v2 app with a TypeScript and Svelte 5 front end. A software emulator of the SH-201 allows testing without hardware.
 
@@ -45,13 +53,13 @@ Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN 
 | Path | Contents |
 |---|---|
 | `crates/` | Rust crates: `sh201-core` (protocol core, parameter tables, patch model, `.syx`), `sh201-emulator` (a software SH-201 for tests), `midi-transport` (the `MidiTransport` trait, a loopback for tests and the `midir` backend), `usb-transport` (the USB-MIDI packet codec and the USB-MIDI transport over WinUSB with `nusb`), `win-pnp` (the SH-201's device nodes through Windows' PnP API, also without a driver, the WinUSB installation, and starting the setup helper through a UAC prompt; the only crate with unsafe code) and `usb-setup` (`sh201-usb-setup.exe`, the WinUSB setup helper with its undo) |
-| `src-tauri/` | The Tauri app (Rust side): the connection session, live editing of the temporary patch, and their commands |
-| `src/`, `index.html`, `prototype/` | The frontend (Svelte 5): the connection panel, the knobs, and the knob prototype of Task 18 |
-| `e2e/` | The WebdriverIO smoke test |
+| `src-tauri/` | The Tauri app (Rust side): the connection session, live editing, choosing and writing patches, backup and restore, the patch library, the USB setup, and the Windows installer's hooks |
+| `src/`, `index.html`, `prototype/` | The frontend (Svelte 5): the front panel with every parameter, the top bar with the connection, LIBRARY, BACKUP and SETTINGS, and the knob prototype of Task 18 |
+| `e2e/` | The WebdriverIO smoke test, and the script that makes the pictures of the guides |
 | `spec/` | V1 specification and capability map |
 | `tasks/` | Implementation plan and task list |
 | `tools/` | Read-only hardware discovery scripts for the hardware sessions |
-| `docs/` | Analyses, design documents (`docs/design/`), hardware-session checklists and findings, and later setup guides |
+| `docs/` | The setup guides, analyses, design documents (`docs/design/`), hardware-session checklists and findings, and the release process |
 | `reports/` | Research report |
 | `research_notes/` | Raw research notes behind the report |
 
@@ -77,12 +85,14 @@ npm run tauri dev       # the app
 
 The ALSA tests of the `midir` backend need the ALSA sequencer of a native Linux system. WSL 2 and CI runners do not have it, so these tests are skipped by default. Run them with `cargo test -p midi-transport -- --ignored`.
 
-For now the app shows the connection panel and five knobs of the upper tone, which edit the synth's current patch live and follow changes made on the synth. Debug builds also offer a software SH-201, the emulator, so the app can be tried without hardware; a release build offers it when `SH201_EMULATOR` is set. The smoke test drives a debug build against the emulator through WebDriver. It needs [`tauri-driver`](https://v2.tauri.app/develop/tests/webdriver/) and, on Linux, WebKitWebDriver (the Debian/Ubuntu package `webkitgtk-webdriver`, called `webkit2gtk-driver` on older releases):
+Debug builds also offer a software SH-201, the emulator, so the app can be tried without hardware; a release build offers it when `SH201_EMULATOR` is set. The smoke test drives a debug build against the emulator through WebDriver. It needs [`tauri-driver`](https://v2.tauri.app/develop/tests/webdriver/) and, on Linux, WebKitWebDriver (the Debian/Ubuntu package `webkitgtk-webdriver`, called `webkit2gtk-driver` on older releases):
 
 ```bash
 cargo install --locked tauri-driver
 xvfb-run -a npm run e2e   # without xvfb-run when a display is available
 ```
+
+The pictures in the guides and in this README come from `npm run screenshots`, on Linux, with the same tools. It drives a debug build like the smoke test, stages the states of Windows and Linux that the emulator cannot show, and saves the pictures in `docs/images/`.
 
 Debug builds link to the knob prototype of Task 18: 100 knobs in Svelte 5. To measure it, start a release build with `SH201_BENCH=auto`. The benchmark then runs on its own and prints its results:
 
@@ -103,4 +113,4 @@ Unless you explicitly state otherwise, any contribution you intentionally submit
 
 ## Contributing
 
-Ideas and hardware test reports are welcome once the first code lands. Please write issues, commits and pull requests in English.
+Ideas and hardware test reports are welcome: please [open an issue](https://github.com/Norwedish/sh201-editor/issues). Please write issues, commits and pull requests in English.

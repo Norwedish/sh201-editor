@@ -33,8 +33,13 @@ Windows keeps the setup for each USB port. On another USB port, or behind anothe
 1. Connect the SH-201 by USB and switch it on.
 2. In the editor, choose **SH-201 (USB)** in the list at the top, then **Connect**.
 3. The editor says "The SH-201 has no USB driver yet". Choose **Set up USB access**.
+
+   ![The connection bar says "The SH-201 has no USB driver yet", next to the buttons Set up USB access and More about this.](images/windows-needs-setup.png)
+
 4. Windows asks whether `sh201-usb-setup.exe` may make changes to your device. Choose **Yes**. This small program comes with the editor and does the setup. It is not code-signed either, so Windows names an unknown publisher.
 5. After a few seconds the editor says "USB access is set up." and connects.
+
+   ![The connection bar says "Connected to SH-201 (USB)" and "USB access is set up."](images/windows-connected.png)
 
 If the editor says that Windows needs a restart, restart Windows and connect again.
 
@@ -67,6 +72,9 @@ The undo leaves the SH-201 without a driver on this PC, as it was before the set
 
 **In the editor:**
 1. Choose **SETTINGS** at the top. Under **USB access**, the editor lists the USB ports it set up.
+
+   ![The editor's settings: under USB access, Windows uses WinUSB for the SH-201 on port 3 of hub 1. The buttons are Close and Undo the USB setup.](images/windows-usb-access.png)
+
 2. Choose **Undo the USB setup…**, then **Undo**. If the editor is connected over USB, it disconnects first.
 3. Windows asks for administrator permission. Choose **Yes**.
 

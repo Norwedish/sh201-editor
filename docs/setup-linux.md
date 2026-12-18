@@ -37,6 +37,8 @@ If it does not start, see [The AppImage does not start](#the-appimage-does-not-s
 2. In the editor, choose the SH-201's MIDI port in the list at the top. It is called something like **SH-201:SH-201 MIDI 1 20:0**; the numbers at the end can differ. If you plugged the SH-201 in after starting the editor, choose **Refresh** first.
 3. Choose **Connect**. The editor says "Connected to", followed by the port's name.
 
+   ![The connection bar says "Connected to SH-201:SH-201 MIDI 1 20:0".](images/linux-connected.png)
+
 No udev rule is needed: the editor reaches the SH-201 through ALSA, Linux's sound system, and your desktop session gives you access to it.
 
 ### Without USB: a MIDI interface
