@@ -1,6 +1,6 @@
 import { crc32, deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { cropPng, decodePng } from "./crop-png.js";
+import { cropPng, decodePng, encodePng, stackImages } from "./png.js";
 
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -102,5 +102,42 @@ describe("cropPng", () => {
 
   it("refuses a rectangle outside the picture", () => {
     expect(() => cropPng(png, { x: 10, y: 0, width: 2, height: 2 })).toThrow("outside the picture");
+  });
+});
+
+describe("encodePng", () => {
+  it("writes a picture that decodePng reads back, in RGB and in RGBA", () => {
+    for (const [color, channels] of [
+      [2, 3],
+      [6, 4],
+    ]) {
+      const rows = Array.from({ length: 3 }, (_, y) =>
+        Buffer.from(Array.from({ length: 4 * channels }, (_, i) => (y * 41 + i * 13 + ((i * i) % 5)) & 0xff)),
+      );
+      const image = { width: 4, height: 3, color, channels, rows };
+      expect(decodePng(encodePng(image))).toEqual(image);
+    }
+  });
+});
+
+describe("stackImages", () => {
+  /** The picture of `rows` as decodePng reads it, in RGBA (6) or RGB (2). */
+  const image = (rows, color = 6) =>
+    decodePng(encode(rows[0].length / (color === 6 ? 4 : 3), color, rows, rows.map(() => 4)));
+
+  it("puts the pictures below each other, in order", () => {
+    const rows = pattern(3, 5);
+    const stacked = stackImages([image(rows.slice(0, 2)), image(rows.slice(2, 3)), image(rows.slice(3))]);
+    expect(stacked.width).toBe(3);
+    expect(stacked.height).toBe(5);
+    expect(stacked.rows).toEqual(rows);
+    expect(decodePng(encodePng(stacked)).rows).toEqual(rows);
+  });
+
+  it("refuses pictures that do not fit below each other", () => {
+    const rgba = image(pattern(3, 1));
+    expect(() => stackImages([rgba, image(pattern(2, 1))])).toThrow("the same width");
+    expect(() => stackImages([rgba, image([Buffer.alloc(9)], 2)])).toThrow("the same colour type");
+    expect(() => stackImages([])).toThrow("no pictures");
   });
 });

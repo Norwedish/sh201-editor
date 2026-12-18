@@ -10,7 +10,7 @@
 // The patch on the panel is the emulator's, with a made-up name.
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { cropPng } from "./crop-png.js";
+import { cropPng } from "./png.js";
 
 const IMAGES = "docs/images";
 /** The room around an element in its picture, in CSS pixels. */
