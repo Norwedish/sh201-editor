@@ -9,7 +9,8 @@ use crate::session::Problem;
 const GUIDES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/docs/");
 
 /// "More about this": opens the guide of this platform in the browser, at
-/// the section about `problem`.
+/// the section about `problem`. HW-UNVERIFIED: that Explorer passes the part
+/// after `#` on to the browser, on Windows.
 #[tauri::command]
 pub fn open_guide(problem: Problem) -> Result<(), String> {
     open_with_system(guide_url(problem, cfg!(windows)))

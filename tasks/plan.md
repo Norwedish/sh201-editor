@@ -76,7 +76,7 @@ Work starts on two tracks at once:
 
 ### Phase 3: Editor app
 - [x] Task 18: Tauri skeleton and frontend prototype (Svelte vs Solid, knob performance)
-- [ ] Task 19: Connection flow (done apart from the link to the setup guide of Task 27)
+- [x] Task 19: Connection flow (the link to the setup guide came with Task 27)
 - [x] Task 20: Live-editing vertical slice (five knobs end to end; checked on the hardware over ALSA and WinUSB in hardware session 2, parts D and E)
 - [x] Task 21: Front panel, tone sections (design approved on 2026-12-15: `docs/design/panel.md`; checked by the owner on Windows with the SH-201)
 - [x] Task 22: Front panel, patch and patch settings (keyboard, effects, EXT IN, arpeggio common, controllers)
@@ -132,7 +132,7 @@ The owner's Debian WSL distro is never used. All WSL 2 distros share one kernel 
 
 ## Open Questions
 
-- Code signing for the user-mode installer: options and cost for an open-source project. Decide before the first release.
+- Code signing for the user-mode installer: options and cost for an open-source project. Decide before the first release. The owner's choice of 2026-12-18: research the options after Task 28 and before the first tag.
 - Frontend framework: decided in Task 18.
 - USB crate: decided in Task 15. The owner chose `nusb` on 2026-12-14. Isochronous transfers for V3 are still open.
 - WinUSB installation method: decided in Task 14 and approved by the owner on 2026-12-13. Windows' own WinUSB driver is selected by a small helper (`docs/design/winusb-setup.md`).

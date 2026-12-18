@@ -362,7 +362,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 **Verification:**
 - [x] A WebdriverIO smoke test against the emulator: connect, a simulated unplug, and a reconnect. It runs on Linux in CI and saves screenshots as an artifact.
 
-**Status:** done apart from the link to the setup guide, which Task 27 built and the owner still has to check.
+**Status:** done. The link to the setup guide came with Task 27, whose check on Windows the owner skipped on 2026-12-18 (see there).
 - **Driverless SH-201 on Windows:** when nusb finds no SH-201, the app asks Windows' PnP API through `crates/win-pnp`, and tells apart "not plugged in", "no driver yet" (the WinUSB setup), "another driver" (left alone) and "WinUSB with a problem code". Verified with the SH-201 on the owner's Windows PC in hardware session 2, part C: "no driver yet" before the setup, then a USB connection with the identity after it.
 - **Link to the setup guide (Task 27):** every connection problem offers **More about this**, which opens this platform's guide on GitHub at the problem's section. The editor hands the fixed URL to the system's browser, through `explorer` or `xdg-open`, with no new dependency.
 
@@ -812,7 +812,7 @@ The setup and the undo themselves were tested with the owner in hardware session
   - **Smart App Control:** the fact, and where to turn it off. Recent versions of Windows 11 can turn it on again.
   - **No administrator rights:** the setup's advice no longer suggests Device Manager as a way around them, as it needs them too.
 
-**Status:** built (2026-12-18), waiting for the owner's review.
+**Status:** built (2026-12-18). The owner reads it on GitHub, on the branch `review/task-27`, before it goes to main.
 - **Guides:**
   - `docs/setup-windows.md`: installing, with SmartScreen and Smart App Control; the USB setup and what its failures mean; the setup by hand in Device Manager; the undo in the editor, when uninstalling and by hand; Zadig; a MIDI interface; and a section for every connection problem.
   - `docs/setup-linux.md`: the deb and the AppImage; connecting, and why no udev rule is needed; a MIDI interface; and the problems, including an empty window and an AppImage that does not start.
@@ -831,7 +831,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 
 **Verification:**
 - [ ] Owner review.
-- [ ] On Windows, **More about this** opens the guide at the problem's section. HW-UNVERIFIED until then: that `explorer` passes the `#` part of the URL on to the browser.
+- [ ] On Windows, **More about this** opens the guide at the problem's section: skipped by the owner on 2026-12-18. HW-UNVERIFIED: that Explorer passes the part after `#` on to the browser. Task 28's session can try it.
 
 **Dependencies:** Tasks 3 and 17
 **Files:** `docs/setup-windows.md`, `docs/setup-linux.md`, `docs/images/*`, `README.md`, `docs/release-notes.md`, `src-tauri/src/guide.rs`, `src/lib/{Connection.svelte,connection.ts}`, `e2e/{docs-screenshots,crop-png}.js`
@@ -839,6 +839,13 @@ The setup and the undo themselves were tested with the owner in hardware session
 
 ### Task 28: V1 acceptance (hardware session 3)
 **Description:** Run every success criterion in the spec on Windows 11 (Secure Boot and Memory Integrity on) and on the laptop (Zorin OS). DIN MIDI is tested on hardware only if an interface is available.
+
+**Left from earlier tasks:**
+- Listening through the temporary patch (Task 25).
+- The AppImage on the laptop (Task 26).
+- **More about this** on Windows: whether the browser gets the part after `#` (Task 27).
+- The rest of `grep HW-UNVERIFIED`.
+- The guides' "Not tested on hardware yet" notes go once their part is tested.
 
 **Acceptance criteria:**
 - [ ] Every success criterion is checked off, or recorded with its reason.
@@ -852,3 +859,4 @@ The setup and the undo themselves were tested with the owner in hardware session
 
 ### Checkpoint E: V1 complete
 - [ ] All acceptance criteria are met, CI is green, and the owner approves the first release.
+- [ ] Code signing (spec, Open Question 10): after Task 28 and before the first tag, the options are researched and the owner decides (the owner's choice of 2026-12-18).
