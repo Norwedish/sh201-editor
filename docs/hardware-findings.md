@@ -306,7 +306,7 @@ The logs stay local, in `captures/session-2/`.
 **Setup:** the owner's Windows PC, the SH-201 over WinUSB, and a Windows build of the editor at `8cb30cb`.
 
 - **At the start:** the synth was on PRESET D-8, "INIT PATCH", with Receive Program Change and Bank Select off. The patch keys were disabled under the warning.
-- **Choosing:** with both receive switches turned on in SYSTEM, the editor chose USER D-4, "Equi6 Seq", with Bank Select and a Program Change. The synth switched, and the editor read the new patch and showed its name. The owner turned the switches off again afterwards.
+- **Choosing:** with both receive switches turned on in SYSTEM, the editor chose USER D-4 with Bank Select and a Program Change. The synth switched, and the editor read the new patch and showed its name. The owner turned the switches off again afterwards.
 - **Unsaved edits:** the confirmation came when another patch was chosen while the patch was EDITED.
 - **WRITE:**
   - **Dialog:** it named the slot, USER D-4, and the patch it would replace.
@@ -323,7 +323,7 @@ The logs stay local, in `captures/session-2/`.
   - **File:** `SH-201 backup 2026-12-16 22-27-55.syx` in `Documents\SH-201 Editor\Backups`, which the editor created. It held 704 DT1 messages and 48,832 bytes, with the same size and layout as the CLI tools' `all-user-patches.syx`.
 - **Against the backup of 2026-12-14 17:44 (`captures/20261214-174458-linux`):**
   - **Identical:** 26 of 32 slots, byte for byte.
-  - **Different:** A-4, A-7, B-8, D-4, D-6 and D-8. The owner confirmed saving all six since then. D-6 is now "ManMach.Seq"; D-4 holds the OSC pitches of Task 22b.
+  - **Different:** A-4, A-7, B-8, D-4, D-6 and D-8. The owner confirmed saving all six since then. D-4 holds the OSC pitches of Task 22b.
 - **The window:**
   - **Progress:** the bar ran to 32 of 32, then "Saved as" named the file.
   - **Open folder:** it opened the folder in Explorer.
