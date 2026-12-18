@@ -691,7 +691,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **Listening:** the editor asks first when the patch on the synth was changed since it was read.
 - **Tags:** free, with the tags in use as suggestions and filters.
 
-**Status:** built (2026-12-17); the owner's check on the hardware is next.
+**Status:** done (2026-12-18). The owner skipped the check on the hardware and approved the push, so listening through the temporary patch stays HW-UNVERIFIED.
 - **Session:**
   - It reads the temporary patch fresh, after the queued writes, for saving.
   - To listen, it writes a patch to the temporary patch at the store's pace (40 ms), then reads it back, which the panel follows.
@@ -718,7 +718,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 
 **Verification:**
 - [x] A smoke test: `e2e/specs/library.e2e.js`, 8 tests.
-- [ ] A manual check by the owner on the hardware. HW-UNVERIFIED: that the SH-201 takes a whole patch written to its temporary patch, and plays it.
+- [ ] A manual check by the owner on the hardware: skipped by the owner on 2026-12-18. HW-UNVERIFIED: that the SH-201 takes a whole patch written to its temporary patch, and plays it. Task 28's acceptance session can try it.
 
 **Dependencies:** Tasks 23 and 24
 **Files:** `src/lib/{Library.svelte,library.ts}`, `src-tauri/src/{commands,session}.rs`, `e2e/specs/library.e2e.js`
