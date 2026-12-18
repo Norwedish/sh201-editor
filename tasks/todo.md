@@ -321,7 +321,7 @@ In the same session, on the laptop (Zorin OS):
 
 **The editor's side:** when the SH-201 has no driver, the connection panel offers **Set up USB access**. The editor starts the helper next to its own program through `ShellExecuteExW` with the `runas` verb, which shows the UAC prompt (the owner's choice of 2026-12-14; the call lives in win-pnp's unsafe module). It waits for the helper, reads its exit code, and connects over USB when the setup worked. Checked on the owner's PC: a Windows build of the editor (cross-compiled in WSL with MinGW) starts and shows the panel, and a missing program fails without a prompt or an error dialog. Not there yet: the design's **Use a MIDI interface instead** and **More about this** buttons (the latter needs the setup guide of Task 27), and the undo in the editor's settings.
 
-The setup and the undo themselves were tested with the owner in hardware session 2, part C. Left for later tasks: the two other buttons of the design. The undo in the editor's settings came with Task 26a, and installing the helper next to the editor with Task 26.
+The setup and the undo themselves were tested with the owner in hardware session 2, part C. Left for a later task: the design's **Use a MIDI interface instead** button. **More about this** came with Task 27, the undo in the editor's settings with Task 26a, and installing the helper next to the editor with Task 26.
 
 **Dependencies:** Tasks 14 and 16
 **Files:** `crates/win-pnp/src/sys/setupapi.rs`, `crates/win-pnp/src/sys/cfgmgr.rs`, `crates/usb-setup/src/main.rs`, `crates/usb-setup/src/plan.rs`, `crates/usb-setup/src/run.rs`
@@ -362,9 +362,9 @@ The setup and the undo themselves were tested with the owner in hardware session
 **Verification:**
 - [x] A WebdriverIO smoke test against the emulator: connect, a simulated unplug, and a reconnect. It runs on Linux in CI and saves screenshots as an artifact.
 
-**Status:** done apart from the link to the setup guide.
+**Status:** done apart from the link to the setup guide, which Task 27 built and the owner still has to check.
 - **Driverless SH-201 on Windows:** when nusb finds no SH-201, the app asks Windows' PnP API through `crates/win-pnp`, and tells apart "not plugged in", "no driver yet" (the WinUSB setup), "another driver" (left alone) and "WinUSB with a problem code". Verified with the SH-201 on the owner's Windows PC in hardware session 2, part C: "no driver yet" before the setup, then a USB connection with the identity after it.
-- **Link to the setup guide:** the errors name the guide, which Task 27 writes. How the app opens it (a web page through Tauri's opener plugin, or a page inside the app) is still open.
+- **Link to the setup guide (Task 27):** every connection problem offers **More about this**, which opens this platform's guide on GitHub at the problem's section. The editor hands the fixed URL to the system's browser, through `explorer` or `xdg-open`, with no new dependency.
 
 **Dependencies:** Tasks 12 and 18. The USB transport is plugged in when Task 16 is ready. Approved by the owner on 2026-12-14: `serde`, Vitest, and for the smoke test WebdriverIO, `tauri-driver` and WebKitWebDriver, with the smoke test running on Linux in CI first. The owner chose to do hardware session 2 before this task.
 **Files:** `src-tauri/src/session.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/emulator.rs`, `src/lib/Connection.svelte`, `src/lib/connection.ts`, `e2e/*`
@@ -804,15 +804,37 @@ The setup and the undo themselves were tested with the owner in hardware session
 - `docs/setup-windows.md`: WinUSB setup and undo (the helper, plus Microsoft's Device Manager route by hand), the DIN fallback, and SmartScreen.
 - `docs/setup-linux.md`: no driver needed, a udev rule if one is needed, and troubleshooting.
 - The README links to both.
+- **The owner's choices (2026-12-18):**
+  - **Pictures:** of the editor, made against the emulator with a made-up patch name, as PNG in `docs/images/`. Windows' own dialogs stay text.
+  - **README:** a picture of the whole editor at the top, and the status the owner wrote.
+  - **More about this:** built now, for every connection problem. It opens this platform's guide on GitHub at the matching section, and a test checks that every section exists.
+  - **Untested parts:** a short note where they appear.
+  - **Smart App Control:** the fact, and where to turn it off. Recent versions of Windows 11 can turn it on again.
+  - **No administrator rights:** the setup's advice no longer suggests Device Manager as a way around them, as it needs them too.
+
+**Status:** built (2026-12-18), waiting for the owner's review.
+- **Guides:**
+  - `docs/setup-windows.md`: installing, with SmartScreen and Smart App Control; the USB setup and what its failures mean; the setup by hand in Device Manager; the undo in the editor, when uninstalling and by hand; Zadig; a MIDI interface; and a section for every connection problem.
+  - `docs/setup-linux.md`: the deb and the AppImage; connecting, and why no udev rule is needed; a MIDI interface; and the problems, including an empty window and an AppImage that does not start.
+  - **Not tested on hardware yet:** DIN MIDI on both systems, the AppImage, and the advice for an empty window.
+- **More about this** (`src-tauri/src/guide.rs`, `src/lib/Connection.svelte`):
+  - `open_guide` hands the guide's URL to the system's browser, through `explorer` or `xdg-open`, with no new dependency. Only fixed URLs reach it.
+  - Its tests read both guides' headings the way GitHub makes anchors of them.
+- **Pictures:** `npm run screenshots` (`e2e/docs-screenshots.js`) makes them on Linux, against the emulator.
+  - It stages the states of Windows and Linux that the emulator cannot show, by answering a few commands itself.
+  - WebKitGTK's pictures of single elements come out black for some elements, so `e2e/crop-png.js` cuts them out of a picture of the whole window.
+- **README:** the status, Getting started with both guides, the approach with Linux confirmed on hardware, the layout as it is, and `npm run screenshots`. The release notes link to both guides.
+- **Left:** the design's **Use a MIDI interface instead** button (Task 17).
 
 **Acceptance criteria:**
 - [ ] Someone new can follow each guide without help, as checked by the owner.
 
 **Verification:**
 - [ ] Owner review.
+- [ ] On Windows, **More about this** opens the guide at the problem's section. HW-UNVERIFIED until then: that `explorer` passes the `#` part of the URL on to the browser.
 
 **Dependencies:** Tasks 3 and 17
-**Files:** `docs/setup-windows.md`, `docs/setup-linux.md`, `README.md`
+**Files:** `docs/setup-windows.md`, `docs/setup-linux.md`, `docs/images/*`, `README.md`, `docs/release-notes.md`, `src-tauri/src/guide.rs`, `src/lib/{Connection.svelte,connection.ts}`, `e2e/{docs-screenshots,crop-png}.js`
 **Scope:** S
 
 ### Task 28: V1 acceptance (hardware session 3)
