@@ -6,7 +6,7 @@ Roland's original editor (last supported on Windows XP/2000 and Mac OS 10.6) and
 
 ![The SH-201 Editor, connected to the SH-201 over USB: the patch bar with the patch's name, choice and WRITE, the keyboard, and the patch settings with their knobs.](docs/images/editor.png)
 
-> **Status: V1 is nearly done.** V1 works against the emulator and, for most features, on a real SH-201. The first release follows after the last hardware checks; until then, build it from source.
+> **Status: V1 is nearly done.** V1 works against the emulator and, for most features, on a real SH-201. The first release follows after the last hardware checks; until then, [build it from source](#building).
 
 ## Getting started
 
