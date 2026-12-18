@@ -5,6 +5,7 @@
 //! [`PATCH_EVENT`] event.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
@@ -1165,16 +1166,27 @@ pub fn open_backups_folder(app: AppHandle) -> Result<(), String> {
 /// Opens a folder in the file manager, creating it if need be.
 fn open_folder(folder: &Path) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    open_with_system(folder)
+}
+
+/// Hands a folder to the file manager, or a web address to the browser:
+/// through Explorer on Windows, and xdg-open on Linux.
+pub(crate) fn open_with_system(target: impl AsRef<OsStr>) -> Result<(), String> {
     let program = if cfg!(windows) {
         "explorer"
     } else {
         "xdg-open"
     };
-    std::process::Command::new(program)
-        .arg(folder)
+    let mut opener = std::process::Command::new(program)
+        .arg(target)
         .spawn()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    // Waited for on a thread of its own, so that it leaves no zombie
+    // process on Linux. Explorer's exit code says nothing about success.
+    std::thread::spawn(move || {
+        let _ignored = opener.wait();
+    });
+    Ok(())
 }
 
 /// The library's folder, in the editor's app data folder, or the folder

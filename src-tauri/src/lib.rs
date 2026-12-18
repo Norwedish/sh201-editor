@@ -4,6 +4,7 @@
 mod backup;
 mod commands;
 mod emulator;
+mod guide;
 mod library;
 mod params;
 mod session;
@@ -74,6 +75,7 @@ pub fn run() {
             commands::emulator_ignore_system,
             commands::emulator_user_patch_name,
             commands::emulator_name_user_patch,
+            guide::open_guide,
             setup::set_up_usb,
             setup::usb_access,
             setup::undo_usb_setup,

@@ -11,7 +11,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use midi_transport::{MidiTransport, TransportError};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sh201_core::map::{
     PATCH_SPAN, PatchBlock, PatchSlot, SYSTEM_COMMON, SYSTEM_COMMON_SIZE, UserPatch, locate,
 };
@@ -201,8 +201,9 @@ pub enum Status {
     },
 }
 
-/// Why connecting failed or the connection ended. The UI explains each one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// Why connecting failed or the connection ended. The UI explains each one,
+/// and sends it back to open the setup guide at its section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Problem {
     /// The MIDI port is not there (any more).
