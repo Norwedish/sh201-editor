@@ -815,7 +815,7 @@ The setup and the undo themselves were tested with the owner in hardware session
   - **README:** the picture shows the whole editor as one picture, every part below the other.
   - **Width:** every row of the panel on one line, so that AMP stands beside FILTER.
 
-**Status:** built (2026-12-18). The owner read it on GitHub, on the branch `review/task-27`, on 2026-12-19: "alles klopt", apart from the README's picture. That picture now shows the whole editor, and goes to main after the owner's check.
+**Status:** done (2026-12-19). The owner read it on GitHub, on the branch `review/task-27`: "alles klopt", apart from the README's picture. That picture now shows the whole editor, and the owner approved it ("OK").
 - **Guides:**
   - `docs/setup-windows.md`: installing, with SmartScreen and Smart App Control; the USB setup and what its failures mean; the setup by hand in Device Manager; the undo in the editor, when uninstalling and by hand; Zadig; a MIDI interface; and a section for every connection problem.
   - `docs/setup-linux.md`: the deb and the AppImage; connecting, and why no udev rule is needed; a MIDI interface; and the problems, including an empty window and an AppImage that does not start.
@@ -835,7 +835,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 
 **Verification:**
 - [x] Owner review of the guides, on the branch `review/task-27` (2026-12-19).
-- [ ] The owner's check of the README's picture of the whole editor.
+- [x] The owner's check of the README's picture of the whole editor (2026-12-19).
 - [ ] On Windows, **More about this** opens the guide at the problem's section: skipped by the owner on 2026-12-18. HW-UNVERIFIED: that Explorer passes the part after `#` on to the browser. Task 28's session can try it.
 
 **Dependencies:** Tasks 3 and 17
