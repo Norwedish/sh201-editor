@@ -10,11 +10,13 @@
 // The patch on the panel is the emulator's, with a made-up name.
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { cropPng } from "./png.js";
+import { cropImage, cropPng, decodePng, encodePng, stackImages } from "./png.js";
 
 const IMAGES = "docs/images";
 /** The room around an element in its picture, in CSS pixels. */
 const MARGIN = 10;
+/** The window's size for the guides' pictures, as width and height. */
+const GUIDES_WINDOW = [1600, 1000];
 const PATCH_NAME = "Demo Lead";
 
 const USB = { id: "usb", label: "SH-201 (USB)" };
@@ -71,27 +73,120 @@ async function stage(answers) {
 }
 
 /**
- * Saves a picture of the whole window, or of the element with a margin. The
- * element is cut out of a picture of the window: WebKitGTK's pictures of
- * single elements come out black for some, such as the top bar's.
+ * Saves a picture of the element, with a margin. It is cut out of a picture
+ * of the window: WebKitGTK's pictures of single elements come out black for
+ * some, such as the top bar's.
  */
 async function picture(name, selector, margin = MARGIN) {
   // WebKitGTK can hand out the previous frame right after a change.
   await browser.pause(800);
-  let png = Buffer.from(await browser.takeScreenshot(), "base64");
-  if (selector) {
-    const box = await browser.execute((selector) => {
-      const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
-      return { x, y, width, height, scale: window.devicePixelRatio };
-    }, selector);
-    png = cropPng(png, {
-      x: (box.x - margin) * box.scale,
-      y: (box.y - margin) * box.scale,
-      width: (box.width + 2 * margin) * box.scale,
-      height: (box.height + 2 * margin) * box.scale,
-    });
-  }
+  const shot = Buffer.from(await browser.takeScreenshot(), "base64");
+  const box = await browser.execute((selector) => {
+    const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+    return { x, y, width, height, scale: window.devicePixelRatio };
+  }, selector);
+  const png = cropPng(shot, {
+    x: (box.x - margin) * box.scale,
+    y: (box.y - margin) * box.scale,
+    width: (box.width + 2 * margin) * box.scale,
+    height: (box.height + 2 * margin) * box.scale,
+  });
   writeFileSync(`${IMAGES}/${name}.png`, png);
+}
+
+/** Whether a row of the panel has wrapped a section onto a line of its own. */
+function wraps() {
+  return browser.execute(() =>
+    [...document.querySelectorAll(".panel .row")].some((row) => {
+      const tops = [...row.querySelectorAll(":scope > .section")].map((section) =>
+        Math.round(section.getBoundingClientRect().top),
+      );
+      return new Set(tops).size > 1;
+    }),
+  );
+}
+
+/**
+ * Makes the window as wide as the panel's widest row, measured the way
+ * src/lib/sections/fit.ts does at 100%, so that every row is on one line.
+ * Auto enlarges the page only in a wider window, so it stays at 100%.
+ */
+async function fitWindowToPanel(height) {
+  const width = await browser.execute(() => {
+    const panel = document.querySelector(".panel");
+    const sides = (element) => {
+      const style = getComputedStyle(element);
+      return element.offsetWidth - element.clientWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    };
+    panel.classList.add("measure");
+    const rows = [...panel.querySelectorAll(".row")].map((row) => row.getBoundingClientRect().width);
+    panel.classList.remove("measure");
+    return Math.ceil(Math.max(...rows) + sides(panel.querySelector(".area")) + sides(document.body));
+  });
+  await browser.setWindowSize(width, height);
+  await browser.waitUntil(async () => (await $("#zoom-level").getText()) === "100%" && !(await wraps()), {
+    timeout: 5000,
+    timeoutMsg: `in a window ${width} pixels wide, a row still wraps, or Auto enlarged the page`,
+  });
+}
+
+/**
+ * Saves a picture of the whole page: the top bar, and below it every part
+ * of the panel. WebKit pictures only what the window shows, so the script
+ * scrolls the page and stacks strips of the window: first the window with
+ * the top bar, then each time the rows below the sticky top bar that are
+ * not in the picture yet.
+ */
+async function wholePage(name) {
+  // A scroll bar would stand somewhere else in every strip, and the
+  // footer of a debug build is not in the editor that people get.
+  const page = await browser.execute(() => {
+    const style = document.createElement("style");
+    style.id = "whole-page";
+    style.textContent =
+      "html { scrollbar-width: none; } ::-webkit-scrollbar { display: none; } #app > footer { display: none; }";
+    document.head.append(style);
+    window.scrollTo(0, 0);
+    return {
+      bar: Math.ceil(document.querySelector("header.topbar").getBoundingClientRect().bottom),
+      height: document.documentElement.scrollHeight,
+      width: window.innerWidth,
+      view: window.innerHeight,
+      scale: window.devicePixelRatio,
+      // What Auto set, if it enlarged the page (src/lib/sections/fit.ts).
+      zoom: document.documentElement.style.zoom || "1",
+    };
+  });
+  if (Number(page.zoom) !== 1) throw new Error(`the page has zoom ${page.zoom}, and the strips need 100%`);
+  const strips = [];
+  // The page's rows in the picture so far, in CSS pixels.
+  let done = 0;
+  while (done < page.height) {
+    const top = await browser.execute(
+      (y) => {
+        window.scrollTo(0, y);
+        return window.scrollY;
+      },
+      done === 0 ? 0 : done - page.bar,
+    );
+    // WebKitGTK can hand out the previous frame right after a change.
+    await browser.pause(800);
+    const shot = decodePng(Buffer.from(await browser.takeScreenshot(), "base64"));
+    // The window's rows that are not in the picture yet.
+    const from = done - top;
+    const to = Math.min(page.view, page.height - top);
+    if (done > 0 && from < page.bar) throw new Error("the top bar hides rows that are not in the picture yet");
+    if (to <= from) throw new Error("the page did not scroll");
+    strips.push(
+      cropImage(shot, { x: 0, y: from * page.scale, width: page.width * page.scale, height: (to - from) * page.scale }),
+    );
+    done = top + to;
+  }
+  await browser.execute(() => {
+    document.getElementById("whole-page").remove();
+    window.scrollTo(0, 0);
+  });
+  writeFileSync(`${IMAGES}/${name}.png`, encodePng(stackImages(strips)));
 }
 
 /** Calls a command of the backend, as the frontend does. */
@@ -114,13 +209,13 @@ async function waitForStatus(text) {
 describe("Pictures for the guides and the README", () => {
   before(async () => {
     mkdirSync(IMAGES, { recursive: true });
+    await browser.setWindowSize(...GUIDES_WINDOW);
     const select = await $("#connection-select");
     await select.waitForExist();
     await browser.waitUntil(async () => (await select.getValue()) !== "", { timeout: 5000 });
   });
 
   it("the editor, for the README", async () => {
-    await browser.setWindowSize(1600, 1000);
     const select = await $("#connection-select");
     await select.selectByAttribute("value", "emulator");
     await browser.waitUntil(async () => (await select.getValue()) === "emulator", { timeout: 5000 });
@@ -148,7 +243,9 @@ describe("Pictures for the guides and the README", () => {
       async () => !(await $("main").getText()).includes("The synth ignores patches chosen here"),
       { timeout: 5000, timeoutMsg: "the patch bar still says that the synth ignores a chosen patch" },
     );
-    await picture("editor");
+    await fitWindowToPanel(GUIDES_WINDOW[1]);
+    await wholePage("editor");
+    await browser.setWindowSize(...GUIDES_WINDOW);
   });
 
   it("Windows: the USB setup, from the missing driver to the connection", async () => {
