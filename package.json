@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",
-    "e2e": "wdio run e2e/wdio.conf.js"
+    "e2e": "wdio run e2e/wdio.conf.js",
+    "screenshots": "wdio run e2e/wdio.conf.js --spec e2e/docs-screenshots.js"
   },
   "dependencies": {
     "@tauri-apps/api": "2.13.0",
