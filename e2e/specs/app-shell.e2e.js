@@ -20,7 +20,9 @@ function invoke(command, args) {
 
 describe("The editor as an app", () => {
   before(async () => {
-    await $("#settings-title").waitForExist();
+    // In view, not only there: the window opens maximized and can still be
+    // growing, and a double click goes through actions, which do not scroll.
+    await $("#settings-title").waitForDisplayed({ withinViewport: true });
   });
 
   it("selects no text when a title is double-clicked", async () => {
