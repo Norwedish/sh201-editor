@@ -647,7 +647,9 @@ The setup and the undo themselves were tested with the owner in hardware session
 **Scope:** M
 
 ### Checkpoint D
-- [ ] Connect, edit every patch and system parameter live, choose and write a patch, and back up and restore, end to end against the emulator on both platforms.
+- [x] Connect, edit every patch and system parameter live, choose and write a patch, and back up and restore, end to end against the emulator on both platforms. Done on 2026-12-19, in part through the hardware (the owner's choice):
+  - **Linux:** the smoke test does all of it against the emulator, in CI on every push.
+  - **Windows:** the owner did all of it with the SH-201 itself, which goes further than the emulator: live editing of the patch and the system settings on 2026-12-15 (Tasks 21, 22 and 22a, after Task 20's five knobs in hardware session 2), choosing a patch and WRITE on 2026-12-16 (Task 22b), the backup on 2026-12-16 and the restore over WinUSB on 2026-12-17 (Task 23).
 
 ---
 

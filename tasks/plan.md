@@ -82,14 +82,14 @@ Work starts on two tracks at once:
 - [x] Task 22: Front panel, patch and patch settings (keyboard, effects, EXT IN, arpeggio common, controllers)
 - [x] Task 22a: System settings (moved from V2 on 2026-12-15)
 - [x] Task 22b: Patch bar: name, patch choice and WRITE (added on 2026-12-15)
-- [ ] Task 23: Backup and restore
+- [x] Task 23: Backup and restore (checked on the hardware on Windows and on Linux)
 
 ### Checkpoint D
-- [ ] Connect, edit every patch and system parameter live, choose and write a patch, and back up and restore, end to end against the emulator on both platforms.
+- [x] Connect, edit every patch and system parameter live, choose and write a patch, and back up and restore, end to end against the emulator on both platforms. Done on 2026-12-19, in part through the hardware: on Linux the smoke test does it against the emulator (CI), and on Windows the owner did it with the SH-201 itself (Tasks 20–23, with 22a and 22b), which goes further than the emulator (the owner's choice).
 
 ### Phase 4: Patch library
-- [ ] Task 24: Library storage and model
-- [ ] Task 25: Library UI
+- [x] Task 24: Library storage and model
+- [x] Task 25: Library UI (listening through the temporary patch stays HW-UNVERIFIED, for Task 28)
 
 ### Phase 5: Packaging, docs, acceptance
 - [ ] Task 26: Packaging in CI (NSIS, AppImage, deb)
