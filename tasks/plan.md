@@ -97,7 +97,7 @@ Work starts on two tracks at once:
 - [x] Task 28: V1 acceptance (accepted by the owner on 2026-12-19 on the strength of the earlier checks; session 3 was not held)
 
 ### Checkpoint E: V1 complete
-- [ ] All spec success criteria are met. The owner approves the first release.
+- [x] All spec success criteria are met. The owner approves the first release. Done on 2026-12-19: the owner published v0.1.0.
 
 ## Hardware sessions
 
@@ -128,11 +128,11 @@ The owner's Debian WSL distro is never used. All WSL 2 distros share one kernel 
 | Inconsistencies in the Roland PDF lead to wrong values | Medium | `HW-UNVERIFIED` markers, with checks scheduled in the sessions |
 | Knob performance in WebKitGTK | Medium | Prototype measurement (Task 18) before committing to a framework |
 | No DIN interface available for testing | Low | The DIN path is covered by tests. A hardware test is pending until an interface is available |
-| The unsigned installer triggers SmartScreen | Low/Medium | Explained in the setup guide. Signing options are an open question before the first release |
+| The unsigned installer triggers SmartScreen | Low/Medium | Explained in the setup guide. V1 ships unsigned with checksums and build attestations; free signing through SignPath Foundation is applied for after the first release (`docs/design/code-signing.md`) |
 
 ## Open Questions
 
-- Code signing for the user-mode installer: options and cost for an open-source project. Decide before the first release. The owner's choice of 2026-12-18: research the options after Task 28 and before the first tag.
+- Code signing for the user-mode installer: decided on 2026-12-19 (`docs/design/code-signing.md`). V1 ships unsigned with checksums and build attestations, and the project applies to SignPath Foundation after the first release.
 - Frontend framework: decided in Task 18.
 - USB crate: decided in Task 15. The owner chose `nusb` on 2026-12-14. Isochronous transfers for V3 are still open.
 - WinUSB installation method: decided in Task 14 and approved by the owner on 2026-12-13. Windows' own WinUSB driver is selected by a small helper (`docs/design/winusb-setup.md`).

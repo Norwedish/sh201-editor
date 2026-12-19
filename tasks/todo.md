@@ -869,7 +869,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 **Scope:** S
 
 ### Checkpoint E: V1 complete
-- [ ] All acceptance criteria are met, CI is green, and the owner approves the first release.
+- [x] All acceptance criteria are met, CI is green, and the owner approves the first release. Done on 2026-12-19: the tag `v0.1.0` built the draft release (run 50532257547), its files matched `SHA256SUMS` and the installer's attestation, and the owner published it.
 - [ ] The e2e flake of 2026-12-19 is found, or has not come back. Two of six full local runs failed, each time in a different test: six front panel tests once, and once the click on **Use a MIDI interface instead** showed no message. Neither failure came back when the spec ran alone, not even under full CPU load. A failed test now leaves `e2e/screenshots/failed-<test>.png` and the page's state in the log. A wait in `stage()` until the top bar stops moving was tried and left out, because nothing showed that it helped (the owner's choice).
 - [x] Code signing (spec, Open Question 10): after Task 28 and before the first tag, the options are researched and the owner decides (the owner's choice of 2026-12-18). Done on 2026-12-19 (`docs/design/code-signing.md`): V1 ships unsigned, with `SHA256SUMS` and build attestations in the release workflow.
 - [ ] After the first release: apply to SignPath Foundation for free code signing, with a "Code signing policy" section on the README and the releases (`docs/design/code-signing.md`).

@@ -6,7 +6,7 @@ Roland's original editor (last supported on Windows XP/2000 and Mac OS 10.6) and
 
 ![The whole SH-201 Editor, connected to the SH-201 over USB, with its parts below each other: the top bar; PATCH, with the name, the patch choice, WRITE and the keyboard; PATCH SETTINGS, with the effects, EXT IN, the arpeggio and the controllers; the UPPER and LOWER tones, each with its oscillators, pitch envelope, mix, filter, amp, voice and LFOs; and SYSTEM.](docs/images/editor.png)
 
-> **Status: V1 is nearly done.** V1 works against the emulator and, for most features, on a real SH-201. The first release follows after the last hardware checks; until then, [build it from source](#building).
+> **Status: V1 is released** as [version 0.1.0](https://github.com/Norwedish/sh201-editor/releases/tag/v0.1.0). It was tested on a real SH-201 on Windows 11 and on Linux. Not tested on hardware yet: a MIDI interface instead of USB, and the AppImage.
 
 ## Getting started
 
