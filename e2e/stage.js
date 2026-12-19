@@ -32,6 +32,9 @@ export const connectedTo = (connection, seq = STAGED) => ({
  * the page's `fetch` answers those requests itself.
  */
 export async function stage(answers) {
+  // The app's own frontend must have started: one that starts after this
+  // would stand next to the staged one.
+  await $("#connection-select").waitForExist({ timeout: 10000 });
   const error = await browser.execute(async (answers) => {
     window.backendFetch ??= window.fetch.bind(window);
     window.fetch = (input, init) => {

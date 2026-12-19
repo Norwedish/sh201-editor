@@ -1,9 +1,14 @@
 import { describe as group, expect, it } from "vitest";
 import {
+  EMULATOR,
+  USB,
   connectButtonLabel,
   describe,
+  describeMidiChoice,
   describeSetup,
+  firstMidiPort,
   newest,
+  type ConnectionOption,
   type Problem,
   type Status,
   type StatusUpdate,
@@ -109,6 +114,45 @@ group("describeSetup", () => {
     const advice = describeSetup("needsAdmin");
     expect(advice).toContain("Someone with administrator rights on this PC can set it up");
     expect(advice).not.toContain("Without them");
+  });
+});
+
+// "Use a MIDI interface instead", next to the USB setup (Task 17's design;
+// the owner's choices of 2026-12-19): it chooses the first MIDI port and
+// says which, and the user connects.
+group("firstMidiPort", () => {
+  const usb: ConnectionOption = { id: USB, label: "SH-201 (USB)" };
+  const emulator: ConnectionOption = { id: EMULATOR, label: "Emulator (no hardware)" };
+  // The backend names a MIDI port's option "midi:" and the port's name.
+  const port = (name: string): ConnectionOption => ({ id: `midi:${name}`, label: name });
+
+  it("picks the first MIDI port, not the SH-201's USB or the emulator", () => {
+    const options = [usb, emulator, port("USB MIDI Interface"), port("Another Interface")];
+    expect(firstMidiPort(options)).toEqual(port("USB MIDI Interface"));
+  });
+
+  it("finds none when the list has no MIDI port", () => {
+    expect(firstMidiPort([usb, emulator])).toBeUndefined();
+    expect(firstMidiPort([])).toBeUndefined();
+  });
+});
+
+group("describeMidiChoice", () => {
+  it("names the chosen port, asks to connect, and names both cables", () => {
+    const message = describeMidiChoice({ id: "midi:USB MIDI Interface", label: "USB MIDI Interface" });
+    expect(message).toContain("Chosen: USB MIDI Interface.");
+    expect(message).toContain("Choose Connect");
+    expect(message).toContain("both MIDI cables");
+    expect(message).toContain("MIDI OUT to the SH-201's MIDI IN");
+    expect(message).toContain("from the SH-201's MIDI OUT");
+  });
+
+  it("says how to connect an interface when there is no MIDI port, and to refresh then", () => {
+    const message = describeMidiChoice(undefined);
+    expect(message).toContain("No MIDI port found.");
+    expect(message).toContain("both MIDI cables");
+    expect(message).toContain("MIDI OUT to the SH-201's MIDI IN");
+    expect(message).toContain("Then choose Refresh");
   });
 });
 

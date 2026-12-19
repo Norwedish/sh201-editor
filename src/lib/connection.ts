@@ -39,6 +39,8 @@ export interface StatusUpdate {
 export const EMULATOR = "emulator";
 /** The id of the USB option, offered on Windows. */
 export const USB = "usb";
+/** How the ids of MIDI ports start, as the backend names them (src-tauri/src/commands.rs). */
+export const MIDI_PREFIX = "midi:";
 
 /** How the WinUSB setup went (Windows). */
 export type UsbSetup =
@@ -169,6 +171,29 @@ const SETUP_RESULTS: Record<UsbSetup, string> = {
 
 export function describeSetup(result: UsbSetup): string {
   return SETUP_RESULTS[result];
+}
+
+/** The first MIDI port in the list, for "Use a MIDI interface instead". */
+export function firstMidiPort(options: ConnectionOption[]): ConnectionOption | undefined {
+  return options.find((option) => option.id.startsWith(MIDI_PREFIX));
+}
+
+/**
+ * What "Use a MIDI interface instead" says: the MIDI port it chose, or how to
+ * connect an interface when the list has none. The user connects.
+ */
+export function describeMidiChoice(port: ConnectionOption | undefined): string {
+  if (port) {
+    return (
+      `Chosen: ${port.label}. Choose Connect, or another port in the list if the SH-201 is on that one. ` +
+      "The editor needs both MIDI cables: from the interface's MIDI OUT to the SH-201's MIDI IN, " +
+      "and from the SH-201's MIDI OUT to the interface's MIDI IN."
+    );
+  }
+  return (
+    "No MIDI port found. Connect a MIDI interface with both MIDI cables: from its MIDI OUT to the SH-201's " +
+    "MIDI IN, and from the SH-201's MIDI OUT to its MIDI IN. Then choose Refresh, and the interface's port in the list."
+  );
 }
 
 function hex(bytes: number[]): string {

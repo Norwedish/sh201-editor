@@ -8,8 +8,10 @@
     connectionOptions,
     connectionStatus,
     describe,
+    describeMidiChoice,
     describeSetup,
     disconnect,
+    firstMidiPort,
     newest,
     onStatus,
     openGuide,
@@ -32,6 +34,8 @@
   let setupMessage = $state("");
   /** Why the guide did not open, until the next connection attempt. */
   let guideMessage = $state("");
+  /** Which MIDI port "Use a MIDI interface instead" chose, until the next connection attempt. */
+  let midiMessage = $state("");
 
   const status = $derived(latest.status);
   const description = $derived(describe(status));
@@ -68,6 +72,7 @@
     task = "connect";
     setupMessage = "";
     guideMessage = "";
+    midiMessage = "";
     try {
       if (connected) {
         apply(await disconnect());
@@ -86,6 +91,7 @@
   async function setUp() {
     task = "setup";
     setupMessage = "Waiting for your permission in Windows' prompt…";
+    midiMessage = "";
     try {
       const result = await setUpUsb();
       setupMessage = describeSetup(result);
@@ -100,6 +106,18 @@
     } finally {
       task = null;
     }
+  }
+
+  /**
+   * "Use a MIDI interface instead", next to the USB setup: chooses the first
+   * MIDI port in a fresh list and says which, or how to connect an
+   * interface. The user connects (the owner's choice, 2026-12-19).
+   */
+  async function useMidiInterface() {
+    await refresh();
+    const port = firstMidiPort(options);
+    if (port) selected = port.id;
+    midiMessage = describeMidiChoice(port);
   }
 
   /** "More about this": the setup guide's section about the problem, in the browser. */
@@ -154,15 +172,19 @@
     {#if description.advice}<p class="advice">{description.advice}</p>{/if}
     {#if description.detail}<p class="detail">{description.detail}</p>{/if}
   </div>
-  {#if problem || setupMessage || guideMessage}
+  {#if problem || setupMessage || guideMessage || midiMessage}
     <div class="actions">
       {#if needsSetup}
         <button type="button" id="setup-button" onclick={setUp} disabled={busy}>Set up USB access</button>
+        <button type="button" id="midi-button" onclick={useMidiInterface} disabled={busy}>
+          Use a MIDI interface instead
+        </button>
       {/if}
       {#if problem}
         <button type="button" id="guide-button" onclick={showGuide}>More about this</button>
       {/if}
       {#if setupMessage}<p id="setup-message" role="status">{setupMessage}</p>{/if}
+      {#if midiMessage}<p id="midi-message" role="status">{midiMessage}</p>{/if}
       {#if guideMessage}<p id="guide-message" role="status">{guideMessage}</p>{/if}
     </div>
   {/if}
