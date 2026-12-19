@@ -2,7 +2,9 @@
 
 **Question:** what does signing the Windows installer cost, what are the options for an open-source project, and what does each change for users? Researched on 2026-12-19, before the first release (Checkpoint E). The spec says never to buy a certificate without a new decision.
 
-**The owner's decision (2026-12-19):** the recommendation below. V1 ships unsigned, with `SHA256SUMS` and build attestations (`docs/releasing.md`). After the first release, the project applies to SignPath Foundation.
+**The owner's decision (2026-12-19):** the releases stay unsigned, with `SHA256SUMS` and build attestations (`docs/releasing.md`).
+- **Why:** signing would mainly help users with Smart App Control on. SmartScreen would keep warning until a niche app like this builds reputation, and the checksums and attestations already show where a file came from.
+- **Later:** if users ask for signing, SignPath Foundation is the first option (step 3 below). After v0.1.0, the project meets its condition of an earlier release.
 
 ## What signing changes
 

@@ -42,7 +42,7 @@ A build only runs on systems with the same glibc as the one it was built on, or 
   - **Setup:** after installing, it offers the setup when an SH-201 without a driver is connected, that is, when `sh201-usb-setup.exe --check` exits with 7.
   - **Undo:** before uninstalling, it offers the undo.
   - **Defaults:** Yes is the default in both. Silent (`/S`), passive (`/P`) and update runs never set up or undo anything.
-- **No signature:** the installer and the editor are not code-signed. SmartScreen warns, and the UAC prompt says "Unknown publisher". After the first release, the project applies to SignPath Foundation for free signing (`docs/design/code-signing.md`).
+- **No signature:** the installer and the editor are not code-signed. SmartScreen warns, and the UAC prompt says "Unknown publisher". The owner chose to keep it that way (`docs/design/code-signing.md`).
 
 ## The Linux packages
 
