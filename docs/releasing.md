@@ -12,7 +12,7 @@ A build only runs on systems with the same glibc as the one it was built on, or 
 ## A test build
 
 1. Start the workflow by hand: on GitHub, Actions → Release → Run workflow, on `main`. Or run `gh workflow run release.yml`.
-2. The files appear as the run's artifacts, `windows-installer` and `linux-packages`, for 14 days. No release is made.
+2. The files appear as the run's artifacts, `windows-installer`, `linux-packages` and `checksums`, for 14 days. No release is made.
 
 ## A release
 
@@ -22,8 +22,14 @@ A build only runs on systems with the same glibc as the one it was built on, or 
    - `package.json`. `npm version <version> --no-git-tag-version` also updates `package-lock.json`.
 2. **Test:** make a test build of that commit, and install it.
 3. **Tag:** `git tag v<version>`, then `git push origin v<version>`.
-4. **The workflow** checks that the tag matches all three versions (`tools/check-version.sh`), builds the files, and makes a draft release with them. Its text comes from `docs/release-notes.md`.
+4. **The workflow** checks that the tag matches all three versions (`tools/check-version.sh`), builds the files, and makes a draft release with them and `SHA256SUMS`. Its text comes from `docs/release-notes.md`.
 5. **Publish:** check the draft on GitHub, describe the changes above the install notes, and publish it.
+
+## Checksums and attestation
+
+- **`SHA256SUMS`:** the job "Checksums and attestation" writes the SHA-256 checksum of every file, on test builds too.
+- **Attestation:** the same job attests every file with GitHub's own `actions/attest`: a SLSA build provenance, signed through Sigstore, which names the repository, the workflow and the commit. Anyone can check a file with `gh attestation verify <file> --repo Norwedish/sh201-editor`. The repository lists its attestations at `github.com/Norwedish/sh201-editor/attestations`.
+- **Why:** the files are not code-signed. Checksums and attestations cost nothing and show that a file came from this workflow (`docs/design/code-signing.md`, the owner's choice of 2026-12-19).
 
 ## What the Windows installer does
 
@@ -36,7 +42,7 @@ A build only runs on systems with the same glibc as the one it was built on, or 
   - **Setup:** after installing, it offers the setup when an SH-201 without a driver is connected, that is, when `sh201-usb-setup.exe --check` exits with 7.
   - **Undo:** before uninstalling, it offers the undo.
   - **Defaults:** Yes is the default in both. Silent (`/S`), passive (`/P`) and update runs never set up or undo anything.
-- **No signature:** the installer and the editor are not code-signed. SmartScreen warns, and the UAC prompt says "Unknown publisher".
+- **No signature:** the installer and the editor are not code-signed. SmartScreen warns, and the UAC prompt says "Unknown publisher". After the first release, the project applies to SignPath Foundation for free signing (`docs/design/code-signing.md`).
 
 ## The Linux packages
 

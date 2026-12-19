@@ -1,6 +1,8 @@
 # Code signing (Open Question 10)
 
-**Question:** what does signing the Windows installer cost, what are the options for an open-source project, and what does each change for users? Researched on 2026-12-19, before the first release (Checkpoint E). The decision is the owner's. The spec says never to buy a certificate without a new decision.
+**Question:** what does signing the Windows installer cost, what are the options for an open-source project, and what does each change for users? Researched on 2026-12-19, before the first release (Checkpoint E). The spec says never to buy a certificate without a new decision.
+
+**The owner's decision (2026-12-19):** the recommendation below. V1 ships unsigned, with `SHA256SUMS` and build attestations (`docs/releasing.md`). After the first release, the project applies to SignPath Foundation.
 
 ## What signing changes
 
@@ -55,7 +57,7 @@ What changes for the editor, its installer and `sh201-usb-setup.exe`:
 ## Recommendation
 
 1. **V1 ships unsigned**, as the guides already explain: SmartScreen's More info → Run anyway, and Smart App Control.
-2. **Free trust signals for V1:** a `SHA256SUMS` file in the release, and GitHub's own build attestations (`actions/attest-build-provenance`). With them anyone can check that a file came from this repository's workflow: `gh attestation verify <file> --repo Norwedish/sh201-editor`. Both are small workflow changes and cost nothing. The attestation action is GitHub's own, but it is a new action in the workflow, so it needs the owner's approval.
+2. **Free trust signals for V1:** a `SHA256SUMS` file in the release, and GitHub's own build attestations (`actions/attest-build-provenance`). With them anyone can check that a file came from this repository's workflow: `gh attestation verify <file> --repo Norwedish/sh201-editor`. Both are small workflow changes and cost nothing. The attestation action is GitHub's own, `actions/attest`, which GitHub recommends over `actions/attest-build-provenance` for new workflows.
 3. **After the first release, apply to SignPath Foundation.** It costs nothing and keeps the owner's name out of the signature.
 4. **If SignPath declines:** decide then between Certum (€49 per year, with the owner's name and a harder way of signing) and staying unsigned.
 
