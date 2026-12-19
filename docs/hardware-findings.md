@@ -372,3 +372,31 @@ The owner ran the checks alone and reported the results.
   - The first Connect, at 21:06, said "No SH-201 found on USB". That was right: the synth was still off.
   - The monitor saw `sh201-usb-setup.exe` running once more, at 21:06:12, for under 2 s. `setupapi.dev.log` has no device action at that time, and the editor showed no outcome, so neither of the editor's two buttons started it. What started it is not known.
   - The setup took 0.5 s, less than the monitor's 2-second check, so the monitor missed that run.
+
+## 2026-12-19: V1 acceptance (Task 28)
+
+**Decision:** the owner accepted V1 on the strength of the checks above ("Vink maar af als succesvol"). Hardware session 3 (`docs/hardware-session-3.md`) was not held.
+
+### The success criteria
+
+| Criterion (`spec/SPEC.md`) | Result | Evidence |
+|---|---|---|
+| Checksum and codec tests pass on all examples from the Roland PDF | Met | CI, on Windows and Linux, on every push |
+| The emulator answers RQ1 for all 32 user patches and the temporary patch | Met | CI, on every push |
+| Backup then restore is byte-identical, on the emulator and on hardware | Met | Emulator: CI. Hardware: 32 of 32 byte-identical after a restore over WinUSB and over ALSA (session 2, part C). Through the editor: every slot read back as written, on Windows and on Linux (2026-12-17) |
+| A knob in the UI sends the correct DT1 (emulator) | Met | CI: the session tests and the smoke test |
+| Windows 11 with Secure Boot and Memory Integrity on connects over WinUSB | Met | Session 2, parts A, C and E; the installer of 2026-12-17 |
+| Linux connects over USB without extra drivers | Met | Session 2, part B, on Zorin OS; the deb of 2026-12-17 |
+| DIN MIDI: automated tests on both platforms; hardware when an interface is available | Met, hardware pending | The loopback and midir tests in CI on Windows and Linux. No interface is available (the owner, 2026-12-19) |
+| This document has session 1's dump, driver status and measurements | Met | Session 1 |
+| CI builds the installers and the AppImage | Met | The release workflow's test builds of 2026-12-16 (run 49915290501) and 2026-12-19 (run 50529577540, at `83996de`): the installer (2.3 MB), the AppImage (78.5 MB) and the deb (3.7 MB), with the draft release skipped, as it should be without a tag |
+
+### Accepted without a hardware test
+
+The owner accepted these without trying them on the hardware. Their `HW-UNVERIFIED` markers and the guides' notes stay until someone does.
+- **The AppImage** on the laptop (Task 26). The deb was tested.
+- **Listening** to a library patch through the temporary patch (Task 25).
+- **More about this** on Windows: whether the browser gets the part after `#` (Task 27).
+- **The lower tone's** KEY FOLLOW, PITCH and DETUNE CCs, and OSC 2's and the lower tone's CC steps.
+- **Write gaps** below 20 ms over WinUSB, and the SH-201's receive limit.
+- **DIN MIDI** on hardware.

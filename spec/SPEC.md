@@ -139,15 +139,17 @@ Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, 
   - buy a certificate without a new decision.
 
 ## Success Criteria
-- [ ] Checksum and codec tests pass on all examples from the Roland PDF.
-- [ ] The emulator answers RQ1 for all 32 user patches and the Temporary Patch, as the PDF describes.
-- [ ] Backing up 32 patches and then restoring them gives byte-identical data, first on the emulator and then on hardware.
-- [ ] Turning a knob in the UI sends the correct DT1 message (tested against the emulator).
-- [ ] On Windows 11 with Secure Boot and Memory Integrity on, the app connects to the SH-201 over USB through WinUSB.
-- [ ] On Linux (Ubuntu LTS and derivatives such as Zorin OS first), the SH-201 appears without extra drivers and the app connects over USB.
-- [ ] DIN MIDI through a USB-MIDI interface is covered by automated tests on both platforms. The hardware test is pending until an interface is available.
+All met on 2026-12-19 (Task 28; the evidence is in `docs/hardware-findings.md`, "2026-12-19: V1 acceptance").
+
+- [x] Checksum and codec tests pass on all examples from the Roland PDF.
+- [x] The emulator answers RQ1 for all 32 user patches and the Temporary Patch, as the PDF describes.
+- [x] Backing up 32 patches and then restoring them gives byte-identical data, first on the emulator and then on hardware.
+- [x] Turning a knob in the UI sends the correct DT1 message (tested against the emulator).
+- [x] On Windows 11 with Secure Boot and Memory Integrity on, the app connects to the SH-201 over USB through WinUSB.
+- [x] On Linux (Ubuntu LTS and derivatives such as Zorin OS first), the SH-201 appears without extra drivers and the app connects over USB.
+- [x] DIN MIDI through a USB-MIDI interface is covered by automated tests on both platforms. The hardware test is pending until an interface is available.
 - [x] `docs/hardware-findings.md` contains the descriptor dump, the driver status and the measurements from the first hardware session.
-- [ ] CI builds the installers and the AppImage.
+- [x] CI builds the installers and the AppImage.
 
 ## Out of Scope (Deferred)
 - Randomizer and arpeggio pattern editor: V2. The system settings moved to V1 on 2026-12-15.

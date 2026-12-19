@@ -765,7 +765,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 **Verification:**
 - [x] Install the NSIS build on Windows 11 (2026-12-17).
 - [x] Install the deb on the laptop, with Zorin OS (2026-12-17).
-- [ ] Run the AppImage on the laptop.
+- [ ] Run the AppImage on the laptop: accepted by the owner without a test on 2026-12-19 (Task 28).
 
 **Dependencies:** Task 19
 **Files:** `.github/workflows/release.yml`, `src-tauri/tauri.conf.json`
@@ -849,6 +849,8 @@ The setup and the undo themselves were tested with the owner in hardware session
 
 **Plan:** `docs/hardware-session-3.md` (2026-12-19). The owner's choices: a test build of the release workflow, checks through the editor only, and no DIN MIDI test, because no interface is available.
 
+**Status:** done (2026-12-19), without the session. The owner accepted V1 on the strength of the earlier checks ("Vink maar af als succesvol"). Every success criterion was already met by CI and the hardware checks of sessions 1 and 2 and of Tasks 20–26a. The leftovers below were accepted without a hardware test, so their `HW-UNVERIFIED` markers and the guides' notes stay. See `docs/hardware-findings.md`, "2026-12-19: V1 acceptance".
+
 **Left from earlier tasks:**
 - Listening through the temporary patch (Task 25).
 - The AppImage on the laptop (Task 26).
@@ -857,10 +859,10 @@ The setup and the undo themselves were tested with the owner in hardware session
 - The guides' "Not tested on hardware yet" notes go once their part is tested.
 
 **Acceptance criteria:**
-- [ ] Every success criterion is checked off, or recorded with its reason.
+- [x] Every success criterion is checked off, or recorded with its reason. DIN MIDI on hardware waits for an interface, as the criterion allows.
 
 **Verification:**
-- [ ] A results table in `docs/hardware-findings.md`, plus the owner's sign-off.
+- [x] A results table in `docs/hardware-findings.md`, plus the owner's sign-off (2026-12-19).
 
 **Dependencies:** Tasks 1–27
 **Files:** `docs/hardware-findings.md`

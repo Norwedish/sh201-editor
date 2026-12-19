@@ -1,5 +1,7 @@
 # Hardware session 3: V1 acceptance
 
+> **Not held.** On 2026-12-19 the owner accepted V1 on the strength of the earlier checks. The results and what stays unverified are in `docs/hardware-findings.md`, "2026-12-19: V1 acceptance". This plan stays for when someone tests the leftovers.
+
 **Goal:** Task 28 in `tasks/todo.md`: check the spec's success criteria with the files that users get, and close what earlier tasks left for this session.
 - **Windows (Part A):** the installer, USB through WinUSB, a backup and restore that must stay byte-identical across a power cycle, listening to a library patch, the lower tone's and OSC 2's knobs, and **More about this**.
 - **Laptop (Part B):** the AppImage, USB through ALSA, and a backup that must match Windows'.

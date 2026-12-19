@@ -94,7 +94,7 @@ Work starts on two tracks at once:
 ### Phase 5: Packaging, docs, acceptance
 - [ ] Task 26: Packaging in CI (NSIS, AppImage, deb)
 - [x] Task 27: Setup guides and README (More about this on Windows stays HW-UNVERIFIED, for Task 28)
-- [ ] Task 28: V1 acceptance (hardware session 3)
+- [x] Task 28: V1 acceptance (accepted by the owner on 2026-12-19 on the strength of the earlier checks; session 3 was not held)
 
 ### Checkpoint E: V1 complete
 - [ ] All spec success criteria are met. The owner approves the first release.
