@@ -6,6 +6,7 @@ name: Release
 #   owner checks and publishes.
 # - Started by hand, the workflow only keeps them as workflow artifacts, so
 #   they can be tested before a tag.
+# - Both ways, it adds SHA256SUMS and attests every file.
 on:
   push:
     tags: ["v*"]
@@ -95,10 +96,42 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  checksums:
+    name: Checksums and attestation
+    # Test builds get them too, so both are tested before a tag. The
+    # attestation lets anyone check that a file came from this workflow:
+    # gh attestation verify <file> --repo <owner>/<repository>
+    # (docs/design/code-signing.md, the owner's choice of 2026-12-19).
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
+      - name: Write SHA256SUMS
+        working-directory: release
+        run: |
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/attest@v4
+        with:
+          subject-checksums: release/SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: checksums
+          path: release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     name: Draft release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux]
+    needs: [checksums]
     runs-on: ubuntu-latest
     permissions:
       contents: write
