@@ -720,7 +720,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 
 **Verification:**
 - [x] A smoke test: `e2e/specs/library.e2e.js`, 8 tests.
-- [ ] A manual check by the owner on the hardware: skipped by the owner on 2026-12-18. HW-UNVERIFIED: that the SH-201 takes a whole patch written to its temporary patch, and plays it. Task 28's acceptance session can try it.
+- [x] ~~A manual check by the owner on the hardware.~~ Closed without a test: skipped by the owner on 2026-12-18 and accepted on 2026-12-19 (Task 28). HW-UNVERIFIED: that the SH-201 takes a whole patch written to its temporary patch, and plays it. `docs/hardware-session-3.md`, step A5, can try it.
 
 **Dependencies:** Tasks 23 and 24
 **Files:** `src/lib/{Library.svelte,library.ts}`, `src-tauri/src/{commands,session}.rs`, `e2e/specs/library.e2e.js`
@@ -741,7 +741,7 @@ The setup and the undo themselves were tested with the owner in hardware session
     - Started by hand, the workflow only keeps them as workflow artifacts, to test them before tagging.
     - It uses GitHub's own `gh`, not a new third-party action.
 
-**Status:** built. See `docs/releasing.md`.
+**Status:** done (2026-12-19): the tag `v0.1.0` built the first release. See `docs/releasing.md`.
 - **First test build (2026-12-16, run 49915290501):**
   - **Windows:** the installer built in 6 minutes, 2.3 MB.
   - **Linux:** the AppImage (82 MB) and the deb (3.7 MB) built in 5 minutes.
@@ -759,13 +759,13 @@ The setup and the undo themselves were tested with the owner in hardware session
 - **Workflow:** `.github/workflows/release.yml`, with `tools/check-version.sh` for the tag. CI checks on every push that the three versions agree.
 
 **Acceptance criteria:**
-- [ ] A tag produces installable artifacts for both platforms.
+- [x] A tag produces installable artifacts for both platforms: `v0.1.0` on 2026-12-19 (run 50532257547), with `SHA256SUMS` and build attestations.
 - [x] The Windows installer installs per machine, so only administrators can change the WinUSB helper. It offers the WinUSB setup when the SH-201 is connected, and the uninstaller offers the undo (`docs/design/winusb-setup.md`).
 
 **Verification:**
 - [x] Install the NSIS build on Windows 11 (2026-12-17).
 - [x] Install the deb on the laptop, with Zorin OS (2026-12-17).
-- [ ] Run the AppImage on the laptop: accepted by the owner without a test on 2026-12-19 (Task 28).
+- [x] ~~Run the AppImage on the laptop.~~ Closed without a test: the owner accepted it on 2026-12-19 (Task 28). The guide's "Not tested on hardware yet" note stays.
 
 **Dependencies:** Task 19
 **Files:** `.github/workflows/release.yml`, `src-tauri/tauri.conf.json`
@@ -838,7 +838,7 @@ The setup and the undo themselves were tested with the owner in hardware session
 **Verification:**
 - [x] Owner review of the guides, on the branch `review/task-27` (2026-12-19).
 - [x] The owner's check of the README's picture of the whole editor (2026-12-19).
-- [ ] On Windows, **More about this** opens the guide at the problem's section: skipped by the owner on 2026-12-18. HW-UNVERIFIED: that Explorer passes the part after `#` on to the browser. Task 28's session can try it.
+- [x] ~~On Windows, **More about this** opens the guide at the problem's section.~~ Closed without a test: skipped by the owner on 2026-12-18 and accepted on 2026-12-19 (Task 28). HW-UNVERIFIED: that Explorer passes the part after `#` on to the browser. `docs/hardware-session-3.md`, step A7, can try it.
 
 **Dependencies:** Tasks 3 and 17
 **Files:** `docs/setup-windows.md`, `docs/setup-linux.md`, `docs/images/*`, `README.md`, `docs/release-notes.md`, `src-tauri/src/guide.rs`, `src/lib/{Connection.svelte,connection.ts}`, `e2e/{docs-screenshots,png}.js`
@@ -870,6 +870,6 @@ The setup and the undo themselves were tested with the owner in hardware session
 
 ### Checkpoint E: V1 complete
 - [x] All acceptance criteria are met, CI is green, and the owner approves the first release. Done on 2026-12-19: the tag `v0.1.0` built the draft release (run 50532257547), its files matched `SHA256SUMS` and the installer's attestation, and the owner published it.
-- [ ] The e2e flake of 2026-12-19 is found, or has not come back. Two of six full local runs failed, each time in a different test: six front panel tests once, and once the click on **Use a MIDI interface instead** showed no message. Neither failure came back when the spec ran alone, not even under full CPU load. A failed test now leaves `e2e/screenshots/failed-<test>.png` and the page's state in the log. A wait in `stage()` until the top bar stops moving was tried and left out, because nothing showed that it helped (the owner's choice).
+- [x] The e2e flake of 2026-12-19 is found, or has not come back. It has not come back: after the two failures, nine full local runs in a row passed (four that day, then five more before V1 was closed), and CI never had it. If it does come back, the screenshot and the page's state show what happened. Two of six full local runs failed, each time in a different test: six front panel tests once, and once the click on **Use a MIDI interface instead** showed no message. Neither failure came back when the spec ran alone, not even under full CPU load. A failed test now leaves `e2e/screenshots/failed-<test>.png` and the page's state in the log. A wait in `stage()` until the top bar stops moving was tried and left out, because nothing showed that it helped (the owner's choice).
 - [x] Code signing (spec, Open Question 10): after Task 28 and before the first tag, the options are researched and the owner decides (the owner's choice of 2026-12-18). Done on 2026-12-19 (`docs/design/code-signing.md`): V1 ships unsigned, with `SHA256SUMS` and build attestations in the release workflow.
 - [x] ~~After the first release: apply to SignPath Foundation for free code signing.~~ Dropped by the owner on 2026-12-19: the releases stay unsigned, with checksums and build attestations. SignPath stays the first option if users ask for signing (`docs/design/code-signing.md`).
