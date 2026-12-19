@@ -68,6 +68,26 @@ export const config = {
     });
   },
 
+  // A failed test leaves a screenshot and the state of the page behind, for
+  // failures that only happen now and then.
+  afterTest: async (test, _context, { passed }) => {
+    if (passed) return;
+    const name = `${test.parent} ${test.title}`.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+    await browser.saveScreenshot(path.join(screenshots, `failed-${name}.png`)).catch(() => {});
+    const state = await browser
+      .execute(() => ({
+        zoom: document.documentElement.style.zoom,
+        frontends: document.querySelectorAll("#app > header").length,
+        selected: document.querySelector("#connection-select")?.value,
+        status: document.querySelector("#connection-status")?.textContent?.trim().slice(0, 80),
+        actions: document.querySelector(".connection .actions")?.textContent?.trim(),
+        focused: document.activeElement?.outerHTML.slice(0, 120),
+        scroll: [window.scrollX, window.scrollY],
+      }))
+      .catch((error) => String(error));
+    console.log("state of the page after the failure:", JSON.stringify(state));
+  },
+
   afterSession: () => {
     closeTauriDriver();
     rmSync(process.env.SH201_BACKUPS_DIR, { recursive: true, force: true });
