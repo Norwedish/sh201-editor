@@ -847,6 +847,8 @@ The setup and the undo themselves were tested with the owner in hardware session
 ### Task 28: V1 acceptance (hardware session 3)
 **Description:** Run every success criterion in the spec on Windows 11 (Secure Boot and Memory Integrity on) and on the laptop (Zorin OS). DIN MIDI is tested on hardware only if an interface is available.
 
+**Plan:** `docs/hardware-session-3.md` (2026-12-19). The owner's choices: a test build of the release workflow, checks through the editor only, and no DIN MIDI test, because no interface is available.
+
 **Left from earlier tasks:**
 - Listening through the temporary patch (Task 25).
 - The AppImage on the laptop (Task 26).
