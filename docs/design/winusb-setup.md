@@ -102,7 +102,7 @@ With B, the trust in libwdi's certificates rests on the private key really being
 1. At start, the editor looks for the SH-201 without administrator rights:
    - **Not connected:** "Connect the SH-201 by USB and switch it on."
    - **Connected with WinUSB:** it connects.
-   - **Connected without a driver:** the setup screen opens: "Windows has no driver for the SH-201. The editor can let Windows use its own USB driver for it (WinUSB, part of Windows). Windows asks for administrator permission once for every USB port you use. Secure Boot and your other security settings stay on. You can undo this in Settings." The buttons are **Set up USB access**, **Use a MIDI interface instead** and **More about this**.
+   - **Connected without a driver:** the setup screen opens: "Windows has no driver for the SH-201. The editor can let Windows use its own USB driver for it (WinUSB, part of Windows). Windows asks for administrator permission once for every USB port you use. Secure Boot and your other security settings stay on. You can undo this in Settings." The buttons are **Set up USB access**, **Use a MIDI interface instead** and **More about this**. **Use a MIDI interface instead** chooses the first MIDI port in the list and names it, or says how to connect an interface when the list has none; the user then connects (the owner's choice, 2026-12-19).
    - **Connected with another driver:** the editor leaves it alone and explains why.
 2. After the UAC prompt the setup takes a few seconds. Then the editor connects.
 3. On a new USB port the same screen appears, explaining that Windows treats every port as a new device.

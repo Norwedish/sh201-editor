@@ -34,7 +34,7 @@ Windows keeps the setup for each USB port. On another USB port, or behind anothe
 2. In the editor, choose **SH-201 (USB)** in the list at the top, then **Connect**.
 3. The editor says "The SH-201 has no USB driver yet". Choose **Set up USB access**.
 
-   ![The connection bar says "The SH-201 has no USB driver yet", next to the buttons Set up USB access and More about this.](images/windows-needs-setup.png)
+   ![The connection bar says "The SH-201 has no USB driver yet", next to the buttons Set up USB access, Use a MIDI interface instead and More about this.](images/windows-needs-setup.png)
 
 4. Windows asks whether `sh201-usb-setup.exe` may make changes to your device. Choose **Yes**. This small program comes with the editor and does the setup. It is not code-signed either, so Windows names an unknown publisher.
 5. After a few seconds the editor says "USB access is set up." and connects.
@@ -100,7 +100,7 @@ The editor also reaches the SH-201 through MIDI cables, with a USB MIDI interfac
 1. Connect the interface's MIDI OUT to the SH-201's MIDI IN, and the SH-201's MIDI OUT to the interface's MIDI IN. The editor needs both cables, because it reads the patches and settings from the synth.
 2. In the editor, choose the interface's port in the list, then **Connect**.
 
-The list shows a MIDI port when its input and output have the same name, as with most interfaces.
+The list shows a MIDI port when its input and output have the same name, as with most interfaces. When the editor says "The SH-201 has no USB driver yet", **Use a MIDI interface instead** chooses the first MIDI port in the list and names it.
 
 ## Good to know
 
@@ -125,7 +125,7 @@ Windows sees no SH-201 on any USB port. Check that the USB cable is in at both e
 
 ### The SH-201 has no USB driver yet
 
-The SH-201 needs the [USB setup](#set-up-usb-access) on this USB port.
+The SH-201 needs the [USB setup](#set-up-usb-access) on this USB port. Or choose **Use a MIDI interface instead**, to connect through a [MIDI interface](#without-usb-a-midi-interface).
 
 ### The SH-201 uses another driver
 

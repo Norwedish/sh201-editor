@@ -321,7 +321,7 @@ In the same session, on the laptop (Zorin OS):
 
 **The editor's side:** when the SH-201 has no driver, the connection panel offers **Set up USB access**. The editor starts the helper next to its own program through `ShellExecuteExW` with the `runas` verb, which shows the UAC prompt (the owner's choice of 2026-12-14; the call lives in win-pnp's unsafe module). It waits for the helper, reads its exit code, and connects over USB when the setup worked. Checked on the owner's PC: a Windows build of the editor (cross-compiled in WSL with MinGW) starts and shows the panel, and a missing program fails without a prompt or an error dialog. Not there yet: the design's **Use a MIDI interface instead** and **More about this** buttons (the latter needs the setup guide of Task 27), and the undo in the editor's settings.
 
-The setup and the undo themselves were tested with the owner in hardware session 2, part C. Left for a later task: the design's **Use a MIDI interface instead** button. **More about this** came with Task 27, the undo in the editor's settings with Task 26a, and installing the helper next to the editor with Task 26.
+The setup and the undo themselves were tested with the owner in hardware session 2, part C. **Use a MIDI interface instead** came on 2026-12-19: it chooses the first MIDI port and names it, and the user connects (`e2e/specs/no-usb-driver.e2e.js`). **More about this** came with Task 27, the undo in the editor's settings with Task 26a, and installing the helper next to the editor with Task 26.
 
 **Dependencies:** Tasks 14 and 16
 **Files:** `crates/win-pnp/src/sys/setupapi.rs`, `crates/win-pnp/src/sys/cfgmgr.rs`, `crates/usb-setup/src/main.rs`, `crates/usb-setup/src/plan.rs`, `crates/usb-setup/src/run.rs`
@@ -828,7 +828,7 @@ The setup and the undo themselves were tested with the owner in hardware session
   - WebKitGTK's pictures of single elements come out black for some elements, so `e2e/png.js` cuts them out of a picture of the whole window.
   - For the README's picture of the whole editor, the window is as wide as the panel's widest row, at 100%. The script scrolls through the page and stacks strips of the window, without the scroll bar and the debug build's footer.
 - **README:** the status, Getting started with both guides, the approach with Linux confirmed on hardware, the layout as it is, and `npm run screenshots`. The release notes link to both guides.
-- **Left:** the design's **Use a MIDI interface instead** button (Task 17).
+- **Afterwards:** Task 17's **Use a MIDI interface instead** came on 2026-12-19 (see there).
 
 **Acceptance criteria:**
 - [x] Someone new can follow each guide without help, as checked by the owner (2026-12-19).
