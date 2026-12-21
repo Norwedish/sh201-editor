@@ -6,6 +6,7 @@
 pub mod arp;
 pub mod common;
 pub mod effects;
+pub mod pattern;
 pub mod system;
 pub mod tone;
 
@@ -47,6 +48,12 @@ pub enum Display {
     Choice(&'static [&'static str]),
     /// A MIDI note name, where 60 is C4.
     Note,
+    /// A MIDI note name for 0–127, and OFF for 128: an arpeggio pattern's
+    /// Original Note.
+    NoteOrOff,
+    /// An arpeggio pattern's step: REST for 0, TIE for 128, and the
+    /// velocity of a note in between.
+    Step,
     /// The raw value, except that 0 shows this label.
     ZeroLabel(&'static str),
     /// A stereo position for raw 0–127: L64 to L1, C at 64, then R1 to R63,
@@ -132,6 +139,18 @@ impl Param {
                 .and_then(|index| labels.get(usize::from(index)))
                 .map_or_else(|| "?".to_string(), |label| (*label).to_string()),
             Display::Note => note_name(value),
+            Display::NoteOrOff => {
+                if value == pattern::OFF {
+                    "OFF".to_string()
+                } else {
+                    note_name(value)
+                }
+            }
+            Display::Step => match value {
+                pattern::REST => "REST".to_string(),
+                pattern::TIE => "TIE".to_string(),
+                velocity => velocity.to_string(),
+            },
             Display::Pan => match value.cmp(&64) {
                 std::cmp::Ordering::Less => format!("L{}", 64 - value),
                 std::cmp::Ordering::Equal => "C".to_string(),
@@ -156,7 +175,7 @@ pub fn address(slot: PatchSlot, block: PatchBlock, param: &Param) -> Address {
     Address::masked([a, b, page, param.offset])
 }
 
-/// The parameter table of a block. The arpeggio patterns have none yet (V2).
+/// The parameter table of a block. The 16 arpeggio pattern blocks share one.
 pub fn table(block: PatchBlock) -> &'static [Param] {
     match block {
         PatchBlock::Common => common::PARAMS,
@@ -164,7 +183,7 @@ pub fn table(block: PatchBlock) -> &'static [Param] {
         PatchBlock::Delay => effects::DELAY,
         PatchBlock::Reverb => effects::REVERB,
         PatchBlock::ArpeggioCommon => arp::COMMON,
-        PatchBlock::ArpeggioPattern(_) => &[],
+        PatchBlock::ArpeggioPattern(_) => pattern::PARAMS,
     }
 }
 
@@ -375,15 +394,16 @@ mod tests {
     }
 
     #[test]
-    fn every_block_except_the_patterns_has_a_table() {
+    fn every_block_has_a_table() {
         use crate::map::{PatchBlock, PatternNote, Tone};
         assert_eq!(table(PatchBlock::Common).len(), 19);
         assert_eq!(table(PatchBlock::Tone(Tone::Lower)).len(), 64);
         assert_eq!(table(PatchBlock::Delay).len(), 5);
         assert_eq!(table(PatchBlock::Reverb).len(), 10);
         assert_eq!(table(PatchBlock::ArpeggioCommon).len(), 7);
-        let pattern = PatchBlock::ArpeggioPattern(PatternNote::new(1).unwrap());
-        assert!(table(pattern).is_empty());
+        for note in (1..=16).filter_map(PatternNote::new) {
+            assert_eq!(table(PatchBlock::ArpeggioPattern(note)).len(), 33);
+        }
     }
 
     #[test]

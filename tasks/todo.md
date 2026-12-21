@@ -1029,13 +1029,18 @@ Spec: `spec/SPEC-arp-seq-editor.md`, approved on 2026-12-21. Plan: `tasks/plan.m
 ### Task 36: Core: the pattern parameters and what a step means
 **Description:** `crates/sh201-core/src/params/pattern.rs`: the 33 parameters of a pattern block (`original_note`, `step_01` to `step_32`, two nibbles each, 0–128), with Original Note shown as a note name or OFF. `Cell` (`Rest`, `On(velocity)`, `Tie`) with its raw values, marked HW-UNVERIFIED where the spec says so. `params::table` returns the table for every pattern block. The randomizer leaves the pattern parameters out of its sections.
 
+**Status:** done (2026-12-21).
+- **Shown as:** two new displays, `NoteOrOff` for Original Note and `Step` (REST, the velocity, TIE) for a step.
+- **The randomizer:** its sections never held the patterns; only its tests' list of every parameter now leaves them out.
+- **`out_of_range`** now also checks the patterns' values, up to 128. Only tests call it.
+
 **Acceptance criteria:**
-- [ ] The table covers the 66 bytes exactly once (`check_table`), and 128 is stored as `08 00`.
-- [ ] 0 reads as Rest, 1–127 as On with that velocity, 128 as Tie, and back; Original Note 60 shows C4 and 128 OFF.
-- [ ] `Patch::new`, `out_of_range`, `.syx` import and the randomizer's tests still pass; the randomizer's sections hold no pattern parameter, and its 10,000-seed test still finds the patterns unchanged.
+- [x] The table covers the 66 bytes exactly once (`check_table`), and 128 is stored as `08 00`.
+- [x] 0 reads as Rest, 1–127 as On with that velocity, 128 as Tie, and back; Original Note 60 shows C4 and 128 OFF.
+- [x] `Patch::new`, `out_of_range`, `.syx` import and the randomizer's tests still pass; the randomizer's sections hold no pattern parameter, and its 10,000-seed test still finds the patterns unchanged.
 
 **Verification:**
-- [ ] `cargo test -p sh201-core`.
+- [x] `cargo test -p sh201-core`: 6 new tests (5 pattern, 1 random); the workspace has 384.
 
 **Dependencies:** none
 **Files:** `crates/sh201-core/src/params/pattern.rs`, `crates/sh201-core/src/params/mod.rs`, `crates/sh201-core/src/random.rs`

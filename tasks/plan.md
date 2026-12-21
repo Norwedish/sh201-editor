@@ -171,7 +171,7 @@ The PATTERN button in the panel's Arpeggio section opens a window with the patch
 ### Task list (details in `tasks/todo.md`)
 
 #### Phase 7: Arpeggio pattern editor
-- [ ] Task 36: Core: the pattern parameters and what a step means
+- [x] Task 36: Core: the pattern parameters and what a step means
 - [ ] Task 37: Core: the grid and its tools
 - [ ] Task 38: Backend: the patterns as parameters, the pattern history and its commands
 - [ ] Task 39: The PATTERN window: the grid, editing cells, and the keyboard

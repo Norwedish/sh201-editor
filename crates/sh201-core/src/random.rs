@@ -605,10 +605,17 @@ mod tests {
 
     const SEEDS: u64 = 10_000;
 
+    /// Every parameter the randomizer may change: all of the patch's, except
+    /// the arpeggio patterns'.
     fn all_params() -> Vec<(PatchBlock, &'static str)> {
         PatchBlock::all()
+            .filter(|block| !is_pattern(*block))
             .flat_map(|block| table(block).iter().map(move |param| (block, param.id)))
             .collect()
+    }
+
+    fn is_pattern(block: PatchBlock) -> bool {
+        matches!(block, PatchBlock::ArpeggioPattern(_))
     }
 
     /// A patch with every parameter in the middle of its range, a name and
@@ -676,7 +683,18 @@ mod tests {
     }
 
     #[test]
-    fn every_parameter_but_the_name_belongs_to_exactly_one_section() {
+    fn no_section_holds_an_arpeggio_pattern_parameter() {
+        for section in sections() {
+            assert!(
+                section.params.iter().all(|(block, _)| !is_pattern(*block)),
+                "{}",
+                section.id
+            );
+        }
+    }
+
+    #[test]
+    fn every_parameter_but_the_name_and_the_patterns_belongs_to_exactly_one_section() {
         let mut owners: BTreeMap<(PatchBlock, &str), Vec<String>> = BTreeMap::new();
         for section in sections() {
             for (block, param) in &section.params {

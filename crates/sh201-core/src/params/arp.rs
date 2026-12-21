@@ -1,4 +1,5 @@
-//! Patch Arpeggio Common (8 bytes). The 16 arpeggio pattern blocks are V2.
+//! Patch Arpeggio Common (8 bytes). The 16 arpeggio pattern blocks are in
+//! `pattern`.
 
 use super::Display::{Choice, Offset, Plain, ZeroLabel};
 use super::{Param, byte, nibbles};
