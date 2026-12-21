@@ -1001,7 +1001,7 @@ Spec: `spec/SPEC-randomizer.md`, approved on 2026-12-21. Plan: `tasks/plan.md`, 
 **Scope:** M
 
 ### Checkpoint F2
-- [ ] All four ways work against the emulator, and CI is green. Locally green on 2026-12-21 (Rust 378, Vitest 126, e2e 11 of 11); waiting for the owner's try and the push.
+- [x] All four ways work against the emulator, and CI is green. Locally green on 2026-12-21 (Rust 378, Vitest 126, e2e 11 of 11); the owner tried it and approved the push.
 
 ### Task 35: The owner's check on the SH-201, and tuning the bounds
 **Description:** With a Windows build, the owner makes random patches, varies them, undoes and morphs, while listening (spec, Open Question 1). It writes only to the temporary patch. Then the bounds are adjusted where the owner finds them too strict or too loose.

@@ -134,7 +134,7 @@ A RANDOM window makes a random patch, varies the current one, or morphs between 
 - [x] Task 34: Morph in the window, with its sources and a live slider
 
 #### Checkpoint F2
-- [ ] All four ways work against the emulator, and CI is green.
+- [x] All four ways work against the emulator, and CI is green.
 
 - [ ] Task 35: The owner's check on the SH-201, and tuning the bounds
 
