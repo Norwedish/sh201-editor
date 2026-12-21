@@ -86,7 +86,21 @@ pub enum SessionEvent {
     PatchUnreadable,
     /// Parameters changed on the synth.
     Changed(Vec<ParamValue>),
+    /// The temporary patch was read back after a randomizer's step: every
+    /// value, as with [`SessionEvent::Patch`], but the patch stays edited.
+    Stepped(Vec<ParamValue>),
 }
+
+/// A randomizer's step: the temporary patch before it, and after it, as the
+/// synth holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Step {
+    pub before: Patch,
+    pub after: Patch,
+}
+
+/// What makes a step: the new patch from the one the panel shows.
+type Change = Box<dyn FnOnce(&Patch) -> Patch + Send>;
 
 /// What the patch bar shows of the temporary patch.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -331,6 +345,7 @@ enum Command {
     ReadName(UserPatch, Sender<Option<String>>),
     ReadTemporary(Sender<Result<Patch, PatchError>>),
     Audition(Patch, Sender<Result<(), PatchError>>),
+    Step(Change, Sender<Result<Step, PatchError>>),
     ReadUser(BTreeSet<UserPatch>, Sender<BackupProgress>),
     Restore(BTreeMap<UserPatch, Patch>, Pace, Sender<RestoreProgress>),
 }
@@ -435,6 +450,22 @@ impl Session {
         answer
     }
 
+    /// A randomizer's step. After the queued writes, `change` makes the new
+    /// patch from the temporary patch as the panel shows it. Only the blocks
+    /// that differ are written, at the store's pace; then the temporary
+    /// patch is read back and reported as [`SessionEvent::Stepped`]. The
+    /// answer has the patches before and after, or says that the synth does
+    /// not hold what was written. HW-UNVERIFIED: whether the SH-201 takes
+    /// whole blocks written to the temporary patch (spec, Open Question 1).
+    pub fn step(
+        &self,
+        change: impl FnOnce(&Patch) -> Patch + Send + 'static,
+    ) -> Receiver<Result<Step, PatchError>> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Command::Step(Box::new(change), reply));
+        answer
+    }
+
     /// Reads the 32 user patches, one RQ1 each, reporting each step.
     pub fn back_up(&self) -> Receiver<BackupProgress> {
         self.read_user(UserPatch::all().collect())
@@ -529,6 +560,8 @@ struct Live {
     /// When to read System Common and the temporary patch again, after
     /// another patch was chosen.
     reread_at: Option<Instant>,
+    /// Whether the mirror holds the temporary patch: its last read worked.
+    patch_known: bool,
 }
 
 impl Live {
@@ -543,6 +576,7 @@ impl Live {
             jobs: VecDeque::new(),
             last_write: None,
             reread_at: None,
+            patch_known: false,
         }
     }
 
@@ -670,6 +704,7 @@ impl Live {
             Command::Audition(patch, reply) => {
                 return self.audition(&patch, commands, report, &reply);
             }
+            Command::Step(change, reply) => return self.step(change, commands, report, &reply),
             Command::ReadUser(slots, reply) => return self.read_user(&slots, commands, &reply),
             Command::Restore(patches, pace, reply) => {
                 return self.restore(&patches, pace, commands, &reply);
@@ -691,13 +726,53 @@ impl Live {
         // patch afterwards.
         self.flush()?;
         self.write_slot(PatchSlot::Temporary, patch, self.timing.store_gap)?;
-        let played = match self.load_patch(commands, report)? {
-            Read::Patch(read) if read == *patch => Ok(()),
-            Read::Patch(_) => Err(PatchError::Mismatch),
-            Read::Unreadable => Err(PatchError::Unreadable),
-            Read::Stopped => return Ok(false),
+        let Some(played) = holds(self.load_patch(commands, report)?, patch) else {
+            return Ok(false);
         };
         let _gone = reply.send(played);
+        Ok(true)
+    }
+
+    /// Makes a randomizer's step: writes the blocks that `change` alters to
+    /// the temporary patch and reads it back. Returns `false` if the session
+    /// was stopped meanwhile.
+    fn step(
+        &mut self,
+        change: Change,
+        commands: &Receiver<Command>,
+        report: &impl Fn(SessionEvent),
+        reply: &Sender<Result<Step, PatchError>>,
+    ) -> Result<bool, TransportError> {
+        // The queued writes go first: they belong to the patch before.
+        self.flush()?;
+        if !self.patch_known {
+            let _gone = reply.send(Err(PatchError::Unreadable));
+            return Ok(true);
+        }
+        let before = self.mirror.patch.clone();
+        let after = change(&before);
+        let messages = after.to_messages(PatchSlot::Temporary, self.device);
+        let changed = PatchBlock::all()
+            .zip(messages)
+            .filter(|(block, _)| before.block(*block) != after.block(*block));
+        for (index, (_, message)) in changed.enumerate() {
+            if index > 0 {
+                std::thread::sleep(self.timing.store_gap);
+            }
+            self.transport.send(&message.to_bytes())?;
+            self.last_write = Some(Instant::now());
+        }
+        // Reported as a step, so the patch stays edited.
+        let stepped = |event| {
+            report(match event {
+                SessionEvent::Patch(values) => SessionEvent::Stepped(values),
+                other => other,
+            });
+        };
+        let Some(held) = holds(self.load_patch(commands, &stepped)?, &after) else {
+            return Ok(false);
+        };
+        let _gone = reply.send(held.map(|()| Step { before, after }));
         Ok(true)
     }
 
@@ -933,6 +1008,7 @@ impl Live {
         report: &impl Fn(SessionEvent),
     ) -> Result<Read, TransportError> {
         let read = self.read_slot(commands, PatchSlot::Temporary)?;
+        self.patch_known = matches!(read, Read::Patch(_));
         match &read {
             Read::Patch(patch) => {
                 self.mirror.patch = patch.clone();
@@ -1028,6 +1104,17 @@ impl Live {
             }
         }
         Ok(Collected::Incomplete)
+    }
+}
+
+/// Whether a read of the temporary patch found `written`; `None` if the
+/// session was stopped meanwhile.
+fn holds(read: Read, written: &Patch) -> Option<Result<(), PatchError>> {
+    match read {
+        Read::Patch(patch) if patch == *written => Some(Ok(())),
+        Read::Patch(_) => Some(Err(PatchError::Mismatch)),
+        Read::Unreadable => Some(Err(PatchError::Unreadable)),
+        Read::Stopped => None,
     }
 }
 
@@ -1690,6 +1777,60 @@ mod tests {
         // No user slot changes.
         let first = handle.patch(PatchSlot::User(user_patch(1)));
         assert_ne!(first.name(), "Listen");
+    }
+
+    // The randomizer (V2).
+
+    fn stepped_values(events: &mpsc::Receiver<SessionEvent>) -> Vec<ParamValue> {
+        match next(events, |event| matches!(event, SessionEvent::Stepped(_))) {
+            SessionEvent::Stepped(values) => values,
+            _ => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_step_writes_only_the_changed_blocks_and_reads_the_patch_back() {
+        let handle = EmulatorHandle::with_reply_gap(Duration::from_millis(1));
+        handle.set_patch(PatchSlot::Temporary, named("Start"));
+        let (session, events) = start_settled(&handle);
+        patch_info(&events);
+        let cutoff = tone_param("filter_cutoff");
+        // A knob turned before the step belongs to the patch it starts from.
+        assert!(session.set(Block::Upper, tone_param("filter_resonance"), 20));
+        until(|| handle.value(UPPER, tone_param("filter_resonance")) == Some(20));
+        let sent = handle.received();
+        let step = session.step(move |patch| {
+            let mut changed = patch.clone();
+            let _fits = changed.set(UPPER, cutoff, 99);
+            changed
+        });
+        let step = step.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(
+            step.before.get(UPPER, tone_param("filter_resonance")),
+            Some(20)
+        );
+        assert_eq!(step.before.get(UPPER, cutoff), Some(0));
+        assert_eq!(step.after.get(UPPER, cutoff), Some(99));
+        assert_eq!(handle.patch(PatchSlot::Temporary), step.after);
+        // One block written, and one request to read the patch back.
+        assert_eq!(handle.received() - sent, 2);
+        // The panel follows, and hears that it was a step.
+        assert!(stepped_values(&events).contains(&upper("filter_cutoff", 99)));
+        assert_eq!(patch_info(&events).name, "Start");
+    }
+
+    #[test]
+    fn a_step_that_changes_nothing_writes_nothing() {
+        let handle = EmulatorHandle::with_reply_gap(Duration::from_millis(1));
+        let (session, _events) = start_settled(&handle);
+        // A read goes after the writes the session queued when it started.
+        let read = session.read_temporary();
+        read.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        let sent = handle.received();
+        let step = session.step(Patch::clone);
+        let step = step.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(step.before, step.after);
+        assert_eq!(handle.received() - sent, 1, "only the read-back");
     }
 
     #[test]

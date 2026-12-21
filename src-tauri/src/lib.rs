@@ -5,6 +5,7 @@ mod backup;
 mod commands;
 mod emulator;
 mod guide;
+mod history;
 mod library;
 mod params;
 mod session;
@@ -66,6 +67,11 @@ pub fn run() {
             commands::library_send,
             commands::library_delete,
             commands::open_library_folder,
+            commands::random_sections,
+            commands::random_patch,
+            commands::random_undo,
+            commands::random_redo,
+            commands::random_history,
             commands::param_info,
             commands::block_info,
             commands::patch_values,

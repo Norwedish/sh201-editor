@@ -902,13 +902,19 @@ Spec: `spec/SPEC-randomizer.md`, approved on 2026-12-21. Plan: `tasks/plan.md`, 
 ### Task 30: Backend: a random patch to the temporary patch, with Undo and Redo
 **Description:** A session command that writes only the blocks differing from the mirror to the temporary patch, at the store's pace, and reads it back; the patch stays EDITED. In `commands.rs`: the history of (before, after), at most 50 steps, cleared by choosing a patch, WRITE, a restore, Listen and disconnecting; the commands `random_sections`, `random_patch`, `random_undo` and `random_redo`.
 
+**Status:** done (2026-12-21).
+- **Session:** `Session::step(change)` makes the new patch from the mirror after the queued writes, so knobs turned before a step belong to the patch before it (spec). The read-back goes out as `SessionEvent::Stepped`, and to the frontend as `PatchUpdate::Stepped`, which keeps the patch EDITED.
+- **History:** `src-tauri/src/history.rs`, at most 50 steps. An undo or redo is recorded only once the synth holds it. A read of the patch (another patch chosen, on the editor or the synth, or Listen), WRITE, a restore and disconnecting clear it.
+- **Commands:** `random_sections`, `random_patch`, `random_undo`, `random_redo` and `random_history`.
+- **The read-back check** is the one Listen uses (`holds`), so a mismatch is an error. The emulator always holds what it gets, so this path has no test of its own.
+
 **Acceptance criteria:**
-- [ ] Against the emulator, a random patch writes only the changed blocks, and the emulator's temporary patch equals the result afterwards.
-- [ ] Undo and Redo restore the patches before and after a step, through 50 steps.
-- [ ] Each of the clearing actions empties the history. A read-back that differs is reported as an error, not as success.
+- [x] Against the emulator, a random patch writes only the changed blocks, and the emulator's temporary patch equals the result afterwards.
+- [x] Undo and Redo restore the patches before and after a step, through 50 steps (the 50-step limit in the history's unit tests).
+- [x] Each of the clearing actions empties the history. A read-back that differs is reported as an error, not as success.
 
 **Verification:**
-- [ ] `cargo test -p sh201-editor` (session and command tests against the emulator)
+- [x] `cargo test -p sh201-editor`: 13 new tests (5 history, 2 session, 6 commands).
 
 **Dependencies:** Task 29
 **Files:** `src-tauri/src/session.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/lib.rs`

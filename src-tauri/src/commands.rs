@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use sh201_core::map::{PatchSlot, UserPatch};
 use sh201_core::params::Param;
 use sh201_core::patch::Patch;
+use sh201_core::random::{self, Rng};
 use tauri::{AppHandle, Emitter, Manager, State};
 use usb_transport::UsbMidiTransport;
 use win_pnp::{DeviceNode, Driver};
@@ -25,10 +26,12 @@ use sh201_core::program::{Group, PatchNumber};
 
 use crate::backup;
 use crate::emulator::EmulatorHandle;
+use crate::history::{History, HistoryView};
 use crate::library;
 use crate::params::{self, Block, ParamValue};
 use crate::session::{
-    Pace, PatchInfo, Progress, Session, SessionError, SessionEvent, Status, Timing, TransferError,
+    Pace, PatchInfo, Progress, Session, SessionError, SessionEvent, Status, Step, Timing,
+    TransferError,
 };
 
 /// The event that carries each [`StatusUpdate`] to the frontend.
@@ -149,6 +152,37 @@ pub enum PatchUpdate {
     Unreadable,
     /// The synth changed these values.
     Changed { values: Vec<ParamValue> },
+    /// The patch was read back after a randomizer's step: every value. The
+    /// patch counts as changed.
+    Stepped { values: Vec<ParamValue> },
+}
+
+/// A section of the panel that the randomizer can lock.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SectionView {
+    pub id: String,
+    pub title: &'static str,
+    /// `patch`, `settings`, `upper` or `lower`.
+    pub area: &'static str,
+    /// Whether it is locked when the window opens.
+    pub locked: bool,
+}
+
+impl SectionView {
+    fn of(section: &random::Section) -> Self {
+        Self {
+            id: section.id.clone(),
+            title: section.title,
+            area: match section.area {
+                random::Area::Patch => "patch",
+                random::Area::Settings => "settings",
+                random::Area::Upper => "upper",
+                random::Area::Lower => "lower",
+            },
+            locked: section.locked_by_default,
+        }
+    }
 }
 
 /// The two groups of patches, as the frontend names them.
@@ -302,6 +336,8 @@ struct PatchBoard {
     /// patch since it was read, so that it is no longer the patch the synth
     /// shows.
     played: AtomicBool,
+    /// The randomizer's steps since the patch was read.
+    history: Mutex<History<Step>>,
     publish: Box<dyn Fn(&PatchUpdate) + Send + Sync>,
 }
 
@@ -313,12 +349,20 @@ impl PatchBoard {
                 PatchUpdate::Loaded { values: all } => {
                     values.clone_from(all);
                     self.forget_changes();
+                    // Another patch, or the same one read again: the steps
+                    // belong to the patch they started from.
+                    self.forget_steps();
                 }
                 PatchUpdate::Info(info) => *lock(&self.info) = Some(info.clone()),
                 PatchUpdate::Unreadable => {
                     values.clear();
                     *lock(&self.info) = None;
                     self.forget_changes();
+                    self.forget_steps();
+                }
+                PatchUpdate::Stepped { values: all } => {
+                    values.clone_from(all);
+                    self.edited.store(true, Ordering::SeqCst);
                 }
                 PatchUpdate::Changed { values: changed } => {
                     for value in changed {
@@ -353,6 +397,16 @@ impl PatchBoard {
         lock(&self.values).clear();
         *lock(&self.info) = None;
         self.forget_changes();
+        self.forget_steps();
+    }
+
+    /// Empties the randomizer's history.
+    fn forget_steps(&self) {
+        lock(&self.history).clear();
+    }
+
+    fn steps(&self) -> MutexGuard<'_, History<Step>> {
+        lock(&self.history)
     }
 
     /// The patch was read: it is the one the synth chose, unchanged.
@@ -439,6 +493,9 @@ pub struct Connection {
     session: Mutex<Option<Running>>,
     board: Arc<Board>,
     patch: Arc<PatchBoard>,
+    /// Held through a randomizer's step, so that steps and their history
+    /// take turns.
+    stepping: Mutex<()>,
     emulator: EmulatorHandle,
 }
 
@@ -460,8 +517,10 @@ impl Connection {
                 info: Mutex::new(None),
                 edited: AtomicBool::new(false),
                 played: AtomicBool::new(false),
+                history: Mutex::new(History::default()),
                 publish: Box::new(publish_patch),
             }),
+            stepping: Mutex::new(()),
             emulator: EmulatorHandle::default(),
         }
     }
@@ -529,6 +588,9 @@ impl Connection {
                     SessionEvent::Changed(values) => {
                         patch.publish(PatchUpdate::Changed { values });
                     }
+                    SessionEvent::Stepped(values) => {
+                        patch.publish(PatchUpdate::Stepped { values });
+                    }
                 },
             )
         });
@@ -550,6 +612,7 @@ impl Connection {
         if let Some(previous) = session.take() {
             previous.session.stop();
         }
+        self.patch.forget_steps();
         self.board.set(Status::Disconnected)
     }
 
@@ -567,6 +630,7 @@ impl Connection {
         match session.take_if(|running| running.target == *target) {
             Some(previous) => {
                 previous.session.stop();
+                self.patch.forget_steps();
                 self.board.set(Status::Disconnected);
                 true
             }
@@ -641,6 +705,7 @@ impl Connection {
             Ok(stored) => {
                 stored.map_err(|error| error.to_string())?;
                 self.patch.mark_saved();
+                self.patch.forget_steps();
                 Ok(())
             }
             Err(_) => Err("the SH-201 did not finish the write".to_string()),
@@ -787,7 +852,71 @@ impl Connection {
             return Err("none of the chosen slots is in the backup".to_string());
         }
         let progress = self.with_session(|session| session.restore(patches, pace))?;
+        self.patch.forget_steps();
         follow(&progress, on_step)
+    }
+
+    /// The sections the randomizer can lock, in the panel's order.
+    pub fn random_sections() -> Vec<SectionView> {
+        random::sections().iter().map(SectionView::of).collect()
+    }
+
+    /// A random patch from `seed`, with the sections in `locked` kept, to
+    /// the temporary patch. It is one step for Undo.
+    pub fn random_patch(&self, locked: &[String], seed: u64) -> Result<HistoryView, String> {
+        let locks = locks(locked)?;
+        self.new_step(move |patch| random::random_patch(patch, &locks, &mut Rng::new(seed)))
+    }
+
+    /// Writes the patch from before the last step back.
+    pub fn random_undo(&self) -> Result<HistoryView, String> {
+        let _turn = lock(&self.stepping);
+        let before = self.patch.steps().to_undo().map(|step| step.before.clone());
+        let before = before.ok_or("there is nothing to undo")?;
+        self.write_step(move |_| before)?;
+        let mut steps = self.patch.steps();
+        steps.undone();
+        Ok(steps.view())
+    }
+
+    /// Writes the result of the last step undone again.
+    pub fn random_redo(&self) -> Result<HistoryView, String> {
+        let _turn = lock(&self.stepping);
+        let after = self.patch.steps().to_redo().map(|step| step.after.clone());
+        let after = after.ok_or("there is nothing to redo")?;
+        self.write_step(move |_| after)?;
+        let mut steps = self.patch.steps();
+        steps.redone();
+        Ok(steps.view())
+    }
+
+    /// How many steps can be undone and redone.
+    pub fn random_history(&self) -> HistoryView {
+        self.patch.steps().view()
+    }
+
+    /// Makes a step and records it.
+    fn new_step(
+        &self,
+        change: impl FnOnce(&Patch) -> Patch + Send + 'static,
+    ) -> Result<HistoryView, String> {
+        let _turn = lock(&self.stepping);
+        let step = self.write_step(change)?;
+        let mut steps = self.patch.steps();
+        steps.push(step);
+        Ok(steps.view())
+    }
+
+    /// Writes a step to the temporary patch and waits until it is read back.
+    fn write_step(
+        &self,
+        change: impl FnOnce(&Patch) -> Patch + Send + 'static,
+    ) -> Result<Step, String> {
+        let answer = self.with_session(|session| session.step(change))?;
+        match answer.recv_timeout(STORE_TIMEOUT) {
+            Ok(step) => step.map_err(|error| error.to_string()),
+            Err(_) => Err("the SH-201 did not finish the step".to_string()),
+        }
     }
 
     /// Writes a patch to user slot `bank` (0–3 for A–D), `number` (1–8), and
@@ -975,6 +1104,28 @@ fn user_slot(bank: u8, number: u8) -> Result<UserPatch, String> {
     PatchNumber::new(Group::User, bank, number)
         .and_then(PatchNumber::user)
         .ok_or_else(|| format!("there is no user patch in bank {bank}, number {number}"))
+}
+
+/// The randomizer's locks, from the ids of the locked sections.
+fn locks(locked: &[String]) -> Result<random::Locks, String> {
+    let sections = random::sections();
+    match locked
+        .iter()
+        .find(|id| !sections.iter().any(|section| section.id == **id))
+    {
+        Some(unknown) => Err(format!("there is no section {unknown:?}")),
+        None => Ok(random::Locks::new(locked.iter().cloned())),
+    }
+}
+
+/// A new seed for each random step, from the clock.
+fn seed() -> u64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| {
+            // The low 64 bits of the nanoseconds change fastest.
+            (since.as_nanos() & u128::from(u64::MAX)) as u64
+        })
 }
 
 /// The user patches in the chosen slots.
@@ -1313,6 +1464,40 @@ pub fn open_library_folder(app: AppHandle) -> Result<(), String> {
     open_folder(&library_folder(&app)?)
 }
 
+/// The sections the randomizer can lock, with their default locks.
+#[tauri::command]
+pub fn random_sections() -> Vec<SectionView> {
+    Connection::random_sections()
+}
+
+/// RANDOM's Random patch: the unlocked sections get random values, which go
+/// to the temporary patch.
+#[tauri::command]
+pub async fn random_patch(app: AppHandle, locked: Vec<String>) -> Result<HistoryView, String> {
+    blocking(app, move |connection| {
+        connection.random_patch(&locked, seed())
+    })
+    .await?
+}
+
+/// RANDOM's Undo.
+#[tauri::command]
+pub async fn random_undo(app: AppHandle) -> Result<HistoryView, String> {
+    blocking(app, Connection::random_undo).await?
+}
+
+/// RANDOM's Redo.
+#[tauri::command]
+pub async fn random_redo(app: AppHandle) -> Result<HistoryView, String> {
+    blocking(app, Connection::random_redo).await?
+}
+
+/// How many of the randomizer's steps can be undone and redone.
+#[tauri::command]
+pub fn random_history(connection: State<'_, Connection>) -> HistoryView {
+    connection.random_history()
+}
+
 #[tauri::command]
 pub fn param_info(params: Vec<ParamKey>) -> Vec<ParamInfo> {
     Connection::param_info(&params)
@@ -1622,6 +1807,166 @@ mod tests {
         assert!(connection.patch_edited());
         assert_eq!(connection.write_patch(0, 2), Ok(()));
         assert!(!connection.patch_edited());
+    }
+
+    // The randomizer (V2).
+
+    fn no_locks() -> Vec<String> {
+        Vec::new()
+    }
+
+    fn temporary(connection: &Connection) -> Patch {
+        connection.emulator.patch(PatchSlot::Temporary)
+    }
+
+    /// A connection to a fast emulator, with its patch read.
+    fn random_connection() -> (Connection, Receiver<PatchUpdate>) {
+        let (connection, patches) = live_connection();
+        let connection =
+            connection.with_emulator(EmulatorHandle::with_reply_gap(Duration::from_millis(1)));
+        connection.connect(EMULATOR);
+        settle(&patches);
+        (connection, patches)
+    }
+
+    #[test]
+    fn offers_the_27_sections_with_their_default_locks() {
+        let sections = Connection::random_sections();
+        assert_eq!(sections.len(), 27);
+        let keyboard = &sections[0];
+        assert_eq!(
+            (
+                keyboard.id.as_str(),
+                keyboard.title,
+                keyboard.area,
+                keyboard.locked
+            ),
+            ("patch.keyboard", "Keyboard", "patch", true)
+        );
+        let filter = sections
+            .iter()
+            .find(|section| section.id == "lower.filter")
+            .unwrap();
+        assert_eq!((filter.area, filter.locked), ("lower", false));
+    }
+
+    #[test]
+    fn a_random_patch_reaches_the_temporary_patch_and_stays_edited() {
+        let (connection, patches) = live_connection();
+        assert!(connection.random_patch(&no_locks(), 1).is_err());
+        let connection =
+            connection.with_emulator(EmulatorHandle::with_reply_gap(Duration::from_millis(1)));
+        connection.connect(EMULATOR);
+        settle(&patches);
+        let before = temporary(&connection);
+        let locks = vec!["upper.filter".to_string()];
+        let view = connection.random_patch(&locks, 7).unwrap();
+        assert_eq!(view, HistoryView { undo: 1, redo: 0 });
+        let expected = random::random_patch(
+            &before,
+            &random::Locks::new(locks),
+            &mut random::Rng::new(7),
+        );
+        assert_ne!(expected, before);
+        assert_eq!(temporary(&connection), expected);
+        // The panel follows, and the patch counts as changed.
+        let PatchUpdate::Stepped { values } = next_patch_update(&patches) else {
+            panic!("no step was published");
+        };
+        assert_eq!(connection.patch_values(), values);
+        assert!(connection.patch_edited());
+        assert!(
+            connection
+                .random_patch(&["nothing".to_string()], 1)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn undo_and_redo_step_through_the_random_patches() {
+        let (connection, _patches) = random_connection();
+        assert!(connection.random_undo().is_err());
+        let mut seen = vec![temporary(&connection)];
+        for seed in 1..=3 {
+            connection.random_patch(&no_locks(), seed).unwrap();
+            seen.push(temporary(&connection));
+        }
+        assert_eq!(
+            connection.random_undo(),
+            Ok(HistoryView { undo: 2, redo: 1 })
+        );
+        assert_eq!(temporary(&connection), seen[2]);
+        connection.random_undo().unwrap();
+        assert_eq!(temporary(&connection), seen[1]);
+        assert_eq!(
+            connection.random_redo(),
+            Ok(HistoryView { undo: 2, redo: 1 })
+        );
+        assert_eq!(temporary(&connection), seen[2]);
+        // A new step ends what could be redone.
+        connection.random_patch(&no_locks(), 9).unwrap();
+        assert_eq!(
+            connection.random_history(),
+            HistoryView { undo: 3, redo: 0 }
+        );
+        assert!(connection.random_redo().is_err());
+    }
+
+    #[test]
+    fn undo_returns_to_the_patch_with_the_knobs_turned_before_the_step() {
+        let (connection, _patches) = random_connection();
+        connection
+            .set_param(Block::Upper, "filter_cutoff", 21)
+            .unwrap();
+        connection.random_patch(&no_locks(), 5).unwrap();
+        connection.random_undo().unwrap();
+        assert_eq!(
+            connection.emulator_value(Block::Upper, "filter_cutoff"),
+            Some(21)
+        );
+    }
+
+    #[test]
+    fn choosing_a_patch_writing_listening_and_disconnecting_clear_the_history() {
+        let (connection, patches) = random_connection();
+        let steps = || HistoryView { undo: 1, redo: 0 };
+        let cleared = HistoryView::default();
+        // Another patch chosen, here on the synth.
+        connection.random_patch(&no_locks(), 1).unwrap();
+        connection.emulator_choose_patch(3).unwrap();
+        wait_until(|| connection.random_history() == cleared);
+        // WRITE.
+        assert_eq!(connection.random_patch(&no_locks(), 2), Ok(steps()));
+        connection.write_patch(0, 2).unwrap();
+        assert_eq!(connection.random_history(), cleared);
+        // Listen.
+        assert_eq!(connection.random_patch(&no_locks(), 3), Ok(steps()));
+        connection.audition(named_patch("Listen"), true).unwrap();
+        assert_eq!(connection.random_history(), cleared);
+        // Disconnecting.
+        assert_eq!(connection.random_patch(&no_locks(), 4), Ok(steps()));
+        connection.disconnect();
+        assert_eq!(connection.random_history(), cleared);
+        drop(patches);
+    }
+
+    #[test]
+    fn a_restore_clears_the_history() {
+        let (connection, _patches) = random_connection();
+        let folder = library_scratch("random-restore");
+        connection.random_patch(&no_locks(), 1).unwrap();
+        let mut patches = BTreeMap::new();
+        patches.insert(user_slot(0, 1).unwrap(), named_patch("Restored"));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = backup::save(&folder, "random", &patches).unwrap();
+        let pace = Pace {
+            message_gap: Duration::from_millis(1),
+            patch_gap: Duration::from_millis(1),
+        };
+        connection
+            .restore(&path, &[UserSlot { bank: 0, number: 1 }], pace, |_, _| {})
+            .unwrap();
+        assert_eq!(connection.random_history(), HistoryView::default());
     }
 
     /// A library folder of a test's own, empty.
