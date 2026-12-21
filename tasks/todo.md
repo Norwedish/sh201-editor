@@ -883,13 +883,17 @@ Spec: `spec/SPEC-randomizer.md`, approved on 2026-12-21. Plan: `tasks/plan.md`, 
 ### Task 29: Core: the generator, the sections and a random patch
 **Description:** `crates/sh201-core/src/random.rs`: a seeded SplitMix64 generator; the 27 sections of the panel, each with its parameters and a default lock (Keyboard, Arpeggio and Controllers locked); the usable bounds as one table; and `random_patch(patch, locks, rng)`, which gives every parameter of an unlocked section a random value within its bounds.
 
+**Status:** done (2026-12-21).
+- **Sections:** 27, as on the panel. The send depths belong to Delay and Reverb, and the patch tempo to Arpeggio, as the panel groups them.
+- **Bounds:** 21, a first proposal for the owner to try (Task 35). Among them: no EXT-IN waveform, which is silent without a signal; pitch within an octave; AMP level and patch level from 80; amp sustain from 40; cutoff 35–115; delay feedback 0 to about +80 %.
+
 **Acceptance criteria:**
-- [ ] Every parameter of the patch except the name belongs to exactly one section; the arpeggio patterns belong to none.
-- [ ] Over 10,000 seeds: every value is in its parameter's range and within its bound, and locked sections, the name and the patterns are unchanged.
-- [ ] The same seed gives the same patch.
+- [x] Every parameter of the patch except the name belongs to exactly one section; the arpeggio patterns belong to none.
+- [x] Over 10,000 seeds: every value is in its parameter's range and within its bound, and locked sections, the name and the patterns are unchanged.
+- [x] The same seed gives the same patch.
 
 **Verification:**
-- [ ] `cargo test -p sh201-core random`
+- [x] `cargo test -p sh201-core random`: 10 tests.
 
 **Dependencies:** none
 **Files:** `crates/sh201-core/src/random.rs`, `crates/sh201-core/src/lib.rs`

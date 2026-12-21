@@ -10,6 +10,7 @@ pub mod map;
 pub mod params;
 pub mod patch;
 pub mod program;
+pub mod random;
 pub mod sysex;
 pub mod syx;
 

@@ -122,7 +122,7 @@ A RANDOM window makes a random patch, varies the current one, or morphs between 
 ### Task list (details in `tasks/todo.md`)
 
 #### Phase 6: Randomizer
-- [ ] Task 29: Core: the generator, the sections and a random patch
+- [x] Task 29: Core: the generator, the sections and a random patch
 - [ ] Task 30: Backend: a random patch to the temporary patch, with Undo and Redo
 - [ ] Task 31: The RANDOM window: a random patch, the locks, Undo and Redo
 
