@@ -923,7 +923,7 @@ Spec: `spec/SPEC-randomizer.md`, approved on 2026-12-21. Plan: `tasks/plan.md`, 
 ### Task 31: The RANDOM window: a random patch, the locks, Undo and Redo
 **Description:** A RANDOM button in the top bar, after BACKUP, opens a window over the panel: the locks grouped by area, with All and None, Random patch, Undo and Redo. It is disabled without a connection.
 
-**Status:** built (2026-12-21); waiting for the owner's try at Checkpoint F1.
+**Status:** done (2026-12-21). The owner tried it against the emulator and approved Checkpoint F1.
 - **The window:** a modal window, as LIBRARY and BACKUP are. The 27 locks are grouped as Patch, Patch settings, Upper and Lower, with All, None and Defaults. The locks last while the editor runs.
 - **The panel:** it treats the step's read-back (`stepped`) as a read, and marks the patch EDITED.
 
@@ -934,14 +934,14 @@ Spec: `spec/SPEC-randomizer.md`, approved on 2026-12-21. Plan: `tasks/plan.md`, 
 
 **Verification:**
 - [x] Vitest for `random.ts`: 6 tests. `e2e/specs/randomizer.e2e.js` against the emulator: 4 tests.
-- [ ] The owner tries it (Checkpoint F1).
+- [x] The owner tries it (Checkpoint F1).
 
 **Dependencies:** Task 30
 **Files:** `src/lib/Random.svelte`, `src/lib/random.ts`, `src/App.svelte`, `e2e/specs/randomizer.e2e.js`
 **Scope:** M
 
 ### Checkpoint F1
-- [ ] A random patch with locks, Undo and Redo works end to end against the emulator. The owner tries it and approves the push.
+- [x] A random patch with locks, Undo and Redo works end to end against the emulator. The owner tries it and approves the push. Done on 2026-12-21.
 
 ### Task 32: Variation with an amount
 **Description:** `vary(patch, locks, amount, rng)` in the core, the command `vary_patch`, and in the window an amount slider (1–100 %) and a Vary button.

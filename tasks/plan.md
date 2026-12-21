@@ -124,10 +124,10 @@ A RANDOM window makes a random patch, varies the current one, or morphs between 
 #### Phase 6: Randomizer
 - [x] Task 29: Core: the generator, the sections and a random patch
 - [x] Task 30: Backend: a random patch to the temporary patch, with Undo and Redo
-- [ ] Task 31: The RANDOM window: a random patch, the locks, Undo and Redo
+- [x] Task 31: The RANDOM window: a random patch, the locks, Undo and Redo
 
 #### Checkpoint F1
-- [ ] A random patch with locks, Undo and Redo works end to end against the emulator. The owner tries it.
+- [x] A random patch with locks, Undo and Redo works end to end against the emulator. The owner tries it.
 
 - [ ] Task 32: Variation with an amount
 - [ ] Task 33: Core: the morph
