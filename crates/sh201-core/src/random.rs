@@ -561,6 +561,41 @@ fn vary_choice(old: u16, min: u16, max: u16, amount: u16, rng: &mut Rng) -> u16 
     if other >= old { other + 1 } else { other }
 }
 
+/// The patch at `position` (0–100 %) between `a` and `b`. A value with steps
+/// goes in a straight line from A's raw value to B's, rounded; a choice or
+/// a switch takes A's value below 50 % and B's from 50 %. Locked sections
+/// keep `current`'s values, and so do the arpeggio patterns. The result has
+/// A's name. The usable bounds do not apply: a morph only blends two patches
+/// the user chose.
+pub fn morph(current: &Patch, a: &Patch, b: &Patch, locks: &Locks, position: u8) -> Patch {
+    let position = i32::from(position.min(100));
+    let mut patch = current.clone();
+    // A's name is valid, as every name a patch holds is.
+    let _named = patch.set_name(&a.name());
+    for section in sections() {
+        if locks.is_locked(&section.id) {
+            continue;
+        }
+        for (block, param) in section.params {
+            let (Some(from), Some(to)) = (a.get(block, param), b.get(block, param)) else {
+                continue;
+            };
+            let value = if is_choice(param) {
+                if position < 50 { from } else { to }
+            } else {
+                // Rounded to the nearest step; it lies between `from` and
+                // `to`, so it is not negative.
+                let scaled =
+                    i32::from(from) * 100 + (i32::from(to) - i32::from(from)) * position + 50;
+                u16::try_from(scaled / 100).unwrap_or(from)
+            };
+            // Between two values of the parameter, so it always fits.
+            let _fits = patch.set(block, param, value);
+        }
+    }
+    patch
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -886,6 +921,81 @@ mod tests {
         }
         let share = changed as f64 / (seeds as usize * choices.len()) as f64;
         assert!((0.17..0.23).contains(&share), "{share}");
+    }
+
+    /// Two different patches for a morph, made with fixed seeds.
+    fn a_and_b() -> (Patch, Patch) {
+        let none = Locks::new([]);
+        let mut a = random_patch(&sample(), &none, &mut Rng::new(1));
+        let mut b = random_patch(&sample(), &none, &mut Rng::new(2));
+        a.set_name("Patch A").expect("valid name");
+        b.set_name("Patch B").expect("valid name");
+        (a, b)
+    }
+
+    fn section_values(patch: &Patch) -> Vec<Option<u16>> {
+        all_section_params()
+            .into_iter()
+            .map(|(block, param)| patch.get(block, param))
+            .collect()
+    }
+
+    #[test]
+    fn a_morph_is_a_at_0_and_b_at_100() {
+        let (a, b) = a_and_b();
+        let current = sample();
+        let none = Locks::new([]);
+        let start = morph(&current, &a, &b, &none, 0);
+        assert_eq!(section_values(&start), section_values(&a));
+        let end = morph(&current, &a, &b, &none, 100);
+        assert_eq!(section_values(&end), section_values(&b));
+        assert_eq!(start.name(), "Patch A");
+        assert_eq!(end.name(), "Patch A", "the result keeps A's name");
+        assert_eq!(pattern_bytes(&end), pattern_bytes(&current));
+    }
+
+    #[test]
+    fn a_value_with_steps_goes_in_a_line_and_a_choice_jumps_halfway() {
+        let (a, b) = a_and_b();
+        let none = Locks::new([]);
+        for position in 0..=100_u8 {
+            let patch = morph(&sample(), &a, &b, &none, position);
+            for (block, param) in all_section_params() {
+                let from = a.get(block, param).expect("fits");
+                let to = b.get(block, param).expect("fits");
+                let value = patch.get(block, param).expect("fits");
+                if is_choice(param) {
+                    let wanted = if position < 50 { from } else { to };
+                    assert_eq!(value, wanted, "{} at {position}", param.id);
+                } else {
+                    let exact = f64::from(from)
+                        + (f64::from(to) - f64::from(from)) * f64::from(position) / 100.0;
+                    assert!(
+                        (f64::from(value) - exact).abs() <= 0.5,
+                        "{} at {position}: {value}, not {exact}",
+                        param.id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_morph_keeps_the_current_values_of_locked_sections() {
+        let (a, b) = a_and_b();
+        let current = sample();
+        let locks = Locks::new(["upper.filter".to_string(), "settings.delay".to_string()]);
+        let patch = morph(&current, &a, &b, &locks, 70);
+        for section in sections() {
+            for (block, param) in section.params {
+                let wanted = if locks.is_locked(&section.id) {
+                    current.get(block, param)
+                } else {
+                    morph(&current, &a, &b, &Locks::new([]), 70).get(block, param)
+                };
+                assert_eq!(patch.get(block, param), wanted, "{}", param.id);
+            }
+        }
     }
 
     #[test]

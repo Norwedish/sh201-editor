@@ -967,12 +967,14 @@ Spec: `spec/SPEC-randomizer.md`, approved on 2026-12-21. Plan: `tasks/plan.md`, 
 ### Task 33: Core: the morph
 **Description:** `morph(current, a, b, locks, position)`: values with steps go in a straight line from A's raw value to B's, rounded; choices and switches take A's value below 50 % and B's from 50 %; locked sections keep the current patch's values; the name is A's.
 
+**Status:** done (2026-12-21). The position is a whole percentage, 0–100, as the slider gives it. The arpeggio patterns keep the current patch's, as they never change.
+
 **Acceptance criteria:**
-- [ ] At 0 % the result is A and at 100 % it is B, apart from locked sections.
-- [ ] Values with steps lie between A's and B's; choices jump at 50 %.
+- [x] At 0 % the result is A and at 100 % it is B, apart from locked sections.
+- [x] Values with steps lie between A's and B's; choices jump at 50 %.
 
 **Verification:**
-- [ ] `cargo test -p sh201-core random`
+- [x] `cargo test -p sh201-core random`: 3 new tests, every position from 0 to 100.
 
 **Dependencies:** Task 29
 **Files:** `crates/sh201-core/src/random.rs`

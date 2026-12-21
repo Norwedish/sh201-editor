@@ -130,7 +130,7 @@ A RANDOM window makes a random patch, varies the current one, or morphs between 
 - [x] A random patch with locks, Undo and Redo works end to end against the emulator. The owner tries it.
 
 - [x] Task 32: Variation with an amount
-- [ ] Task 33: Core: the morph
+- [x] Task 33: Core: the morph
 - [ ] Task 34: Morph in the window, with its sources and a live slider
 
 #### Checkpoint F2
