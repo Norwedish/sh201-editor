@@ -26,6 +26,8 @@
   } from "./params";
   import { isPatchKey } from "./patchBar";
   import { patchState, resetPatchState } from "./patchState.svelte";
+  import Pattern from "./Pattern.svelte";
+  import { patternWindow } from "./patternWindow.svelte";
 
   /** The areas of the approved design that are built so far (Tasks 21, 22 and 22a). */
   const AREAS = [patchArea(), settingsArea(), toneArea("upper"), toneArea("lower"), systemArea()];
@@ -55,6 +57,14 @@
       // Refused, for example while the connection changes. The next update
       // of the patch corrects the control.
     });
+  }
+
+  /** Values another window has sent itself, such as the PATTERN window's cells. */
+  function show(sent: [string, number][]) {
+    const next = new Map(values);
+    for (const [key, value] of sent) next.set(key, value);
+    values = next;
+    if (sent.some(([key]) => isPatchKey(key))) patchState.edited = true;
   }
 
   function status(update: StatusUpdate) {
@@ -127,6 +137,7 @@
     <Area {area} {infos} {get} {set} {ready} />
   {/each}
 </div>
+<Pattern open={patternWindow.open} onclose={() => (patternWindow.open = false)} {get} {set} {show} {ready} />
 
 <style>
   .hint {

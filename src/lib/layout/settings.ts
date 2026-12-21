@@ -2,6 +2,7 @@
 // (docs/design/panel-mockup.html): the effects with the tones' send depths,
 // the audio filter of EXT IN, the arpeggio and the controllers.
 
+import { patternWindow } from "../patternWindow.svelte";
 import { action, choice, col, dropdown, group, knob, matrix, section, stepper, toggle, type Area } from "./types";
 
 const SPLIT = 2;
@@ -81,7 +82,7 @@ export function settingsArea(): Area {
             knob("arpeggioCommon.accent_rate", "Accent"),
             knob("arpeggioCommon.velocity", "Velocity"),
             knob("arpeggioCommon.end_step", "End step"),
-            action("Pattern", () => {}, "The pattern editor comes in V2", true),
+            action("Pattern", () => (patternWindow.open = true), "Edit the arpeggio pattern"),
           ]),
           section("Controllers", "black", [
             matrix(

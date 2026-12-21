@@ -30,7 +30,8 @@ export function patchName(text: string): string {
 
 /** Whether a parameter belongs to the temporary patch, rather than to the audio filter or the system. */
 export function isPatchKey(key: string): boolean {
-  return PATCH_BLOCKS.includes(key.slice(0, key.indexOf(".")));
+  const block = key.slice(0, key.indexOf("."));
+  return PATCH_BLOCKS.includes(block) || /^pattern\d+$/.test(block);
 }
 
 /** Whether the synth follows Bank Select and Program Change: only while both of its receive switches are on. */

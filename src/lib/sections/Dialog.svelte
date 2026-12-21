@@ -6,6 +6,7 @@
     open,
     title,
     wide = false,
+    full = false,
     oncancel,
     children,
     buttons,
@@ -15,6 +16,8 @@
     title: string;
     /** Room for more, such as the 32 slots of a backup. */
     wide?: boolean;
+    /** Room for a grid, such as the 32 steps of the arpeggio pattern. */
+    full?: boolean;
     /** Escape, or the cancel button: the dialog closes only if the owner sets `open` to false. */
     oncancel: () => void;
     children: Snippet;
@@ -41,6 +44,7 @@
   {id}
   class="dialog"
   class:wide
+  class:full
   aria-labelledby="{id}-title"
   oncancel={(event) => {
     event.preventDefault();
@@ -66,6 +70,10 @@
 
   .dialog.wide {
     width: 780px;
+  }
+
+  .dialog.full {
+    width: min(1040px, 96vw);
   }
 
   .dialog::backdrop {

@@ -4,8 +4,20 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
-/** A block of the temporary patch, the audio filter of EXT IN, which is not part of the patch, or System Common. */
-export type Block = "common" | "upper" | "lower" | "delay" | "reverb" | "arpeggioCommon" | "audioFilter" | "system";
+/**
+ * A block of the temporary patch, the audio filter of EXT IN, which is not part of the patch, or System Common.
+ * The 16 arpeggio pattern rows are `pattern1` to `pattern16`.
+ */
+export type Block =
+  | "common"
+  | "upper"
+  | "lower"
+  | "delay"
+  | "reverb"
+  | "arpeggioCommon"
+  | `pattern${number}`
+  | "audioFilter"
+  | "system";
 
 export interface ParamKey {
   block: Block;

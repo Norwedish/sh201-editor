@@ -39,7 +39,7 @@ export interface Action {
   label: string;
   tip?: string;
   run: (get: Getter, set: Setter) => void;
-  /** Shown but not usable yet, such as the pattern editor of V2. */
+  /** Shown but not usable. */
   disabled?: boolean;
 }
 

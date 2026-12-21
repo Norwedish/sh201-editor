@@ -40,6 +40,9 @@ describe("isPatchKey", () => {
     expect(isPatchKey("upper.filter_cutoff")).toBe(true);
     expect(isPatchKey("common.level")).toBe(true);
     expect(isPatchKey("arpeggioCommon.grid")).toBe(true);
+    expect(isPatchKey("pattern1.original_note")).toBe(true);
+    expect(isPatchKey("pattern16.step_32")).toBe(true);
+    expect(isPatchKey("patterns.step_01")).toBe(false);
     expect(isPatchKey("audioFilter.cutoff")).toBe(false);
     expect(isPatchKey("system.master_tune")).toBe(false);
   });
