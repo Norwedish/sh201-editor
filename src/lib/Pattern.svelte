@@ -21,14 +21,23 @@
     noteName,
     OFF,
     patternHistory,
+    patternRedo,
     patternSet,
+    patternTool,
+    patternUndo,
+    randomTool,
     ROWS,
     shiftClick,
+    START_PATTERNS,
+    startTool,
     STEPS,
+    stepsText,
     velocity,
     type Edit,
     type Place,
     type Queued,
+    type StartPattern,
+    type Tool,
   } from "./pattern";
   import { clearsHistory, NO_HISTORY, type HistoryView } from "./random";
   import Dialog from "./sections/Dialog.svelte";
@@ -60,10 +69,15 @@
   let latest: StatusUpdate = $state.raw({ seq: 0, status: { state: "disconnected" } });
   /** Only while the window is open, so that a knob dragged in the panel does not redraw 512 cells. */
   const grid = $derived(open ? gridOf(get) : null);
-  const usable = $derived(ready && grid !== null);
+  let busy = $state(false);
+  const usable = $derived(ready && grid !== null && !busy);
   let focus: Place = $state({ row: 0, step: 0 });
   let history: HistoryView = $state.raw(NO_HISTORY);
   let result = $state("");
+  let start: StartPattern = $state("upAndDown");
+  /** The random pattern's share of cells On, 10–100 %, and how many notes take part. */
+  let density = $state(50);
+  let pitches = $state(4);
   let gridElement = $state<HTMLElement>();
 
   /** Each press, key or choice is a gesture; the edits of one gesture are one step for Undo. */
@@ -138,6 +152,23 @@
     apply([{ note: row + 1, index: 0, value }], ++gesture);
   }
 
+  /** A tool, Undo or Redo: once the cell edits on their way are out, as one step; says if it failed. */
+  async function run(step: () => Promise<HistoryView>) {
+    busy = true;
+    result = "";
+    try {
+      while (draining) await draining;
+      history = await step();
+    } catch (reason) {
+      result = `That did not work: ${String(reason)}.`;
+      history = await patternHistory().catch(() => NO_HISTORY);
+    } finally {
+      busy = false;
+    }
+  }
+
+  const tool = (chosen: Tool) => run(() => patternTool(chosen));
+
   function setEndStep(value: number) {
     if (Number.isInteger(value)) set("arpeggioCommon.end_step", Math.min(Math.max(value, 1), STEPS));
   }
@@ -165,7 +196,7 @@
   });
 </script>
 
-<Dialog id="pattern-dialog" {open} title="Arpeggio pattern" full oncancel={onclose}>
+<Dialog id="pattern-dialog" {open} title="Arpeggio pattern" full oncancel={() => !busy && onclose()}>
   {#if latest.status.state !== "connected"}
     <p class="note">Connect to the SH-201 to edit the arpeggio pattern.</p>
   {:else if !grid && open}
@@ -191,6 +222,67 @@
       />
     </label>
     <span class="untested">Tie and the Original Notes are not tested on the SH-201 yet.</span>
+  </div>
+
+  <div class="bar tools" role="group" aria-label="Tools">
+    <button type="button" id="pattern-clear" disabled={!usable} onclick={() => tool({ kind: "clear" })}>Clear</button>
+    <button
+      type="button"
+      id="pattern-shift-left"
+      disabled={!usable}
+      title="Every step one earlier; step 1 comes round to step 32"
+      onclick={() => tool({ kind: "shiftLeft" })}
+    >
+      ◀ Shift
+    </button>
+    <button
+      type="button"
+      id="pattern-shift-right"
+      disabled={!usable}
+      title="Every step one later; step 32 comes round to step 1"
+      onclick={() => tool({ kind: "shiftRight" })}
+    >
+      Shift ▶
+    </button>
+    <span class="tool-group">
+      <select id="pattern-start" aria-label="Starting pattern" disabled={!usable} bind:value={start}>
+        {#each START_PATTERNS as choice (choice.value)}
+          <option value={choice.value}>{choice.label}</option>
+        {/each}
+      </select>
+      <button
+        type="button"
+        id="pattern-start-apply"
+        disabled={!usable}
+        title="Replaces the whole pattern, and sets End Step to its length"
+        onclick={() => tool(startTool(start))}
+      >
+        Start from it
+      </button>
+    </span>
+    <span class="tool-group">
+      <button type="button" id="pattern-random" class="main" disabled={!usable} onclick={() => tool(randomTool(density, pitches))}>
+        Random pattern
+      </button>
+      <label class="amount">
+        density
+        <input
+          type="range"
+          id="pattern-density"
+          min="10"
+          max="100"
+          step="5"
+          disabled={!usable}
+          bind:value={density}
+          aria-valuetext="{density} %"
+        />
+        <output for="pattern-density">{density} %</output>
+      </label>
+      <label class="amount">
+        notes
+        <input type="number" id="pattern-pitches" min="1" max={ROWS} disabled={!usable} bind:value={pitches} />
+      </label>
+    </span>
   </div>
 
   {#if grid}
@@ -256,10 +348,19 @@
     </div>
     <output id="pattern-focused" class="text">{cellName(grid, focus)}</output>
   {/if}
+  <div class="bar steps">
+    <button type="button" id="pattern-undo" disabled={!ready || busy || history.undo === 0} onclick={() => run(patternUndo)}>
+      Undo
+    </button>
+    <button type="button" id="pattern-redo" disabled={!ready || busy || history.redo === 0} onclick={() => run(patternRedo)}>
+      Redo
+    </button>
+    <span class="text" id="pattern-steps">{stepsText(history)}</span>
+  </div>
   <p id="pattern-result" class="result" role="status">{result}</p>
 
   {#snippet buttons()}
-    <button type="button" data-default onclick={onclose}>Close</button>
+    <button type="button" data-default disabled={busy} onclick={onclose}>Close</button>
   {/snippet}
 </Dialog>
 
@@ -294,6 +395,46 @@
     align-items: center;
     gap: 8px 16px;
     margin: 10px 0;
+  }
+
+  .tool-group,
+  .amount {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .amount {
+    color: #c9cbce;
+    font-size: 13px;
+  }
+
+  .amount input[type="range"] {
+    width: 110px;
+    accent-color: var(--red);
+  }
+
+  .amount input[type="number"] {
+    width: 3.5em;
+  }
+
+  .amount output {
+    min-width: 3em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .main {
+    font-weight: 700;
+  }
+
+  .steps {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #3a3b3e;
+  }
+
+  .steps .text {
+    margin: 0;
   }
 
   .end-step {

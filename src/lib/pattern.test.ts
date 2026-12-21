@@ -15,9 +15,13 @@ import {
   noteName,
   OFF,
   patternKey,
+  randomTool,
   REST,
   room,
   shiftClick,
+  START_PATTERNS,
+  startTool,
+  stepsText,
   TIE,
   velocity,
   type Grid,
@@ -169,6 +173,25 @@ describe("the keyboard", () => {
     expect(keyEdits(grid, on, "+")).toEqual([{ note: 2, index: 5, value: 91 }]);
     expect(keyEdits(grid, on, "-")).toEqual([{ note: 2, index: 5, value: 89 }]);
     expect(keyEdits(grid, on, "ArrowUp")).toBeNull();
+  });
+});
+
+describe("the tools", () => {
+  it("offer the four starting patterns by name", () => {
+    expect(START_PATTERNS.map((start) => start.label)).toEqual(["Up and down", "Chord stabs", "Octave bass", "Empty"]);
+    expect(startTool("octaveBass")).toEqual({ kind: "start", pattern: "octaveBass" });
+  });
+
+  it("make a random pattern within its ranges", () => {
+    expect(randomTool(40, 4)).toEqual({ kind: "random", density: 40, pitches: 4 });
+    expect(randomTool(5, 0)).toEqual({ kind: "random", density: 10, pitches: 1 });
+    expect(randomTool(120, 20.4)).toEqual({ kind: "random", density: 100, pitches: 16 });
+  });
+
+  it("say how many steps can be undone", () => {
+    expect(stepsText({ undo: 0, redo: 0 })).toBe("0 steps to undo");
+    expect(stepsText({ undo: 1, redo: 2 })).toBe("1 step to undo");
+    expect(stepsText({ undo: 50, redo: 0 })).toBe("50 steps to undo");
   });
 });
 

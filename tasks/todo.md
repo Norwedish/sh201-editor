@@ -1130,13 +1130,17 @@ The randomizer's Undo and Redo keep the current patterns.
 ### Task 40: The window's tools: Clear, shift, starting patterns, random pattern, Undo and Redo
 **Description:** In the window: Clear, shift left and right, a list of the four starting patterns, Random pattern with a density slider (10–100 %) and a pitches stepper (1–16), and Undo and Redo, disabled when there is nothing to undo or redo. Each tool shows that it is busy while it writes.
 
+**Status:** done (2026-12-21).
+- **The window:** Clear, ◀ Shift and Shift ▶; a list of the starting patterns with "Start from it"; Random pattern with its density (10–100 %, 50 % at first) and its number of notes (1–16, 4 at first); Undo, Redo and the number of steps to undo.
+- **Taking turns:** a tool, Undo and Redo wait until the cell edits on their way are out. While one runs, the grid, the tools and Close wait.
+
 **Acceptance criteria:**
-- [ ] Each tool changes the grid as the core says, and the emulator holds the result.
-- [ ] Each is one step for Undo and Redo; Undo brings the grid and End Step back.
-- [ ] Undo and Redo are disabled when there is nothing to undo or redo, and the history is empty after another patch is chosen.
+- [x] Each tool changes the grid as the core says, and the emulator holds the result.
+- [x] Each is one step for Undo and Redo; Undo brings the grid and End Step back. The 50-step limit is the history's own, tested in `history.rs`.
+- [x] Undo and Redo are disabled when there is nothing to undo or redo, and the history is empty after another patch is chosen.
 
 **Verification:**
-- [ ] Vitest for the tools' controls. `e2e/specs/pattern.e2e.js`: apply a starting pattern, Undo, and see the grid back.
+- [x] Vitest for the tools' controls: 3 new tests; Vitest has 147. `e2e/specs/pattern.e2e.js`: 3 new tests, a starting pattern with Undo and Redo, a shift, Clear and a random pattern, and the history forgotten; the whole suite green.
 
 **Dependencies:** Task 39
 **Files:** `src/lib/Pattern.svelte`, `src/lib/pattern.ts`, `src/lib/pattern.test.ts`, `e2e/specs/pattern.e2e.js`

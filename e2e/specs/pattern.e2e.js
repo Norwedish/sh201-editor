@@ -24,6 +24,12 @@ async function waitForEmulator(note, step, wanted, message) {
   await waitFor(async () => (await emulatorStep(note, step)) === wanted, message);
 }
 
+/** Clicks a tool once the window has finished the one before: while a tool runs, the others wait. */
+async function clickTool(id) {
+  await waitFor(() => $(id).isEnabled(), `${id} never became usable`);
+  await (await $(id)).click();
+}
+
 describe("The arpeggio pattern editor against the emulator", () => {
   before(async () => {
     const select = await $("#connection-select");
@@ -110,5 +116,57 @@ describe("The arpeggio pattern editor against the emulator", () => {
       async () => (await invoke("emulator_value", { block: "pattern16", param: "original_note" })) === 128,
       "the emulator never got the Original Note",
     );
+  });
+
+  it("applies a starting pattern as one step, which Undo and Redo step through", async () => {
+    const steps = await (await $("#pattern-steps")).getText();
+    await (await $("#pattern-start")).selectByAttribute("value", "upAndDown");
+    await clickTool("#pattern-start-apply");
+    await waitFor(
+      async () => (await invoke("emulator_value", { block: "pattern1", param: "original_note" })) === 60,
+      "the emulator never got the starting pattern",
+    );
+    await waitFor(async () => (await $("#pattern-steps").getText()) !== steps, "the starting pattern made no step");
+    expect(await invoke("emulator_value", { block: "arpeggioCommon", param: "end_step" })).toBe(6);
+    expect(await (await cell(1, 1)).getAttribute("aria-label")).toBe("Note 1, step 1, On, velocity 120");
+    // Notes 1, 2, 3, 4, 3, 2: Note 3 again on step 5, the second beat.
+    expect(await (await cell(3, 5)).getAttribute("aria-label")).toBe("Note 3, step 5, On, velocity 120");
+    expect(await (await cell(4, 7)).getAttribute("aria-label")).toBe("Note 4, step 7, Rest, after End Step");
+    await browser.saveScreenshot("e2e/screenshots/pattern-start.png");
+
+    await clickTool("#pattern-undo");
+    await waitForEmulator(3, 5, 110, "Undo never brought the cells back");
+    expect(await invoke("emulator_value", { block: "arpeggioCommon", param: "end_step" })).toBe(16);
+    await waitFor(
+      async () => (await (await cell(3, 5)).getAttribute("aria-label")) === "Note 3, step 5, On, velocity 110",
+      "the grid never showed the cells again",
+    );
+    await clickTool("#pattern-redo");
+    await waitForEmulator(3, 5, 120, "Redo never made the starting pattern again");
+    expect(await invoke("emulator_value", { block: "arpeggioCommon", param: "end_step" })).toBe(6);
+  });
+
+  it("clears, shifts and makes a random pattern, each a step", async () => {
+    const count = async () => Number((await (await $("#pattern-steps")).getText()).split(" ")[0]);
+    const before = await count();
+    await clickTool("#pattern-shift-right");
+    // Up and down's Note 1 moves from step 1 to step 2.
+    await waitForEmulator(1, 2, 120, "the shift never reached the emulator");
+    await clickTool("#pattern-clear");
+    await waitForEmulator(1, 2, 0, "Clear never reached the emulator");
+    await waitFor(async () => (await count()) === before + 2, "Clear and the shift were not two steps");
+    await clickTool("#pattern-random");
+    await waitFor(async () => (await count()) === before + 3, "the random pattern made no step");
+    expect(await (await $("#pattern-result")).getText()).toBe("");
+  });
+
+  it("forgets its steps when another patch is chosen", async () => {
+    await invoke("emulator_choose_patch", { number: 2 });
+    await waitFor(
+      async () => (await (await $("#pattern-steps")).getText()) === "0 steps to undo",
+      "the steps were never forgotten",
+    );
+    expect(await (await $("#pattern-undo")).isEnabled()).toBe(false);
+    expect(await invoke("pattern_history")).toEqual({ undo: 0, redo: 0 });
   });
 });

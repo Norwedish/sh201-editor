@@ -227,6 +227,38 @@ export function enqueue(queue: Queued[], next: Queued): Queued[] {
   return queue.some(same) ? queue.map((item) => (same(item) ? next : item)) : [...queue, next];
 }
 
+export type StartPattern = "upAndDown" | "chordStabs" | "octaveBass" | "empty";
+
+/** A tool of the window, as the backend names it. */
+export type Tool =
+  | { kind: "clear" }
+  | { kind: "shiftLeft" }
+  | { kind: "shiftRight" }
+  | { kind: "start"; pattern: StartPattern }
+  | { kind: "random"; density: number; pitches: number };
+
+/** The starting patterns, in the order of their list. */
+export const START_PATTERNS: { value: StartPattern; label: string }[] = [
+  { value: "upAndDown", label: "Up and down" },
+  { value: "chordStabs", label: "Chord stabs" },
+  { value: "octaveBass", label: "Octave bass" },
+  { value: "empty", label: "Empty" },
+];
+
+export const startTool = (pattern: StartPattern): Tool => ({ kind: "start", pattern });
+
+/** A random pattern: density 10–100 %, pitches 1–16. */
+export function randomTool(density: number, pitches: number): Tool {
+  const within = (value: number, low: number, high: number) => Math.min(Math.max(Math.round(value), low), high);
+  return { kind: "random", density: within(density, 10, 100), pitches: within(pitches, 1, ROWS) };
+}
+
+export const stepsText = (history: HistoryView) => `${history.undo} ${history.undo === 1 ? "step" : "steps"} to undo`;
+
 export const patternSet = (edit: Edit, gesture: number) =>
   invoke<HistoryView>("pattern_set", { ...edit, gesture });
+/** A tool: it writes the changed rows as one step, and reads the patch back. */
+export const patternTool = (tool: Tool) => invoke<HistoryView>("pattern_tool", { tool });
+export const patternUndo = () => invoke<HistoryView>("pattern_undo");
+export const patternRedo = () => invoke<HistoryView>("pattern_redo");
 export const patternHistory = () => invoke<HistoryView>("pattern_history");

@@ -179,7 +179,7 @@ The PATTERN button in the panel's Arpeggio section opens a window with the patch
 #### Checkpoint G1
 - [x] Cells can be edited with the mouse and the keyboard against the emulator. The owner tries it. Done on 2026-12-21.
 
-- [ ] Task 40: The window's tools: Clear, shift, starting patterns, random pattern, Undo and Redo
+- [x] Task 40: The window's tools: Clear, shift, starting patterns, random pattern, Undo and Redo
 
 #### Checkpoint G2
 - [ ] Everything works against the emulator, and CI is green. The owner tries it.
