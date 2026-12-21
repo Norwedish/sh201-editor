@@ -80,7 +80,7 @@ impl Block {
         }
     }
 
-    fn of(block: PatchBlock) -> Option<Self> {
+    pub(crate) fn of(block: PatchBlock) -> Option<Self> {
         Self::ALL
             .into_iter()
             .find(|candidate| candidate.patch_block() == Some(block))

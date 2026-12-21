@@ -3,6 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { PatchUpdate } from "./params";
+import { BANKS, NUMBERS, slotLabel } from "./patchBar";
 
 export type Area = "patch" | "settings" | "upper" | "lower";
 
@@ -31,6 +32,53 @@ export const varyPatch = (locked: string[], amount: number) => invoke<HistoryVie
 export const randomUndo = () => invoke<HistoryView>("random_undo");
 export const randomRedo = () => invoke<HistoryView>("random_redo");
 export const randomHistory = () => invoke<HistoryView>("random_history");
+
+/** Where A or B of a morph comes from: user slots have bank 0–3 for A–D, number 1–8. */
+export type MorphSource =
+  | { kind: "current" }
+  | { kind: "library"; id: string }
+  | { kind: "user"; bank: number; number: number };
+
+export interface MorphNames {
+  a: string;
+  b: string;
+}
+
+/** Loads A and B; a user slot is read from the synth first. */
+export const morphBegin = (a: MorphSource, b: MorphSource) => invoke<MorphNames>("morph_begin", { a, b });
+/** The slider moved to `position` (0–100 %): only the changed parameters go out. */
+export const morphTo = (position: number, locked: string[]) => invoke<void>("morph_to", { position, locked });
+/** The slider was let go: the morph since it moved is one step. */
+export const morphEnd = () => invoke<HistoryView>("morph_end");
+
+/** A choice in the lists of A and B. */
+export interface SourceChoice {
+  value: string;
+  label: string;
+  group: "SH-201" | "Library";
+}
+
+/** The current patch, the 32 user slots, then the library's patches. */
+export function sourceChoices(entries: { id: string; name: string }[]): SourceChoice[] {
+  const synth: SourceChoice[] = [{ value: "current", label: "Current patch", group: "SH-201" }];
+  BANKS.forEach((_, bank) => {
+    for (const number of NUMBERS) {
+      synth.push({ value: `user:${bank}-${number}`, label: slotLabel({ group: "user", bank, number }), group: "SH-201" });
+    }
+  });
+  const library = entries.map(
+    (entry): SourceChoice => ({ value: `library:${entry.id}`, label: entry.name.trim() || "(no name)", group: "Library" }),
+  );
+  return [...synth, ...library];
+}
+
+/** The source of a choice that `sourceChoices` made. */
+export function sourceOf(value: string): MorphSource {
+  if (value.startsWith("library:")) return { kind: "library", id: value.slice("library:".length) };
+  const slot = /^user:(\d)-(\d)$/.exec(value);
+  if (slot) return { kind: "user", bank: Number(slot[1]), number: Number(slot[2]) };
+  return { kind: "current" };
+}
 
 export interface AreaGroup {
   area: Area;

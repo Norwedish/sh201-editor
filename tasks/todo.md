@@ -983,20 +983,25 @@ Spec: `spec/SPEC-randomizer.md`, approved on 2026-12-21. Plan: `tasks/plan.md`, 
 ### Task 34: Morph in the window, with its sources and a live slider
 **Description:** In the window, A and B each from the current patch, the library or a user slot (read from the synth first). Moving the slider sends only the changed parameters through the write queue; letting go records one step and reads the patch back.
 
+**Status:** done (2026-12-21).
+- **Commands:** `morph_begin` loads A and B (`current`, `library` or `user`, read from the synth first). `morph_to` sends the parameters that changed since the last position through the write queue, and tells the panel as `changed`. `morph_end` makes the move since the slider started one step, from what the synth holds.
+- **The start of a move:** the first move after letting go starts from the patch the panel shows, through the new `Session::mirror`, which answers without a message to the synth. Locked sections keep that patch's values.
+- **The window:** lists for A and B (Current patch, USER A-1 to D-8, and the library), Load A and B, and the slider. While the slider is dragged, only the newest position waits to go out.
+
 **Acceptance criteria:**
-- [ ] Every kind of source works against the emulator.
-- [ ] While the slider moves, only single-parameter DT1s go out, paced as a knob's; letting go makes one Undo step.
-- [ ] The morph slider is disabled until A and B are chosen.
+- [x] Every kind of source works against the emulator.
+- [x] While the slider moves, only single-parameter DT1s go out, paced as a knob's; letting go makes one Undo step.
+- [x] The morph slider is disabled until A and B are chosen.
 
 **Verification:**
-- [ ] `cargo test -p sh201-editor`, Vitest, the smoke test.
+- [x] `cargo test -p sh201-editor`: 3 new tests (1 session, 2 commands). Vitest: 2 new tests. The smoke test: 1 new test.
 
 **Dependencies:** Tasks 32 and 33
 **Files:** `src-tauri/src/commands.rs`, `src-tauri/src/lib.rs`, `src/lib/Random.svelte`, `src/lib/random.ts`, `e2e/specs/randomizer.e2e.js`
 **Scope:** M
 
 ### Checkpoint F2
-- [ ] All four ways work against the emulator, and CI is green.
+- [ ] All four ways work against the emulator, and CI is green. Locally green on 2026-12-21 (Rust 378, Vitest 126, e2e 11 of 11); waiting for the owner's try and the push.
 
 ### Task 35: The owner's check on the SH-201, and tuning the bounds
 **Description:** With a Windows build, the owner makes random patches, varies them, undoes and morphs, while listening (spec, Open Question 1). It writes only to the temporary patch. Then the bounds are adjusted where the owner finds them too strict or too loose.

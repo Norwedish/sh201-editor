@@ -131,7 +131,7 @@ A RANDOM window makes a random patch, varies the current one, or morphs between 
 
 - [x] Task 32: Variation with an amount
 - [x] Task 33: Core: the morph
-- [ ] Task 34: Morph in the window, with its sources and a live slider
+- [x] Task 34: Morph in the window, with its sources and a live slider
 
 #### Checkpoint F2
 - [ ] All four ways work against the emulator, and CI is green.

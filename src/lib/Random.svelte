@@ -4,13 +4,21 @@
   // The result goes to the temporary patch, which the panel then shows.
   import { onMount } from "svelte";
   import { connectionStatus, newest, onStatus, type StatusUpdate } from "./connection";
+  import { listLibrary } from "./library";
   import { onPatchUpdate } from "./params";
   import {
     byArea,
     clearsHistory,
     defaultLocks,
     lockedIds,
+    morphBegin,
+    morphEnd,
+    morphTo,
     NO_HISTORY,
+    sourceChoices,
+    sourceOf,
+    type MorphNames,
+    type SourceChoice,
     randomHistory,
     randomPatch,
     randomRedo,
@@ -35,8 +43,23 @@
   /** How far Vary moves the values, 1–100 %. */
   let amount = $state(20);
 
+  // The morph: A and B, as chosen in their lists and as loaded.
+  let choices: SourceChoice[] = $state.raw(sourceChoices([]));
+  let aChoice = $state("current");
+  let bChoice = $state("user:0-1");
+  let loaded = $state<MorphNames | null>(null);
+  let position = $state(0);
+  /** The newest position that has yet to go out, while one is on its way. */
+  let wanted: number | null = null;
+  let sending: Promise<void> | null = null;
+
   const groups = $derived(byArea(sections));
   const free = $derived(sections.length - locks.size);
+  const choiceGroups = $derived(
+    (["SH-201", "Library"] as const)
+      .map((group) => ({ group, choices: choices.filter((choice) => choice.group === group) }))
+      .filter((group) => group.choices.length > 0),
+  );
 
   async function show() {
     showing = true;
@@ -46,6 +69,51 @@
       locks = defaultLocks(sections);
     }
     history = await randomHistory().catch(() => NO_HISTORY);
+    const listing = await listLibrary().catch(() => ({ entries: [] }));
+    choices = sourceChoices(listing.entries);
+    for (const choice of [aChoice, bChoice]) {
+      if (!choices.some((known) => known.value === choice)) loaded = null;
+    }
+    if (!choices.some((known) => known.value === aChoice)) aChoice = "current";
+    if (!choices.some((known) => known.value === bChoice)) bChoice = "user:0-1";
+  }
+
+  /** Reads A and B; a user slot comes from the synth. */
+  async function loadMorph() {
+    busy = true;
+    result = "";
+    try {
+      loaded = await morphBegin(sourceOf(aChoice), sourceOf(bChoice));
+      position = 0;
+    } catch (reason) {
+      loaded = null;
+      result = `A and B could not be loaded: ${String(reason)}.`;
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** The slider moved: sends the newest position once the last one is out. */
+  function slide(to: number) {
+    wanted = to;
+    sending ??= (async () => {
+      while (wanted !== null) {
+        const next = wanted;
+        wanted = null;
+        try {
+          await morphTo(next, lockedIds(sections, locks));
+        } catch (reason) {
+          result = `The morph stopped: ${String(reason)}.`;
+        }
+      }
+      sending = null;
+    })();
+  }
+
+  /** The slider was let go: once every position is out, the morph is one step. */
+  async function release() {
+    while (sending) await sending;
+    await run(morphEnd);
   }
 
   function lock(id: string, on: boolean) {
@@ -71,7 +139,11 @@
 
   function status(update: StatusUpdate) {
     latest = newest(latest, update);
-    if (latest.status.state !== "connected") history = NO_HISTORY;
+    if (latest.status.state !== "connected") {
+      // Disconnecting forgets the steps and the morph's A and B.
+      history = NO_HISTORY;
+      loaded = null;
+    }
   }
 
   onMount(() => {
@@ -170,7 +242,7 @@
           bind:value={amount}
           aria-valuetext="{amount} %"
         />
-        <output for="random-amount">{amount} %</output>
+        <output id="random-amount-shown" for="random-amount">{amount} %</output>
       </label>
     </span>
     <button type="button" id="random-undo" disabled={!connected || busy || history.undo === 0} onclick={() => run(randomUndo)}>
@@ -183,6 +255,62 @@
       {history.undo} {history.undo === 1 ? "step" : "steps"} to undo
     </span>
   </div>
+
+  <section class="morph" aria-labelledby="morph-title">
+    <h4 id="morph-title">Morph</h4>
+    <div class="actions">
+      {#each [["A", "morph-a"], ["B", "morph-b"]] as [name, id] (id)}
+        <label class="source">
+          {name}
+          <select
+            {id}
+            disabled={busy}
+            value={name === "A" ? aChoice : bChoice}
+            onchange={(event) => {
+              if (name === "A") aChoice = event.currentTarget.value;
+              else bChoice = event.currentTarget.value;
+              loaded = null;
+            }}
+          >
+            {#each choiceGroups as group (group.group)}
+              <optgroup label={group.group}>
+                {#each group.choices as choice (choice.value)}
+                  <option value={choice.value}>{choice.label}</option>
+                {/each}
+              </optgroup>
+            {/each}
+          </select>
+        </label>
+      {/each}
+      <button type="button" id="morph-load" disabled={!connected || busy} onclick={loadMorph}>Load A and B</button>
+    </div>
+    <div class="actions slider">
+      <span class="end" title={loaded?.a}>{loaded ? loaded.a.trim() || "(no name)" : "A"}</span>
+      <input
+        type="range"
+        id="morph-position"
+        min="0"
+        max="100"
+        step="1"
+        aria-label="Morph from A to B"
+        aria-valuetext="{position} %"
+        disabled={!connected || busy || !loaded}
+        bind:value={position}
+        oninput={(event) => slide(event.currentTarget.valueAsNumber)}
+        onchange={release}
+      />
+      <span class="end" title={loaded?.b}>{loaded ? loaded.b.trim() || "(no name)" : "B"}</span>
+      <output for="morph-position">{position} %</output>
+    </div>
+    <p class="text">
+      {#if loaded}
+        The SH-201 follows the slider; letting it go makes one step for Undo. Locked sections keep their values, and the
+        result takes A's name.
+      {:else}
+        Choose A and B, then load them. A user slot is read from the SH-201 first.
+      {/if}
+    </p>
+  </section>
   <p id="random-result" class="result" role="status">{result}</p>
 
   {#snippet buttons()}
@@ -282,8 +410,49 @@
     accent-color: var(--red);
   }
 
-  .amount output {
+  .amount output,
+  .slider output {
     min-width: 3.2em;
     font-variant-numeric: tabular-nums;
+  }
+
+  .morph {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid #3a3b3e;
+  }
+
+  h4 {
+    margin: 0 0 4px;
+    font: 800 14px/1 var(--label);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .source {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font: 800 13px/1 var(--label);
+  }
+
+  .source select {
+    width: 200px;
+    font-size: 13px;
+  }
+
+  .slider input {
+    flex: 1;
+    accent-color: var(--red);
+  }
+
+  .slider .end {
+    overflow: hidden;
+    max-width: 130px;
+    color: #c9cbce;
+    font-family: Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

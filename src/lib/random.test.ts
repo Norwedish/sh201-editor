@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { applyUpdate, keyOf, type ParamValue } from "./params";
-import { byArea, clearsHistory, defaultLocks, lockedIds, type SectionInfo } from "./random";
+import {
+  byArea,
+  clearsHistory,
+  defaultLocks,
+  lockedIds,
+  sourceChoices,
+  sourceOf,
+  type SectionInfo,
+} from "./random";
 
 const section = (id: string, area: SectionInfo["area"], locked = false): SectionInfo => ({
   id,
@@ -37,6 +45,30 @@ describe("locks", () => {
   it("lists the locked ids in the panel's order", () => {
     const locks = new Set(["lower.filter", "patch.keyboard"]);
     expect(lockedIds(SECTIONS, locks)).toEqual(["patch.keyboard", "lower.filter"]);
+  });
+});
+
+describe("morph sources", () => {
+  const entries = [
+    { id: "abc", name: "Warm Pad    " },
+    { id: "def", name: "            " },
+  ];
+
+  it("offers the current patch, the 32 user slots and the library's patches", () => {
+    const choices = sourceChoices(entries);
+    expect(choices[0]).toEqual({ value: "current", label: "Current patch", group: "SH-201" });
+    expect(choices[1]).toEqual({ value: "user:0-1", label: "USER A-1", group: "SH-201" });
+    expect(choices[32]).toEqual({ value: "user:3-8", label: "USER D-8", group: "SH-201" });
+    expect(choices.slice(33)).toEqual([
+      { value: "library:abc", label: "Warm Pad", group: "Library" },
+      { value: "library:def", label: "(no name)", group: "Library" },
+    ]);
+  });
+
+  it("turns a choice into the source the backend reads", () => {
+    expect(sourceOf("current")).toEqual({ kind: "current" });
+    expect(sourceOf("user:2-7")).toEqual({ kind: "user", bank: 2, number: 7 });
+    expect(sourceOf("library:a:b")).toEqual({ kind: "library", id: "a:b" });
   });
 });
 

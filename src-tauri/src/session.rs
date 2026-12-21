@@ -346,6 +346,8 @@ enum Command {
     ReadTemporary(Sender<Result<Patch, PatchError>>),
     Audition(Patch, Sender<Result<(), PatchError>>),
     Step(Change, Sender<Result<Step, PatchError>>),
+    /// The mirror's temporary patch, answered at once.
+    Mirror(Sender<Option<Patch>>),
     ReadUser(BTreeSet<UserPatch>, Sender<BackupProgress>),
     Restore(BTreeMap<UserPatch, Patch>, Pace, Sender<RestoreProgress>),
 }
@@ -463,6 +465,16 @@ impl Session {
     ) -> Receiver<Result<Step, PatchError>> {
         let (reply, answer) = mpsc::channel();
         self.send(Command::Step(Box::new(change), reply));
+        answer
+    }
+
+    /// The temporary patch as the panel shows it: as last read, with the
+    /// editor's writes, also those still queued, and the changes the synth
+    /// reported. It answers at once, without a message to the synth; `None`
+    /// while the patch is not known.
+    pub fn mirror(&self) -> Receiver<Option<Patch>> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Command::Mirror(reply));
         answer
     }
 
@@ -651,6 +663,7 @@ impl Live {
             match commands.try_recv() {
                 Ok(Command::Set(write)) => self.queue(write),
                 Ok(Command::Name(name)) => self.queue_name(&name),
+                Ok(Command::Mirror(reply)) => self.answer_mirror(&reply),
                 Ok(job) => self.jobs.push_back(job),
                 Err(TryRecvError::Empty) => return true,
                 Err(TryRecvError::Disconnected) => return false,
@@ -705,6 +718,7 @@ impl Live {
                 return self.audition(&patch, commands, report, &reply);
             }
             Command::Step(change, reply) => return self.step(change, commands, report, &reply),
+            Command::Mirror(reply) => self.answer_mirror(&reply),
             Command::ReadUser(slots, reply) => return self.read_user(&slots, commands, &reply),
             Command::Restore(patches, pace, reply) => {
                 return self.restore(&patches, pace, commands, &reply);
@@ -774,6 +788,10 @@ impl Live {
         };
         let _gone = reply.send(held.map(|()| Step { before, after }));
         Ok(true)
+    }
+
+    fn answer_mirror(&self, reply: &Sender<Option<Patch>>) {
+        let _gone = reply.send(self.patch_known.then(|| self.mirror.patch.clone()));
     }
 
     /// Reads the chosen user patches. Returns `false` if the session was
@@ -1817,6 +1835,17 @@ mod tests {
         // The panel follows, and hears that it was a step.
         assert!(stepped_values(&events).contains(&upper("filter_cutoff", 99)));
         assert_eq!(patch_info(&events).name, "Start");
+    }
+
+    #[test]
+    fn gives_the_patch_the_panel_shows_with_the_writes_still_queued() {
+        let handle = EmulatorHandle::default();
+        let (session, _events) = start_settled(&handle);
+        let cutoff = tone_param("filter_cutoff");
+        assert!(session.set(Block::Upper, cutoff, 55));
+        let mirror = session.mirror();
+        let patch = mirror.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert_eq!(patch.unwrap().get(UPPER, cutoff), Some(55));
     }
 
     #[test]

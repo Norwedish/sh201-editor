@@ -92,12 +92,47 @@ describe("The randomizer against the emulator", () => {
       amount.value = "5";
       amount.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    await waitFor(async () => (await $("#random-dialog output").getText()) === "5 %", "the amount never showed 5 %");
+    await waitFor(async () => (await $("#random-amount-shown").getText()) === "5 %", "the amount never showed 5 %");
     await (await $("#random-vary")).click();
     await waitForShown("lower.filter_cutoff", (value) => value > 0, "the panel never showed the variation");
     expect(await shown("upper.filter_cutoff")).toBe(0);
     await waitFor(async () => (await $("#random-steps").getText()) === "1 step to undo", "Vary was no step");
     await (await $("#random-undo")).click();
     await waitForShown("lower.filter_cutoff", (value) => value === 0, "Undo never took the variation back");
+  });
+
+  it("morphs from the current patch to a library patch, one step when let go", async () => {
+    // B: a random patch, kept in the library; then back to the current one.
+    await (await $("#random-patch")).click();
+    await waitForShown("lower.filter_cutoff", (value) => value > 0, "the random patch never showed");
+    const target = await shown("lower.filter_cutoff");
+    const saved = await invoke("library_save_current");
+    const id = saved.added[0].id;
+    await (await $("#random-undo")).click();
+    await waitForShown("lower.filter_cutoff", (value) => value === 0, "Undo never came back");
+    // The lists of A and B are filled when the window opens.
+    await (await $("#random-dialog button[data-default]")).click();
+    await (await $("#random-button")).click();
+    await waitFor(() => $("#random-dialog").isDisplayed(), "the RANDOM window never opened again");
+    expect(await (await $("#morph-position")).isEnabled()).toBe(false);
+    await (await $("#morph-a")).selectByAttribute("value", "current");
+    await (await $("#morph-b")).selectByAttribute("value", `library:${id}`);
+    await (await $("#morph-load")).click();
+    await waitFor(() => $("#morph-position").isEnabled(), "A and B were never loaded");
+    const steps = await (await $("#random-steps")).getText();
+
+    await browser.execute(() => {
+      const slider = document.querySelector("#morph-position");
+      for (const value of ["50", "100"]) {
+        slider.value = value;
+        slider.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      slider.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await waitForShown("lower.filter_cutoff", (value) => value === target, "the panel never followed the morph");
+    await waitFor(async () => (await $("#random-steps").getText()) !== steps, "letting go made no step");
+    await browser.saveScreenshot("e2e/screenshots/randomizer-morph.png");
+    await (await $("#random-undo")).click();
+    await waitForShown("lower.filter_cutoff", (value) => value === 0, "Undo never took the morph back");
   });
 });

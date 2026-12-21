@@ -50,6 +50,9 @@ const MIDI_PREFIX: &str = "midi:";
 /// patch, writes 22 blocks 40 ms apart and reads the slot back. Listening
 /// to a patch and reading the temporary patch do less.
 const STORE_TIMEOUT: Duration = Duration::from_secs(20);
+/// The longest the session may take to give its mirror of the patch, which
+/// it answers without the synth.
+const MIRROR_TIMEOUT: Duration = Duration::from_secs(1);
 /// The longest the name of a user patch may take to read.
 const NAME_TIMEOUT: Duration = Duration::from_secs(3);
 /// The longest one step of a backup or a restore may take: reading a patch,
@@ -155,6 +158,45 @@ pub enum PatchUpdate {
     /// The patch was read back after a randomizer's step: every value. The
     /// patch counts as changed.
     Stepped { values: Vec<ParamValue> },
+}
+
+/// Where A or B of a morph comes from.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum MorphSource {
+    /// The temporary patch, as the synth holds it.
+    Current,
+    /// A patch of the library.
+    Library { id: String },
+    /// A user slot, read from the synth: bank 0–3 for A–D, number 1–8.
+    User { bank: u8, number: u8 },
+}
+
+/// The names of a morph's A and B, for the window.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MorphNames {
+    pub a: String,
+    pub b: String,
+}
+
+/// A morph between two patches. A move of the slider starts a segment from
+/// the patch the panel shows; letting go makes it one step.
+struct Morph {
+    a: Patch,
+    b: Patch,
+    segment: Option<Segment>,
+}
+
+struct Segment {
+    /// The patch when the slider started to move: the step's patch before.
+    start: Patch,
+    /// The patch at the slider's last position, as sent.
+    last: Patch,
 }
 
 /// A section of the panel that the randomizer can lock.
@@ -338,6 +380,8 @@ struct PatchBoard {
     played: AtomicBool,
     /// The randomizer's steps since the patch was read.
     history: Mutex<History<Step>>,
+    /// The morph's A and B, once loaded.
+    morph: Mutex<Option<Morph>>,
     publish: Box<dyn Fn(&PatchUpdate) + Send + Sync>,
 }
 
@@ -398,11 +442,25 @@ impl PatchBoard {
         *lock(&self.info) = None;
         self.forget_changes();
         self.forget_steps();
+        self.forget_morph();
     }
 
-    /// Empties the randomizer's history.
+    /// Empties the randomizer's history. A morph's move then starts again
+    /// from the patch the panel shows.
     fn forget_steps(&self) {
         lock(&self.history).clear();
+        if let Some(morph) = lock(&self.morph).as_mut() {
+            morph.segment = None;
+        }
+    }
+
+    /// Forgets the morph's A and B.
+    fn forget_morph(&self) {
+        *lock(&self.morph) = None;
+    }
+
+    fn morphing(&self) -> MutexGuard<'_, Option<Morph>> {
+        lock(&self.morph)
     }
 
     fn steps(&self) -> MutexGuard<'_, History<Step>> {
@@ -518,6 +576,7 @@ impl Connection {
                 edited: AtomicBool::new(false),
                 played: AtomicBool::new(false),
                 history: Mutex::new(History::default()),
+                morph: Mutex::new(None),
                 publish: Box::new(publish_patch),
             }),
             stepping: Mutex::new(()),
@@ -613,6 +672,7 @@ impl Connection {
             previous.session.stop();
         }
         self.patch.forget_steps();
+        self.patch.forget_morph();
         self.board.set(Status::Disconnected)
     }
 
@@ -631,6 +691,7 @@ impl Connection {
             Some(previous) => {
                 previous.session.stop();
                 self.patch.forget_steps();
+                self.patch.forget_morph();
                 self.board.set(Status::Disconnected);
                 true
             }
@@ -910,6 +971,130 @@ impl Connection {
         self.patch.steps().view()
     }
 
+    /// Loads a morph's A and B: the temporary patch, a patch of the library
+    /// in `library`, or a user slot read from the synth. Gives their names.
+    pub fn morph_begin(
+        &self,
+        a: &MorphSource,
+        b: &MorphSource,
+        library: &Path,
+    ) -> Result<MorphNames, String> {
+        let a = self.morph_source(a, library)?;
+        let b = self.morph_source(b, library)?;
+        let names = MorphNames {
+            a: a.name(),
+            b: b.name(),
+        };
+        *self.patch.morphing() = Some(Morph {
+            a,
+            b,
+            segment: None,
+        });
+        Ok(names)
+    }
+
+    fn morph_source(&self, source: &MorphSource, library: &Path) -> Result<Patch, String> {
+        match source {
+            MorphSource::Current => self.read_current(),
+            MorphSource::Library { id } => library::load(library, id),
+            MorphSource::User { bank, number } => {
+                let slot = user_slot(*bank, *number)?;
+                let progress = self.with_session(|session| session.read_user([slot].into()))?;
+                follow(&progress, |_, _| {})?
+                    .remove(&slot)
+                    .ok_or_else(|| "the user slot was not read".to_string())
+            }
+        }
+    }
+
+    /// Moves the morph's slider to `position` (0–100 %), with the sections
+    /// in `locked` kept. Only the parameters that change since the last
+    /// position go out, through the paced write queue, as a knob's do; the
+    /// panel hears of them. The first move starts from the patch the panel
+    /// shows. It never waits for the synth, because the frontend calls it on
+    /// the main thread while the slider is dragged.
+    pub fn morph_to(&self, position: u8, locked: &[String]) -> Result<(), String> {
+        if position > 100 {
+            return Err(format!("the position must be 0 to 100 %, not {position}"));
+        }
+        let locks = locks(locked)?;
+        let starting = self
+            .patch
+            .morphing()
+            .as_ref()
+            .ok_or("choose A and B first")?
+            .segment
+            .is_none();
+        // Asked without the morph's lock, which a read of the patch takes.
+        let mirror = if starting {
+            let answer = self.with_session(Session::mirror)?;
+            let mirror = answer.recv_timeout(MIRROR_TIMEOUT).ok().flatten();
+            Some(mirror.ok_or("the patch is not known yet")?)
+        } else {
+            None
+        };
+        let (changed, name) = {
+            let mut morphing = self.patch.morphing();
+            let morph = morphing.as_mut().ok_or("choose A and B first")?;
+            if morph.segment.is_none() {
+                // The patch was read again meanwhile: the next move starts.
+                let start = mirror.ok_or("the patch changed; move the slider again")?;
+                morph.segment = Some(Segment {
+                    last: start.clone(),
+                    start,
+                });
+            }
+            let segment = morph
+                .segment
+                .as_mut()
+                .ok_or("the patch changed; move the slider again")?;
+            let next = random::morph(&segment.start, &morph.a, &morph.b, &locks, position);
+            let changed = differences(&segment.last, &next);
+            let name = (next.name() != segment.last.name()).then(|| next.name());
+            for value in &changed {
+                if let Some(param) = params::lookup(value.block, value.param) {
+                    self.with_session(|session| session.set(value.block, param, value.value))?;
+                }
+            }
+            if let Some(name) = &name {
+                self.with_session(|session| session.set_name(name))?;
+            }
+            segment.last = next;
+            (changed, name)
+        };
+        if let Some(name) = name {
+            self.patch.rename(&name);
+        }
+        if !changed.is_empty() {
+            self.patch.publish(PatchUpdate::Changed { values: changed });
+        }
+        Ok(())
+    }
+
+    /// The slider was let go: the morph since it started to move becomes
+    /// one step, once the queued writes have gone out and the patch is read
+    /// back. Without a move, nothing happens.
+    pub fn morph_end(&self) -> Result<HistoryView, String> {
+        let _turn = lock(&self.stepping);
+        let start = self
+            .patch
+            .morphing()
+            .as_mut()
+            .and_then(|morph| morph.segment.take())
+            .map(|segment| segment.start);
+        let Some(start) = start else {
+            return Ok(self.random_history());
+        };
+        // Records what the synth holds, knobs turned meanwhile included.
+        let step = self.write_step(Patch::clone)?;
+        let mut steps = self.patch.steps();
+        steps.push(Step {
+            before: start,
+            after: step.after,
+        });
+        Ok(steps.view())
+    }
+
     /// Makes a step and records it.
     fn new_step(
         &self,
@@ -1131,6 +1316,24 @@ fn locks(locked: &[String]) -> Result<random::Locks, String> {
         Some(unknown) => Err(format!("there is no section {unknown:?}")),
         None => Ok(random::Locks::new(locked.iter().cloned())),
     }
+}
+
+/// The values of the randomizer's sections that differ from `before` in
+/// `after`.
+fn differences(before: &Patch, after: &Patch) -> Vec<ParamValue> {
+    random::sections()
+        .into_iter()
+        .flat_map(|section| section.params)
+        .filter_map(|(block, param)| {
+            let value = after.get(block, param)?;
+            (before.get(block, param) != Some(value)).then_some(())?;
+            Block::of(block).map(|block| ParamValue {
+                block,
+                param: param.id,
+                value,
+            })
+        })
+        .collect()
 }
 
 /// A new seed for each random step, from the clock.
@@ -1507,6 +1710,37 @@ pub async fn vary_patch(
         connection.vary_patch(&locked, amount, seed())
     })
     .await?
+}
+
+/// Loads the morph's A and B, and gives their names. A user slot is read
+/// from the synth first.
+#[tauri::command]
+pub async fn morph_begin(
+    app: AppHandle,
+    a: MorphSource,
+    b: MorphSource,
+) -> Result<MorphNames, String> {
+    let folder = library_folder(&app)?;
+    blocking(app, move |connection| {
+        connection.morph_begin(&a, &b, &folder)
+    })
+    .await?
+}
+
+/// The morph's slider moved. Called for every step of a drag.
+#[tauri::command]
+pub fn morph_to(
+    connection: State<'_, Connection>,
+    position: u8,
+    locked: Vec<String>,
+) -> Result<(), String> {
+    connection.morph_to(position, &locked)
+}
+
+/// The morph's slider was let go: one step for Undo.
+#[tauri::command]
+pub async fn morph_end(app: AppHandle) -> Result<HistoryView, String> {
+    blocking(app, Connection::morph_end).await?
 }
 
 /// RANDOM's Undo.
@@ -1932,6 +2166,100 @@ mod tests {
         assert_eq!(temporary(&connection), before);
         assert!(connection.vary_patch(&locks, 0, 1).is_err());
         assert!(connection.vary_patch(&locks, 101, 1).is_err());
+    }
+
+    /// Waits up to `seconds` for `condition`: the morph's writes go out one
+    /// parameter at a time, 20 ms apart.
+    fn wait_long(seconds: u64, condition: impl Fn() -> bool) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(seconds);
+        while !condition() {
+            assert!(std::time::Instant::now() < deadline, "never happened");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Adds a patch to a library folder and gives its id.
+    fn in_library(folder: &Path, patch: &Patch) -> String {
+        let new = library::NewPatch {
+            patch: patch.clone(),
+            source: "test".to_string(),
+            tags: Vec::new(),
+        };
+        library::add(folder, vec![new], now()).unwrap().added[0]
+            .id
+            .clone()
+    }
+
+    const CUTOFF: &str = "filter_cutoff";
+
+    fn upper_cutoff() -> &'static Param {
+        params::lookup(Block::Upper, CUTOFF).unwrap()
+    }
+
+    const UPPER: sh201_core::map::PatchBlock =
+        sh201_core::map::PatchBlock::Tone(sh201_core::map::Tone::Upper);
+
+    #[test]
+    fn morphs_from_a_user_slot_to_a_library_patch_in_one_step() {
+        let (connection, _patches) = random_connection();
+        let folder = library_scratch("morph");
+        let start = temporary(&connection);
+        let none = random::Locks::new([]);
+        let mut a = random::random_patch(&start, &none, &mut Rng::new(21));
+        a.set_name("Slot Five").unwrap();
+        connection
+            .emulator
+            .set_patch(PatchSlot::User(user_slot(0, 5).unwrap()), a.clone());
+        let b = random::random_patch(&start, &none, &mut Rng::new(22));
+        let id = in_library(&folder, &b);
+        assert!(
+            connection.morph_to(50, &no_locks()).is_err(),
+            "A and B first"
+        );
+        let names = connection
+            .morph_begin(
+                &MorphSource::User { bank: 0, number: 5 },
+                &MorphSource::Library { id },
+                &folder,
+            )
+            .unwrap();
+        assert_eq!(names.a, "Slot Five");
+        // Letting go without a move is no step.
+        assert_eq!(connection.morph_end(), Ok(HistoryView::default()));
+        connection.morph_to(30, &no_locks()).unwrap();
+        connection.morph_to(100, &no_locks()).unwrap();
+        let expected = random::morph(&start, &a, &b, &none, 100);
+        wait_long(15, || temporary(&connection) == expected);
+        assert_eq!(connection.morph_end(), Ok(HistoryView { undo: 1, redo: 0 }));
+        assert_eq!(temporary(&connection), expected);
+        assert!(connection.patch_edited());
+        let cutoff = b.get(UPPER, upper_cutoff()).unwrap();
+        assert!(connection.patch_values().contains(&upper(CUTOFF, cutoff)));
+        connection.random_undo().unwrap();
+        assert_eq!(temporary(&connection), start);
+    }
+
+    #[test]
+    fn the_slider_sends_only_the_parameters_that_change() {
+        let (connection, _patches) = random_connection();
+        let folder = library_scratch("morph-one");
+        let start = temporary(&connection);
+        let mut b = start.clone();
+        b.set(UPPER, upper_cutoff(), 90).unwrap();
+        let id = in_library(&folder, &b);
+        connection
+            .morph_begin(&MorphSource::Current, &MorphSource::Library { id }, &folder)
+            .unwrap();
+        let sent = connection.emulator.received();
+        connection.morph_to(50, &no_locks()).unwrap();
+        wait_until(|| connection.emulator_value(Block::Upper, CUTOFF) == Some(45));
+        assert_eq!(connection.emulator.received() - sent, 1, "one DT1");
+        // The panel follows.
+        assert!(connection.patch_values().contains(&upper(CUTOFF, 45)));
+        connection.morph_to(50, &no_locks()).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(connection.emulator.received() - sent, 1, "nothing new");
+        assert!(connection.morph_to(101, &no_locks()).is_err());
     }
 
     #[test]
