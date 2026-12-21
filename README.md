@@ -6,7 +6,7 @@ Roland's original editor (last supported on Windows XP/2000 and Mac OS 10.6) and
 
 ![The whole SH-201 Editor, connected to the SH-201 over USB, with its parts below each other: the top bar; PATCH, with the name, the patch choice, WRITE and the keyboard; PATCH SETTINGS, with the effects, EXT IN, the arpeggio and the controllers; the UPPER and LOWER tones, each with its oscillators, pitch envelope, mix, filter, amp, voice and LFOs; and SYSTEM.](docs/images/editor.png)
 
-> **Status: V1 is released** as [version 0.1.0](https://github.com/Norwedish/sh201-editor/releases/tag/v0.1.0). It was tested on a real SH-201 on Windows 11 and on Linux. Not tested on hardware yet: a MIDI interface instead of USB, and the AppImage.
+> **Status: V1 is released** as [version 0.1.0](https://github.com/Norwedish/sh201-editor/releases/tag/v0.1.0). It was tested on a real SH-201 on Windows 11 and on Linux. Not tested on hardware yet: a MIDI interface instead of USB, and the AppImage. V2's randomizer is done on `main` and tested on a real SH-201, but not released yet.
 
 ## Getting started
 
@@ -21,7 +21,8 @@ Download the editor from the [releases page](https://github.com/Norwedish/sh201-
 - Choose patches on the synth and store edited ones in a user slot.
 - Back up and restore all 32 user patches.
 - Manage a patch library (`.syx` and JSON import/export).
-- Later: randomizer, arpeggio pattern editor, USB audio on Windows (an audio bridge in the editor, then ASIO), and a plugin.
+- Find new sounds with the randomizer: a random patch, a variation of the current one, or a morph between two patches, with locks per panel section and Undo.
+- Later: arpeggio pattern editor, USB audio on Windows (an audio bridge in the editor, then ASIO), and a plugin.
 
 ## The driver question
 
@@ -53,8 +54,8 @@ Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN 
 | Path | Contents |
 |---|---|
 | `crates/` | Rust crates: `sh201-core` (protocol core, parameter tables, patch model, `.syx`), `sh201-emulator` (a software SH-201 for tests), `midi-transport` (the `MidiTransport` trait, a loopback for tests and the `midir` backend), `usb-transport` (the USB-MIDI packet codec and the USB-MIDI transport over WinUSB with `nusb`), `win-pnp` (the SH-201's device nodes through Windows' PnP API, also without a driver, the WinUSB installation, and starting the setup helper through a UAC prompt; the only crate with unsafe code) and `usb-setup` (`sh201-usb-setup.exe`, the WinUSB setup helper with its undo) |
-| `src-tauri/` | The Tauri app (Rust side): the connection session, live editing, choosing and writing patches, backup and restore, the patch library, the USB setup, and the Windows installer's hooks |
-| `src/`, `index.html`, `prototype/` | The frontend (Svelte 5): the front panel with every parameter, the top bar with the connection, LIBRARY, BACKUP and SETTINGS, and the knob prototype of Task 18 |
+| `src-tauri/` | The Tauri app (Rust side): the connection session, live editing, choosing and writing patches, backup and restore, the patch library, the randomizer's steps and history, the USB setup, and the Windows installer's hooks |
+| `src/`, `index.html`, `prototype/` | The frontend (Svelte 5): the front panel with every parameter, the top bar with the connection, LIBRARY, BACKUP, RANDOM and SETTINGS, and the knob prototype of Task 18 |
 | `e2e/` | The WebdriverIO smoke test, and the script that makes the pictures of the guides |
 | `spec/` | V1 specification and capability map |
 | `tasks/` | Implementation plan and task list |

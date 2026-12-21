@@ -457,8 +457,8 @@ impl Session {
     /// that differ are written, at the store's pace; then the temporary
     /// patch is read back and reported as [`SessionEvent::Stepped`]. The
     /// answer has the patches before and after, or says that the synth does
-    /// not hold what was written. HW-UNVERIFIED: whether the SH-201 takes
-    /// whole blocks written to the temporary patch (spec, Open Question 1).
+    /// not hold what was written. The SH-201 takes these blocks and plays
+    /// them (the owner's check of 2026-12-21, `docs/hardware-findings.md`).
     pub fn step(
         &self,
         change: impl FnOnce(&Patch) -> Patch + Send + 'static,

@@ -133,12 +133,13 @@ As in V1, plus:
 
 ## Success criteria
 
-- [ ] All four ways work against the emulator, from the RANDOM window: random patch, variation with an amount, morph between each kind of source, and locks per panel section.
-- [ ] The unit tests above pass, including the usable bounds over 10,000 seeds.
-- [ ] Undo and Redo go back and forward through at least 50 steps, and the panel follows.
-- [ ] Nothing outside the temporary patch is written, and the name, the system settings and the arpeggio patterns never change (tests).
-- [ ] The smoke test passes in CI.
-- [ ] The owner's check on the hardware: see Open Question 1.
+Met on 2026-12-21:
+- [x] All four ways work against the emulator, from the RANDOM window: random patch, variation with an amount, morph between each kind of source, and locks per panel section.
+- [x] The unit tests above pass, including the usable bounds over 10,000 seeds. The amount runs from 1 %, so there is no variation of 0 %; at 1 % a value moves by one step at most.
+- [x] Undo and Redo go back and forward through at least 50 steps, and the panel follows.
+- [x] Nothing outside the temporary patch is written, and the name, the system settings and the arpeggio patterns never change (tests). The morph is the one exception the spec makes: its result takes A's name.
+- [x] The smoke test passes in CI.
+- [x] The owner's check on the hardware: see Open Question 1.
 
 ## Out of scope (deferred)
 
@@ -154,5 +155,6 @@ As in V1, plus:
 1. **Writing to the temporary patch on the hardware:** whether the SH-201 takes whole blocks written to the temporary patch and plays them is HW-UNVERIFIED. It is the same question as V1's Listen, which was never tried. Block writes to user slots (the restores) and to System Common were verified, and so were single-parameter DT1s to the temporary patch.
    - **The owner's choice (2026-12-21):** one short check on the SH-201 once the randomizer works against the emulator: a random patch, Undo, and a morph, while listening. It writes only to the temporary patch.
    - **Fallback, if blocks do not work:** single-parameter DT1s, which were verified. A full random patch would then take about 3 s at 20 ms per write.
+   - **Answered on 2026-12-21:** the SH-201 takes the blocks and plays them; random patch, Undo, Redo, Vary and the morph all worked on the hardware, so the fallback is not needed (`docs/hardware-findings.md`).
 
 Answered on 2026-12-21: the locks' defaults (see "Sections") and how the usable bounds are set (see "Usable bounds").

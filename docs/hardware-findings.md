@@ -400,3 +400,17 @@ The owner accepted these without trying them on the hardware. Their `HW-UNVERIFI
 - **The lower tone's** KEY FOLLOW, PITCH and DETUNE CCs, and OSC 2's and the lower tone's CC steps.
 - **Write gaps** below 20 ms over WinUSB, and the SH-201's receive limit.
 - **DIN MIDI** on hardware.
+
+## 2026-12-21: The randomizer on the SH-201 (Task 35)
+
+**Setup:** the owner's Windows 11 PC, the SH-201 over WinUSB, and the release build at `aaf3687`, without the emulator. The owner chose a patch on the synth, then used the RANDOM window while playing. Only the temporary patch was written.
+
+**What was tried:** Random patch several times, Undo and Redo, Vary at 20 and 60 %, and a morph from the current patch to a user slot, dragged slowly while a note was held, then let go.
+
+**Result:** "alles werkte zoals het moest": everything worked as it should.
+- **Block writes:** the SH-201 takes whole blocks written to its temporary patch and plays them. The steps wrote Common, the tones, Delay, Reverb and Arpeggio Common at 40 ms, and no read-back reported a difference. This answers Open Question 1 of `spec/SPEC-randomizer.md`, so the single-parameter fallback is not needed.
+- **Undo and Redo:** they brought the earlier and the later sounds back.
+- **The morph:** the sound followed the slider, through single DT1s 20 ms apart, and letting go made a step without an error. The owner: "het mengde goed wanneer ik dat wilde".
+- **The usable bounds:** the owner is content with the first proposal ("de random stand is prima voor wat het moet doen"), so `random::BOUNDS` stays as it is.
+
+**Still HW-UNVERIFIED:** the 16 arpeggio pattern blocks written to the temporary patch, which Listen writes and the randomizer never does. Listen's marker in `docs/design/library.md` now covers only those.

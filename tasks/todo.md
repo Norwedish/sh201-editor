@@ -1006,12 +1006,14 @@ Spec: `spec/SPEC-randomizer.md`, approved on 2026-12-21. Plan: `tasks/plan.md`, 
 ### Task 35: The owner's check on the SH-201, and tuning the bounds
 **Description:** With a Windows build, the owner makes random patches, varies them, undoes and morphs, while listening (spec, Open Question 1). It writes only to the temporary patch. Then the bounds are adjusted where the owner finds them too strict or too loose.
 
+**Status:** done (2026-12-21). The owner: "alles werkte zoals het moest, het mengde goed wanneer ik dat wilde de random stand is prima voor wat het moet doen."
+
 **Acceptance criteria:**
-- [ ] The SH-201 plays the random patches and the read-back matches, or the fallback to single-parameter DT1s is built.
-- [ ] The owner is content with the bounds, or the changes they asked for are made.
+- [x] The SH-201 plays the random patches and the read-back matches, or the fallback to single-parameter DT1s is built. It plays them; no fallback is needed.
+- [x] The owner is content with the bounds, or the changes they asked for are made. Content; the bounds stay.
 
 **Verification:**
-- [ ] The results in `docs/hardware-findings.md`; the HW-UNVERIFIED marker about blocks to the temporary patch goes or stays accordingly.
+- [x] The results in `docs/hardware-findings.md`; the HW-UNVERIFIED marker about blocks to the temporary patch goes or stays accordingly. It went from `Session::step`. Listen's marker in `docs/design/library.md` now covers only the 16 pattern blocks.
 
 **Dependencies:** Checkpoint F2
 **Files:** `docs/hardware-findings.md`, `crates/sh201-core/src/random.rs`, `docs/design/library.md`

@@ -136,7 +136,7 @@ A RANDOM window makes a random patch, varies the current one, or morphs between 
 #### Checkpoint F2
 - [x] All four ways work against the emulator, and CI is green.
 
-- [ ] Task 35: The owner's check on the SH-201, and tuning the bounds
+- [x] Task 35: The owner's check on the SH-201, and tuning the bounds
 
 #### Checkpoint F: Randomizer complete
 - [ ] Every success criterion of `spec/SPEC-randomizer.md` is met, and the owner approves the release.
