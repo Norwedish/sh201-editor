@@ -1049,15 +1049,22 @@ Spec: `spec/SPEC-arp-seq-editor.md`, approved on 2026-12-21. Plan: `tasks/plan.m
 ### Task 37: Core: the grid and its tools
 **Description:** `crates/sh201-core/src/pattern.rs`: a `Grid` of 16 rows (Original Note and 32 cells) and End Step, read from and written into a `Patch`. Pure functions: clear, shift left and right (wrapping within steps 1–32), the four starting patterns, the random pattern (density, pitches, seed), whether a cell may be a Tie, the note an OFF row gets when a cell in it is turned on, and the room an Original Note has between the rows in use below and above it.
 
+**Status:** done (2026-12-21).
+- **Octave bass:** Note 2 gets C5, an octave above Note 1, instead of E4; the spec now says so.
+- **Empty** turns every row OFF; Clear keeps the Original Notes.
+- **Shift** keeps a Tie after its note, also when that brings it round to Step 1, so that left then right gives the grid back.
+- **Ties in a random pattern** only take the place of a Rest after an On, so the share of On cells stays the density asked for.
+- **A value above 128,** which the SH-201 does not send, reads as Rest or OFF.
+
 **Acceptance criteria:**
-- [ ] Clear gives every cell Rest and keeps the Original Notes and End Step. Shifting left then right gives the grid back.
-- [ ] Each starting pattern gives the grid in the spec: its cells, its Original Notes (C4, E4, G4, C5, the rest OFF) and its End Step; Empty keeps End Step.
-- [ ] A random pattern with a fixed seed is the same each time, stays within End Step and the chosen rows, has no Tie after a Rest, has velocities of 40–127, and over 1,000 seeds its share of On cells is within 5 points of the density asked for.
-- [ ] A cell may be a Tie only after an On or a Tie in the same row; an OFF row's first note is a semitone above the row in use below it, or C4.
-- [ ] Writing a grid into a patch changes only the pattern blocks and End Step.
+- [x] Clear gives every cell Rest and keeps the Original Notes and End Step. Shifting left then right gives the grid back.
+- [x] Each starting pattern gives the grid in the spec: its cells, its Original Notes (C4, E4, G4, C5, the rest OFF; C4 and C5 for octave bass) and its End Step; Empty keeps End Step.
+- [x] A random pattern with a fixed seed is the same each time, stays within End Step and the chosen rows, has no Tie after a Rest, has velocities of 40–127, and over 1,000 seeds its share of On cells is within 5 points of the density asked for.
+- [x] A cell may be a Tie only after an On or a Tie in the same row; an OFF row's first note is a semitone above the row in use below it, or C4.
+- [x] Writing a grid into a patch changes only the pattern blocks and End Step.
 
 **Verification:**
-- [ ] `cargo test -p sh201-core pattern`.
+- [x] `cargo test -p sh201-core pattern`: 14 new tests; the workspace has 398.
 
 **Dependencies:** Task 36
 **Files:** `crates/sh201-core/src/pattern.rs`, `crates/sh201-core/src/lib.rs`

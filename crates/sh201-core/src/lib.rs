@@ -9,6 +9,7 @@ pub mod cc;
 pub mod map;
 pub mod params;
 pub mod patch;
+pub mod pattern;
 pub mod program;
 pub mod random;
 pub mod sysex;

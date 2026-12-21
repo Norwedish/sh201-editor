@@ -84,8 +84,8 @@ Note 1 is the lowest row of the grid and Note 16 the highest, as in the manual's
 Each one replaces the whole grid and is one step for Undo. Each also sets End Step to its length, so it plays as drawn. The rows it uses get the Original Notes C4, E4, G4 and C5 for Notes 1 to 4, and the other rows OFF. Velocities are 100, with the first step of each beat at 120:
 - **Up and down:** Notes 1, 2, 3, 4, 3, 2 in turn, one step each: 6 steps.
 - **Chord stabs:** Notes 1 to 4 together on steps 1 and 5, each On then Tie, with Rest between: 8 steps.
-- **Octave bass:** Note 1 on odd steps and Note 2 on even steps: 8 steps.
-- **Empty:** every cell Rest. End Step stays as it is.
+- **Octave bass:** Note 1 on odd steps and Note 2 on even steps: 8 steps. Note 2 gets C5 instead of E4, an octave above Note 1 (changed during Task 37).
+- **Empty:** every cell Rest and every row OFF. End Step stays as it is. Clear, by contrast, keeps the Original Notes.
 
 ### Random pattern
 
