@@ -139,7 +139,7 @@ A RANDOM window makes a random patch, varies the current one, or morphs between 
 - [x] Task 35: The owner's check on the SH-201, and tuning the bounds
 
 #### Checkpoint F: Randomizer complete
-- [ ] Every success criterion of `spec/SPEC-randomizer.md` is met, and the owner approves the release.
+- [x] Every success criterion of `spec/SPEC-randomizer.md` is met, and the owner approves the release. Done on 2026-12-21; the release waits until V2 is complete (the owner's choice).
 
 ### Risks and mitigations
 

@@ -1020,4 +1020,4 @@ Spec: `spec/SPEC-randomizer.md`, approved on 2026-12-21. Plan: `tasks/plan.md`, 
 **Scope:** S
 
 ### Checkpoint F: Randomizer complete
-- [ ] Every success criterion of `spec/SPEC-randomizer.md` is met, CI is green, and the owner approves the release.
+- [x] Every success criterion of `spec/SPEC-randomizer.md` is met, CI is green, and the owner approves the release. Done on 2026-12-21. The owner chose to release the randomizer together with the arpeggio pattern editor, once V2 is complete, so there is no release yet.
