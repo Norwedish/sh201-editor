@@ -873,3 +873,122 @@ The setup and the undo themselves were tested with the owner in hardware session
 - [x] The e2e flake of 2026-12-19 is found, or has not come back. It has not come back: after the two failures, nine full local runs in a row passed (four that day, then five more before V1 was closed), and CI never had it. If it does come back, the screenshot and the page's state show what happened. Two of six full local runs failed, each time in a different test: six front panel tests once, and once the click on **Use a MIDI interface instead** showed no message. Neither failure came back when the spec ran alone, not even under full CPU load. A failed test now leaves `e2e/screenshots/failed-<test>.png` and the page's state in the log. A wait in `stage()` until the top bar stops moving was tried and left out, because nothing showed that it helped (the owner's choice).
 - [x] Code signing (spec, Open Question 10): after Task 28 and before the first tag, the options are researched and the owner decides (the owner's choice of 2026-12-18). Done on 2026-12-19 (`docs/design/code-signing.md`): V1 ships unsigned, with `SHA256SUMS` and build attestations in the release workflow.
 - [x] ~~After the first release: apply to SignPath Foundation for free code signing.~~ Dropped by the owner on 2026-12-19: the releases stay unsigned, with checksums and build attestations. SignPath stays the first option if users ask for signing (`docs/design/code-signing.md`).
+
+---
+
+## Phase 6: Randomizer (V2)
+
+Spec: `spec/SPEC-randomizer.md`, approved on 2026-12-21. Plan: `tasks/plan.md`, "V2: Randomizer".
+
+### Task 29: Core: the generator, the sections and a random patch
+**Description:** `crates/sh201-core/src/random.rs`: a seeded SplitMix64 generator; the 27 sections of the panel, each with its parameters and a default lock (Keyboard, Arpeggio and Controllers locked); the usable bounds as one table; and `random_patch(patch, locks, rng)`, which gives every parameter of an unlocked section a random value within its bounds.
+
+**Acceptance criteria:**
+- [ ] Every parameter of the patch except the name belongs to exactly one section; the arpeggio patterns belong to none.
+- [ ] Over 10,000 seeds: every value is in its parameter's range and within its bound, and locked sections, the name and the patterns are unchanged.
+- [ ] The same seed gives the same patch.
+
+**Verification:**
+- [ ] `cargo test -p sh201-core random`
+
+**Dependencies:** none
+**Files:** `crates/sh201-core/src/random.rs`, `crates/sh201-core/src/lib.rs`
+**Scope:** M
+
+### Task 30: Backend: a random patch to the temporary patch, with Undo and Redo
+**Description:** A session command that writes only the blocks differing from the mirror to the temporary patch, at the store's pace, and reads it back; the patch stays EDITED. In `commands.rs`: the history of (before, after), at most 50 steps, cleared by choosing a patch, WRITE, a restore, Listen and disconnecting; the commands `random_sections`, `random_patch`, `random_undo` and `random_redo`.
+
+**Acceptance criteria:**
+- [ ] Against the emulator, a random patch writes only the changed blocks, and the emulator's temporary patch equals the result afterwards.
+- [ ] Undo and Redo restore the patches before and after a step, through 50 steps.
+- [ ] Each of the clearing actions empties the history. A read-back that differs is reported as an error, not as success.
+
+**Verification:**
+- [ ] `cargo test -p sh201-editor` (session and command tests against the emulator)
+
+**Dependencies:** Task 29
+**Files:** `src-tauri/src/session.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/lib.rs`
+**Scope:** M
+
+### Task 31: The RANDOM window: a random patch, the locks, Undo and Redo
+**Description:** A RANDOM button in the top bar, after BACKUP, opens a window over the panel: the locks grouped by area, with All and None, Random patch, Undo and Redo. It is disabled without a connection.
+
+**Acceptance criteria:**
+- [ ] The locks show the sections from `random_sections`, with the defaults ticked.
+- [ ] Random patch changes the panel; Undo brings the earlier values back, and Redo the random ones.
+- [ ] Undo and Redo are disabled when there is nothing to undo or redo.
+
+**Verification:**
+- [ ] Vitest for `random.ts`; `e2e/specs/randomizer.e2e.js` against the emulator.
+- [ ] The owner tries it (Checkpoint F1).
+
+**Dependencies:** Task 30
+**Files:** `src/lib/Random.svelte`, `src/lib/random.ts`, `src/App.svelte`, `e2e/specs/randomizer.e2e.js`
+**Scope:** M
+
+### Checkpoint F1
+- [ ] A random patch with locks, Undo and Redo works end to end against the emulator. The owner tries it and approves the push.
+
+### Task 32: Variation with an amount
+**Description:** `vary(patch, locks, amount, rng)` in the core, the command `vary_patch`, and in the window an amount slider (1–100 %) and a Vary button.
+
+**Acceptance criteria:**
+- [ ] At 1 % values hardly move; at larger amounts they move further on average (seeded tests). Choices change with a chance of half the amount.
+- [ ] Results stay within the usable bounds; locked sections, the name and the patterns are unchanged.
+- [ ] Vary is a step for Undo and Redo.
+
+**Verification:**
+- [ ] `cargo test -p sh201-core random`, `cargo test -p sh201-editor`, the smoke test.
+
+**Dependencies:** Task 31
+**Files:** `crates/sh201-core/src/random.rs`, `src-tauri/src/commands.rs`, `src/lib/Random.svelte`, `src/lib/random.ts`, `e2e/specs/randomizer.e2e.js`
+**Scope:** M
+
+### Task 33: Core: the morph
+**Description:** `morph(current, a, b, locks, position)`: values with steps go in a straight line from A's raw value to B's, rounded; choices and switches take A's value below 50 % and B's from 50 %; locked sections keep the current patch's values; the name is A's.
+
+**Acceptance criteria:**
+- [ ] At 0 % the result is A and at 100 % it is B, apart from locked sections.
+- [ ] Values with steps lie between A's and B's; choices jump at 50 %.
+
+**Verification:**
+- [ ] `cargo test -p sh201-core random`
+
+**Dependencies:** Task 29
+**Files:** `crates/sh201-core/src/random.rs`
+**Scope:** S
+
+### Task 34: Morph in the window, with its sources and a live slider
+**Description:** In the window, A and B each from the current patch, the library or a user slot (read from the synth first). Moving the slider sends only the changed parameters through the write queue; letting go records one step and reads the patch back.
+
+**Acceptance criteria:**
+- [ ] Every kind of source works against the emulator.
+- [ ] While the slider moves, only single-parameter DT1s go out, paced as a knob's; letting go makes one Undo step.
+- [ ] The morph slider is disabled until A and B are chosen.
+
+**Verification:**
+- [ ] `cargo test -p sh201-editor`, Vitest, the smoke test.
+
+**Dependencies:** Tasks 32 and 33
+**Files:** `src-tauri/src/commands.rs`, `src-tauri/src/lib.rs`, `src/lib/Random.svelte`, `src/lib/random.ts`, `e2e/specs/randomizer.e2e.js`
+**Scope:** M
+
+### Checkpoint F2
+- [ ] All four ways work against the emulator, and CI is green.
+
+### Task 35: The owner's check on the SH-201, and tuning the bounds
+**Description:** With a Windows build, the owner makes random patches, varies them, undoes and morphs, while listening (spec, Open Question 1). It writes only to the temporary patch. Then the bounds are adjusted where the owner finds them too strict or too loose.
+
+**Acceptance criteria:**
+- [ ] The SH-201 plays the random patches and the read-back matches, or the fallback to single-parameter DT1s is built.
+- [ ] The owner is content with the bounds, or the changes they asked for are made.
+
+**Verification:**
+- [ ] The results in `docs/hardware-findings.md`; the HW-UNVERIFIED marker about blocks to the temporary patch goes or stays accordingly.
+
+**Dependencies:** Checkpoint F2
+**Files:** `docs/hardware-findings.md`, `crates/sh201-core/src/random.rs`, `docs/design/library.md`
+**Scope:** S
+
+### Checkpoint F: Randomizer complete
+- [ ] Every success criterion of `spec/SPEC-randomizer.md` is met, CI is green, and the owner approves the release.

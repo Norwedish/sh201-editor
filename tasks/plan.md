@@ -99,6 +99,57 @@ Work starts on two tracks at once:
 ### Checkpoint E: V1 complete
 - [x] All spec success criteria are met. The owner approves the first release. Done on 2026-12-19: the owner published v0.1.0.
 
+## V2: Randomizer
+
+Source spec: `spec/SPEC-randomizer.md` (approved on 2026-12-21). Module id `randomizer` in `spec/capability-map.md`. The arpeggio pattern editor (`arp-seq-editor`) gets its own spec and plan afterwards.
+
+### Overview
+
+A RANDOM window makes a random patch, varies the current one, or morphs between two patches, with locks per panel section. The result goes to the temporary patch, and Undo and Redo step through the randomizer's results.
+
+### Architecture decisions
+
+- **Pure functions in `sh201-core`** (`random.rs`): the seeded generator (SplitMix64, no new dependency), the 27 sections and their parameters, the usable bounds as one table, and `random_patch`, `vary` and `morph`. Each takes a `Patch` and returns a new one, so every rule is a unit test with a fixed seed.
+- **The sections live in Rust,** and the RANDOM window gets them from a command, so the frontend does not define them a second time. A test checks that every parameter of the patch, except the name, belongs to exactly one section. The section titles match the panel's.
+- **Starting point:** a step starts from the patch the panel shows, which is the session's mirror of the temporary patch. With Transmit Edit Data on, that includes the changes made on the synth.
+- **Writing a step:** a new session command writes only the blocks that differ from the mirror, at the store's pace (40 ms), then reads the temporary patch back, as Listen does.
+  - **The read-back** keeps the panel truthful. It also answers the hardware question: a mismatch means the SH-201 did not take the blocks, and the editor says so.
+  - **The patch stays marked EDITED** after a step, unlike after Listen.
+- **The morph slider** sends only the parameters that changed since its last position, through V1's paced write queue (`Session::set`). When the slider is let go, the editor records the step and reads the patch back.
+- **History:** a list of (before, after) patches in the backend's connection state, at most 50 entries. Choosing another patch, WRITE, a restore, Listen and disconnecting clear it.
+- **Fallback (Open Question 1):** if blocks to the temporary patch fail on the hardware, a step is written as single-parameter DT1s through the write queue instead. That is one function to swap, and it is tried only if the hardware check fails.
+
+### Task list (details in `tasks/todo.md`)
+
+#### Phase 6: Randomizer
+- [ ] Task 29: Core: the generator, the sections and a random patch
+- [ ] Task 30: Backend: a random patch to the temporary patch, with Undo and Redo
+- [ ] Task 31: The RANDOM window: a random patch, the locks, Undo and Redo
+
+#### Checkpoint F1
+- [ ] A random patch with locks, Undo and Redo works end to end against the emulator. The owner tries it.
+
+- [ ] Task 32: Variation with an amount
+- [ ] Task 33: Core: the morph
+- [ ] Task 34: Morph in the window, with its sources and a live slider
+
+#### Checkpoint F2
+- [ ] All four ways work against the emulator, and CI is green.
+
+- [ ] Task 35: The owner's check on the SH-201, and tuning the bounds
+
+#### Checkpoint F: Randomizer complete
+- [ ] Every success criterion of `spec/SPEC-randomizer.md` is met, and the owner approves the release.
+
+### Risks and mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| The SH-201 does not take blocks written to the temporary patch | High | The read-back shows it at once. Fallback: single-parameter DT1s, which were verified (about 3 s per random patch) |
+| Random patches sound bad or silent | Medium | The usable bounds, in one table; the owner tries them and asks for changes (Task 35) |
+| The sections in Rust drift from the panel's layout | Low | One definition in Rust, which the window gets from a command; a test checks that every parameter belongs to exactly one section |
+| A step takes long: about 0.25 s to write, 0.5 s to read back | Low | Fine for a button press. The morph slider writes only changed parameters, and reads back only when let go |
+
 ## Hardware sessions
 
 The owner's time with the synth is limited, so the work needing hardware is batched into three sessions. Everything else runs against the emulator.

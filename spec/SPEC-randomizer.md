@@ -1,6 +1,6 @@
 # Spec: Randomizer — V2
 
-Status: proposed (2026-12-19)
+Status: approved by the owner on 2026-12-21
 
 Module id: `randomizer` (`spec/capability-map.md`). It builds on V1 (`spec/SPEC.md`), whose tech stack, commands, code style, testing strategy and boundaries it inherits; this spec names only what it adds or changes.
 
@@ -36,7 +36,7 @@ The locks follow the panel's sections (`src/lib/layout/`). Each lock covers the 
 - **Patch settings:** Delay and Reverb (with the tones' send depths, as the panel groups them), Arpeggio (the arpeggio settings, its switches and the patch tempo) and Controllers.
 - **Each tone, upper and lower:** OSC 1, OSC 2, Pitch env, Mix/Mod, Filter, Filter env, Amp, Amp env, Voice, LFO 1 and LFO 2.
 
-That makes 27 locks. Assumed defaults, for the owner to confirm: the tones' sections and the effects take part, while Keyboard, Arpeggio and Controllers are locked. Those three change how the patch is played rather than how it sounds.
+That makes 27 locks. By default the tones' sections and the effects take part, while Keyboard, Arpeggio and Controllers are locked: those three change how the patch is played rather than how it sounds (the owner's choice, 2026-12-21).
 
 **Never changed by the randomizer:** the patch name, the system settings, the 16 arpeggio patterns, and EXT IN's audio filter, which is not stored in the patch.
 
@@ -63,7 +63,7 @@ These apply to a random patch and to a variation:
 - **Timing:** attack and release times stay below a ceiling, so a note starts and stops within a few seconds.
 - **Drive:** overdrive stays below a ceiling.
 
-The exact floors and ceilings are worked out in the plan and kept in one table in the code, so they are easy to change. Each value stays within its parameter's range.
+The exact floors and ceilings are worked out in the plan and kept in one table in the code, so they are easy to change. Each value stays within its parameter's range. The owner tries them and asks for changes where they are too strict or too loose (the owner's choice, 2026-12-21).
 
 ### Sending to the synth
 
@@ -152,7 +152,7 @@ As in V1, plus:
 ## Open questions
 
 1. **Writing to the temporary patch on the hardware:** whether the SH-201 takes whole blocks written to the temporary patch and plays them is HW-UNVERIFIED. It is the same question as V1's Listen, which was never tried. Block writes to user slots (the restores) and to System Common were verified, and so were single-parameter DT1s to the temporary patch.
-   - **Recommendation:** one short check by the owner when the randomizer works against the emulator: a random patch, Undo, and a morph, while listening. It writes only to the temporary patch.
+   - **The owner's choice (2026-12-21):** one short check on the SH-201 once the randomizer works against the emulator: a random patch, Undo, and a morph, while listening. It writes only to the temporary patch.
    - **Fallback, if blocks do not work:** single-parameter DT1s, which were verified. A full random patch would then take about 3 s at 20 ms per write.
-2. **The defaults of the locks:** Keyboard, Arpeggio and Controllers locked at first, everything else free. Is that right?
-3. **The usable bounds:** the plan proposes the floors and ceilings. Does the owner want to review them before they are built, or try them and adjust?
+
+Answered on 2026-12-21: the locks' defaults (see "Sections") and how the usable bounds are set (see "Usable bounds").
