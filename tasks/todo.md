@@ -1021,3 +1021,118 @@ Spec: `spec/SPEC-randomizer.md`, approved on 2026-12-21. Plan: `tasks/plan.md`, 
 
 ### Checkpoint F: Randomizer complete
 - [x] Every success criterion of `spec/SPEC-randomizer.md` is met, CI is green, and the owner approves the release. Done on 2026-12-21. The owner chose to release the randomizer together with the arpeggio pattern editor, once V2 is complete, so there is no release yet.
+
+## Phase 7: Arpeggio pattern editor (V2)
+
+Spec: `spec/SPEC-arp-seq-editor.md`, approved on 2026-12-21. Plan: `tasks/plan.md`, "V2: Arpeggio pattern editor".
+
+### Task 36: Core: the pattern parameters and what a step means
+**Description:** `crates/sh201-core/src/params/pattern.rs`: the 33 parameters of a pattern block (`original_note`, `step_01` to `step_32`, two nibbles each, 0–128), with Original Note shown as a note name or OFF. `Cell` (`Rest`, `On(velocity)`, `Tie`) with its raw values, marked HW-UNVERIFIED where the spec says so. `params::table` returns the table for every pattern block. The randomizer leaves the pattern parameters out of its sections.
+
+**Acceptance criteria:**
+- [ ] The table covers the 66 bytes exactly once (`check_table`), and 128 is stored as `08 00`.
+- [ ] 0 reads as Rest, 1–127 as On with that velocity, 128 as Tie, and back; Original Note 60 shows C4 and 128 OFF.
+- [ ] `Patch::new`, `out_of_range`, `.syx` import and the randomizer's tests still pass; the randomizer's sections hold no pattern parameter, and its 10,000-seed test still finds the patterns unchanged.
+
+**Verification:**
+- [ ] `cargo test -p sh201-core`.
+
+**Dependencies:** none
+**Files:** `crates/sh201-core/src/params/pattern.rs`, `crates/sh201-core/src/params/mod.rs`, `crates/sh201-core/src/random.rs`
+**Scope:** S
+
+### Task 37: Core: the grid and its tools
+**Description:** `crates/sh201-core/src/pattern.rs`: a `Grid` of 16 rows (Original Note and 32 cells) and End Step, read from and written into a `Patch`. Pure functions: clear, shift left and right (wrapping within steps 1–32), the four starting patterns, the random pattern (density, pitches, seed), whether a cell may be a Tie, the note an OFF row gets when a cell in it is turned on, and the room an Original Note has between the rows in use below and above it.
+
+**Acceptance criteria:**
+- [ ] Clear gives every cell Rest and keeps the Original Notes and End Step. Shifting left then right gives the grid back.
+- [ ] Each starting pattern gives the grid in the spec: its cells, its Original Notes (C4, E4, G4, C5, the rest OFF) and its End Step; Empty keeps End Step.
+- [ ] A random pattern with a fixed seed is the same each time, stays within End Step and the chosen rows, has no Tie after a Rest, has velocities of 40–127, and over 1,000 seeds its share of On cells is within 5 points of the density asked for.
+- [ ] A cell may be a Tie only after an On or a Tie in the same row; an OFF row's first note is a semitone above the row in use below it, or C4.
+- [ ] Writing a grid into a patch changes only the pattern blocks and End Step.
+
+**Verification:**
+- [ ] `cargo test -p sh201-core pattern`.
+
+**Dependencies:** Task 36
+**Files:** `crates/sh201-core/src/pattern.rs`, `crates/sh201-core/src/lib.rs`
+**Scope:** M
+
+### Task 38: Backend: the patterns as parameters, the pattern history and its commands
+**Description:** `Block::Pattern(PatternNote)`, named `pattern1` to `pattern16` for the frontend, so the mirror, `loaded`, `stepped`, `changed`, `set_param` and `differences` carry the patterns. In `PatchBoard`, a second history of (before, after) grids, at most 50, cleared where the randomizer's is. Commands:
+- `pattern_set(note, index, value, gesture)`: a cell or an Original Note through `Session::set`; sets with the same gesture make one step;
+- `pattern_tool`: clear, shift, a starting pattern or a random pattern, through `Session::step`, changing only the patterns and End Step of the current mirror;
+- `pattern_undo`, `pattern_redo` and `pattern_history`.
+
+The randomizer's Undo and Redo keep the current patterns.
+
+**Acceptance criteria:**
+- [ ] Against the emulator, `pattern_set` sends one DT1 of two bytes to the right address, and a drag of many sets with one gesture is one step.
+- [ ] A tool writes only the changed pattern blocks (and Arpeggio Common for End Step), and the emulator's temporary patch equals the result afterwards; a knob turned before the tool keeps its value.
+- [ ] Undo and Redo restore the grid; choosing another patch, WRITE, a restore, Listen and disconnecting clear the history.
+- [ ] A random step's Undo keeps pattern edits made after it, and a pattern Undo keeps the random step's other values.
+- [ ] The time to publish a `loaded` update with the patterns is measured and noted; if the panel is visibly slower, the fallback in the plan is used.
+
+**Verification:**
+- [ ] `cargo test -p sh201-editor`.
+
+**Dependencies:** Task 37
+**Files:** `src-tauri/src/params.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/history.rs`
+**Scope:** M
+
+### Task 39: The PATTERN window: the grid, editing cells, and the keyboard
+**Description:** `src/lib/Pattern.svelte` and `src/lib/pattern.ts`. The PATTERN button in the Arpeggio section (`src/lib/layout/settings.ts`) opens a modal window, disabled without a connection. The grid of 16 rows × 32 steps, Note 16 at the top, with steps after End Step dimmed. Each row's head shows its number and Original Note (a note name or OFF, changeable within its room); OFF rows are shaded. A click, a Shift-click and a drag edit a cell as the spec says, and so do the arrow keys, Space, Page Up and Down, + and −, and T. The grid has a roving focus, and every cell an accessible name. An End Step stepper. The grid follows the panel's values, so it shows changes from the synth and from Undo.
+
+**Acceptance criteria:**
+- [ ] The grid shows the temporary patch's 16 patterns as read.
+- [ ] A click turns a cell On at 100 or back to Rest; a drag changes the velocity and shows it; Shift-click makes a Tie only where one may go.
+- [ ] Turning on a cell in an OFF row gives the row its note first.
+- [ ] The keyboard alone can reach and edit every cell; each cell's name reads like "Note 3, step 5, On, velocity 100".
+
+**Verification:**
+- [ ] Vitest for `pattern.ts`: a click, a Shift-click and a drag on each kind of cell, where a Tie may go, the keyboard's moves, and the accessible names.
+- [ ] `e2e/specs/pattern.e2e.js`: open PATTERN, click a cell on, and see the emulator hold it.
+- [ ] The owner tries it (Checkpoint G1).
+
+**Dependencies:** Task 38
+**Files:** `src/lib/Pattern.svelte`, `src/lib/pattern.ts`, `src/lib/pattern.test.ts`, `src/lib/layout/settings.ts`, `src/App.svelte`, `e2e/specs/pattern.e2e.js`
+**Scope:** M
+
+### Checkpoint G1
+- [ ] Cells can be edited with the mouse and the keyboard against the emulator. The owner tries it and approves the push.
+
+### Task 40: The window's tools: Clear, shift, starting patterns, random pattern, Undo and Redo
+**Description:** In the window: Clear, shift left and right, a list of the four starting patterns, Random pattern with a density slider (10–100 %) and a pitches stepper (1–16), and Undo and Redo, disabled when there is nothing to undo or redo. Each tool shows that it is busy while it writes.
+
+**Acceptance criteria:**
+- [ ] Each tool changes the grid as the core says, and the emulator holds the result.
+- [ ] Each is one step for Undo and Redo; Undo brings the grid and End Step back.
+- [ ] Undo and Redo are disabled when there is nothing to undo or redo, and the history is empty after another patch is chosen.
+
+**Verification:**
+- [ ] Vitest for the tools' controls. `e2e/specs/pattern.e2e.js`: apply a starting pattern, Undo, and see the grid back.
+
+**Dependencies:** Task 39
+**Files:** `src/lib/Pattern.svelte`, `src/lib/pattern.ts`, `src/lib/pattern.test.ts`, `e2e/specs/pattern.e2e.js`
+**Scope:** M
+
+### Checkpoint G2
+- [ ] Everything works against the emulator, and CI is green. The owner tries it and approves the push.
+
+### Task 41: The owner's check on the SH-201
+**Description:** With a Windows build, the owner opens PATTERN on a patch with an arpeggio style, lets the arpeggiator run (Hold), and listens while editing cells, setting a Tie, changing a velocity and an Original Note, and applying a starting pattern and Undo (spec, Open Questions 1 and 2). It writes only to the temporary patch. Then the README and the user docs name the pattern editor.
+
+**Acceptance criteria:**
+- [ ] The SH-201 plays single-cell changes at once, or the fallback (whole blocks) is built.
+- [ ] Rest, On, Tie, other velocities and Original Note sound as the spec says, or the meanings change after asking the owner.
+- [ ] The results are in `docs/hardware-findings.md`, and the HW-UNVERIFIED markers go or stay accordingly, also Listen's in `docs/design/library.md`.
+
+**Verification:**
+- [ ] The owner's report.
+
+**Dependencies:** Checkpoint G2
+**Files:** `docs/hardware-findings.md`, `docs/design/library.md`, `crates/sh201-core/src/params/pattern.rs`, `README.md`
+**Scope:** S
+
+### Checkpoint G: V2 complete
+- [ ] Every success criterion of `spec/SPEC-arp-seq-editor.md` is met, CI is green, and the owner decides on the V2 release (version 0.2.0).

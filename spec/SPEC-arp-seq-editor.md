@@ -1,6 +1,6 @@
 # Spec: Arpeggio pattern editor — V2
 
-Status: proposed on 2026-12-21
+Status: approved by the owner on 2026-12-21
 
 Module id: `arp-seq-editor` (`spec/capability-map.md`). It builds on V1 (`spec/SPEC.md`) and sits next to the randomizer (`spec/SPEC-randomizer.md`). It inherits their tech stack, commands, code style, testing strategy and boundaries; this spec names only what it adds or changes.
 

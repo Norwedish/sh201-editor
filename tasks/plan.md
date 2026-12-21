@@ -101,7 +101,7 @@ Work starts on two tracks at once:
 
 ## V2: Randomizer
 
-Source spec: `spec/SPEC-randomizer.md` (approved on 2026-12-21). Module id `randomizer` in `spec/capability-map.md`. The arpeggio pattern editor (`arp-seq-editor`) gets its own spec and plan afterwards.
+Source spec: `spec/SPEC-randomizer.md` (approved on 2026-12-21). Module id `randomizer` in `spec/capability-map.md`. The arpeggio pattern editor (`arp-seq-editor`) has its own spec and plan: see "V2: Arpeggio pattern editor" below.
 
 ### Overview
 
@@ -149,6 +149,54 @@ A RANDOM window makes a random patch, varies the current one, or morphs between 
 | Random patches sound bad or silent | Medium | The usable bounds, in one table; the owner tries them and asks for changes (Task 35) |
 | The sections in Rust drift from the panel's layout | Low | One definition in Rust, which the window gets from a command; a test checks that every parameter belongs to exactly one section |
 | A step takes long: about 0.25 s to write, 0.5 s to read back | Low | Fine for a button press. The morph slider writes only changed parameters, and reads back only when let go |
+
+## V2: Arpeggio pattern editor
+
+Source spec: `spec/SPEC-arp-seq-editor.md` (approved on 2026-12-21). Module id `arp-seq-editor` in `spec/capability-map.md`. V2 is released once this is done (the owner's choice at Checkpoint F).
+
+### Overview
+
+The PATTERN button in the panel's Arpeggio section opens a window with the patch's 16 × 32 grid. Cells are edited live, cell by cell; Clear, shift, four starting patterns and a random pattern change many cells at once. Each edit is one step in a history of its own.
+
+### Architecture decisions
+
+- **The patterns become ordinary parameters.** `params::table` returns the 33 parameters of `params/pattern.rs` for every pattern block. The backend's `Block` gets `Pattern(PatternNote)`, named `pattern1` to `pattern16` for the frontend. So the existing paths carry them without new code: the mirror and `loaded`, `stepped` and `changed`, the write queue (`Session::set`), and `differences`. The panel ignores blocks it does not show.
+- **The meanings live in one place in Rust:** `Cell` in `params/pattern.rs` (0 Rest, 1–127 On, 128 Tie; Original Note 128 OFF). The frontend's `pattern.ts` has the same three numbers as named constants, and a test in each language checks the same examples, so a change after the hardware check is made in both at once.
+- **Pure grid functions in `sh201-core`** (`pattern.rs`): a `Grid` of the 16 rows and End Step, read from and written into a `Patch`; clear, shift, the starting patterns, the random pattern, and the rules for Ties and for an Original Note's room between its neighbours.
+- **A cell edit** goes through `Session::set`, as a knob does. The command `pattern_set` takes a gesture number: sets with the same number, a drag from press to release, make one step for Undo.
+- **A tool, Undo and Redo** go through the randomizer's `Session::step`, which writes only the changed blocks and reads the patch back. The change takes the current mirror and replaces only the patterns and End Step, so knobs turned meanwhile stay.
+- **The pattern history** is a second `History` in `PatchBoard`, of (before, after) grids, at most 50. It is cleared where the randomizer's is.
+- **The two histories keep apart.** The randomizer's Undo and Redo keep the current patterns, as its steps never change them; the pattern history's steps change only the patterns and End Step.
+
+### Task list (details in `tasks/todo.md`)
+
+#### Phase 7: Arpeggio pattern editor
+- [ ] Task 36: Core: the pattern parameters and what a step means
+- [ ] Task 37: Core: the grid and its tools
+- [ ] Task 38: Backend: the patterns as parameters, the pattern history and its commands
+- [ ] Task 39: The PATTERN window: the grid, editing cells, and the keyboard
+
+#### Checkpoint G1
+- [ ] Cells can be edited with the mouse and the keyboard against the emulator. The owner tries it.
+
+- [ ] Task 40: The window's tools: Clear, shift, starting patterns, random pattern, Undo and Redo
+
+#### Checkpoint G2
+- [ ] Everything works against the emulator, and CI is green. The owner tries it.
+
+- [ ] Task 41: The owner's check on the SH-201
+
+#### Checkpoint G: V2 complete
+- [ ] Every success criterion of `spec/SPEC-arp-seq-editor.md` is met, CI is green, and the owner decides on the V2 release.
+
+### Risks and mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| The SH-201 does not take single DT1s inside a pattern block | Medium | Seen at once in the hardware check. Fallback: a cell change writes its whole block through `Session::step` (spec, Open Question 2) |
+| 128 is not Tie, or the rows need no order | Medium | The meanings sit in `Cell` and two constants in `pattern.ts`; after asking the owner, they change there |
+| 528 more values in every `loaded` and `stepped` update slow the panel | Low | Measure in Task 38. If it shows, the panel skips the pattern blocks and the window asks for the grid itself |
+| Pattern edits and random steps undo each other's changes | Low | The two histories touch separate parts of the patch (decision above), with a test each way |
 
 ## Hardware sessions
 
