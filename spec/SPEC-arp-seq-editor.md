@@ -25,6 +25,7 @@ Users: SH-201 owners, starting with the project owner.
   - a random pattern, with a density and the number of pitches that take part.
 - **Undo:** a history of its own, apart from RANDOM's.
 - **Original Note:** each row shows its Original Note and lets the user change it, marked as not tested on hardware.
+- **End Step:** a starting pattern sets End Step to its own length (answered on 2026-12-21).
 - **Hardware check:** one short check on the SH-201 at the end: edit a pattern while the arpeggiator runs, and listen whether Rest, On and Tie are right. This revises the owner's choice of 2026-12-19 not to test the pattern editor on hardware.
 
 ## Behaviour
@@ -172,4 +173,4 @@ As in V1 and the randomizer, plus:
 
 1. **What the values mean on the hardware:** a patch of the owner's settled Rest (0), On (127) and Original Note (a note, or 128 for OFF); see "The data". Still open: whether 128 is Tie, whether other velocities play as such, and whether the rows must keep their order. The owner's check at the end answers them. If they differ, the meanings change in one place (`params/pattern.rs`), after asking the owner.
 2. **Writes inside the pattern blocks:** whether the SH-201 takes single-parameter DT1s inside a pattern block and plays the change at once, while the arpeggiator runs; and whether it takes whole pattern blocks, which would also answer V1's Listen. If single DT1s do not work, a cell change writes its whole block instead, at the store's pace.
-3. **Starting patterns and End Step:** this spec lets a starting pattern set End Step to its length, which changes an Arpeggio Common parameter outside the grid. Confirm, or keep End Step as it is.
+3. **Starting patterns and End Step:** answered on 2026-12-21. The owner agreed that a starting pattern sets End Step to its length, and Undo sets it back.
