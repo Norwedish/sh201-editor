@@ -923,13 +923,17 @@ Spec: `spec/SPEC-randomizer.md`, approved on 2026-12-21. Plan: `tasks/plan.md`, 
 ### Task 31: The RANDOM window: a random patch, the locks, Undo and Redo
 **Description:** A RANDOM button in the top bar, after BACKUP, opens a window over the panel: the locks grouped by area, with All and None, Random patch, Undo and Redo. It is disabled without a connection.
 
+**Status:** built (2026-12-21); waiting for the owner's try at Checkpoint F1.
+- **The window:** a modal window, as LIBRARY and BACKUP are. The 27 locks are grouped as Patch, Patch settings, Upper and Lower, with All, None and Defaults. The locks last while the editor runs.
+- **The panel:** it treats the step's read-back (`stepped`) as a read, and marks the patch EDITED.
+
 **Acceptance criteria:**
-- [ ] The locks show the sections from `random_sections`, with the defaults ticked.
-- [ ] Random patch changes the panel; Undo brings the earlier values back, and Redo the random ones.
-- [ ] Undo and Redo are disabled when there is nothing to undo or redo.
+- [x] The locks show the sections from `random_sections`, with the defaults ticked.
+- [x] Random patch changes the panel; Undo brings the earlier values back, and Redo the random ones.
+- [x] Undo and Redo are disabled when there is nothing to undo or redo.
 
 **Verification:**
-- [ ] Vitest for `random.ts`; `e2e/specs/randomizer.e2e.js` against the emulator.
+- [x] Vitest for `random.ts`: 6 tests. `e2e/specs/randomizer.e2e.js` against the emulator: 4 tests.
 - [ ] The owner tries it (Checkpoint F1).
 
 **Dependencies:** Task 30

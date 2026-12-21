@@ -3,6 +3,7 @@
   import Connection from "./lib/Connection.svelte";
   import Library from "./lib/Library.svelte";
   import Panel from "./lib/Panel.svelte";
+  import Random from "./lib/Random.svelte";
   import Settings from "./lib/Settings.svelte";
   import ZoomControl from "./lib/ZoomControl.svelte";
 </script>
@@ -13,6 +14,7 @@
   <div class="end">
     <Library />
     <Backup />
+    <Random />
     <Settings />
     <ZoomControl />
     <nav class="jump" aria-label="Go to">

@@ -42,7 +42,9 @@ export type PatchUpdate =
   | { kind: "loaded"; values: ParamValue[] }
   | ({ kind: "info" } & PatchInfo)
   | { kind: "unreadable" }
-  | { kind: "changed"; values: ParamValue[] };
+  | { kind: "changed"; values: ParamValue[] }
+  /** The patch read back after a randomizer's step: every value. The patch stays edited. */
+  | { kind: "stepped"; values: ParamValue[] };
 
 export const setParam = (key: ParamKey, value: number) =>
   invoke<void>("set_param", { block: key.block, param: key.param, value });
@@ -78,6 +80,7 @@ export function splitKey(key: string): ParamKey {
 export function applyUpdate(values: Map<string, number>, update: PatchUpdate): Map<string, number> {
   switch (update.kind) {
     case "loaded":
+    case "stepped":
       return new Map(update.values.map((value) => [keyOf(value), value.value]));
     case "info":
       return values;

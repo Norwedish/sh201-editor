@@ -82,6 +82,10 @@
       case "unreadable":
         resetPatchState();
         break;
+      case "stepped":
+        // A randomizer's step is a change, as a knob turned is.
+        patchState.edited = true;
+        break;
     }
   }
 
