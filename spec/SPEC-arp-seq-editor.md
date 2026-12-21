@@ -1,0 +1,174 @@
+# Spec: Arpeggio pattern editor — V2
+
+Status: proposed on 2026-12-21
+
+Module id: `arp-seq-editor` (`spec/capability-map.md`). It builds on V1 (`spec/SPEC.md`) and sits next to the randomizer (`spec/SPEC-randomizer.md`). It inherits their tech stack, commands, code style, testing strategy and boundaries; this spec names only what it adds or changes.
+
+## Objective
+
+Each SH-201 patch holds one arpeggio style: a grid of up to 32 steps × 16 pitches, which the arpeggiator plays (Owner's Manual, "About arpeggio styles", p. 67). The synth cannot edit it from its panel; Roland's own editor was the only way. This module lets the user draw that grid in the editor, hear it at once while the arpeggiator runs, and keep it with the patch through WRITE or the library.
+
+Users: SH-201 owners, starting with the project owner.
+
+### The owner's choices (2026-12-21)
+
+- **Where:** the PATTERN button in the panel's Arpeggio section, a disabled placeholder since V1, opens a window over the panel, as RANDOM does.
+- **Editing a cell:**
+  - a click turns a cell on or off (On and Rest);
+  - dragging up or down on an On cell changes its velocity;
+  - Shift-click makes a Tie.
+- **Sending:** live, cell by cell. Each change goes to the temporary patch at once, through V1's paced write queue, as a knob's does.
+- **Extras in this version:**
+  - Clear, and shifting the pattern a step left or right;
+  - Undo and Redo of grid changes;
+  - starting patterns: up and down, chord stabs, octave bass, and empty;
+  - a random pattern, with a density and the number of pitches that take part.
+- **Undo:** a history of its own, apart from RANDOM's.
+- **Original Note:** each row shows its Original Note and lets the user change it, marked as not tested on hardware.
+- **Hardware check:** one short check on the SH-201 at the end: edit a pattern while the arpeggiator runs, and listen whether Rest, On and Tie are right. This revises the owner's choice of 2026-12-19 not to test the pattern editor on hardware.
+
+## Behaviour
+
+### The data
+
+The MIDI Implementation (v1.00, p. 6) gives each patch 16 Arpeggio Pattern blocks, Note 1 to Note 16, at `10 00 06 00` to `10 00 15 00` for the temporary patch. Each has 66 bytes: 33 values of 0–128, each in two nibbles:
+- offset `00`: **Original Note**;
+- offsets `02`, `04` … `40`: **Step 1 to Step 32**.
+
+What the values mean is not documented. The editor reads them as follows. HW-UNVERIFIED until the owner's check:
+- **A step:** 0 is Rest, 1–127 is On with that velocity, and 128 is Tie.
+- **Original Note:** 0–127 is a MIDI note number, shown as a note name such as C4, and 128 is OFF.
+
+Note 1 is the lowest row of the grid and Note 16 the highest, as in the manual's picture. The grid shows all 32 steps. Steps after the patch's End Step (Arpeggio Common, 1–32) are dimmed: the synth does not play them, but they keep their values.
+
+### The window
+
+- **The grid:** 16 rows × 32 columns.
+  - **On:** a filled cell, whose height or brightness shows its velocity.
+  - **Tie:** a bar joined to the cell before it.
+  - **Rest:** an empty cell.
+- **Each row's head:** the row's number, and its Original Note, which can be changed. It is marked "not tested on hardware".
+- **End Step:** a stepper for Arpeggio Common's End Step, the same parameter as in the panel's Arpeggio section.
+- **Tools:**
+  - Clear;
+  - shift left and right by one step, with the step that falls off coming round at the other end, within steps 1 to 32;
+  - the starting patterns;
+  - Random pattern, with its density and number of pitches;
+  - Undo and Redo.
+- **Disabled:** without a connection the PATTERN button is disabled, as RANDOM is. The emulator counts as a connection.
+
+### Editing a cell
+
+- **A click:** Rest becomes On at velocity 100, and On or Tie becomes Rest.
+- **Dragging up or down** on an On cell changes its velocity, 1–127. The cell shows the value while it moves.
+- **Shift-click** on a cell after an On or a Tie in the same row makes it a Tie, and Shift-click on a Tie makes it Rest. The first step, or a cell after a Rest, cannot be a Tie.
+- **With the keyboard:**
+  - the arrow keys move between cells;
+  - Space works as a click;
+  - Page Up and Page Down change the velocity by 10, and + and − by 1;
+  - T works as Shift-click.
+  The grid is one focusable widget with a roving focus, and each cell has an accessible name such as "Note 3, step 5, On, velocity 100".
+- **One step for Undo:** a click, a Shift-click, or a whole drag, from press to release.
+
+### Sending to the synth
+
+- **A cell, or an Original Note:** one DT1 of two bytes to its offset in the temporary patch, through V1's write queue (20 ms between writes, and only the newest value of a cell that changes again). During a drag, only the newest velocity goes out. HW-UNVERIFIED: that the SH-201 takes single-parameter DT1s inside a pattern block, and plays the change at once.
+- **Clear, shift, a starting pattern, a random pattern, Undo and Redo:** these change many cells at once. They write the pattern blocks that changed as whole blocks at the store's pace (40 ms apart), and read the temporary patch back, as the randomizer's steps do. A starting pattern changes up to 16 blocks, which takes about 0.7 s.
+- **The read-back** keeps the editor truthful. A mismatch is an error, as with the randomizer. HW-UNVERIFIED: whole pattern blocks written to the temporary patch, which V1's Listen also writes (`docs/design/library.md`).
+- **The patch:** a change to the grid marks it EDITED, as any change does.
+
+### Starting patterns
+
+Each one replaces the whole grid and is one step for Undo. Each also sets End Step to its length, so it plays as drawn. Velocities are 100, with the first step of each beat at 120:
+- **Up and down:** Notes 1, 2, 3, 4, 3, 2 in turn, one step each: 6 steps.
+- **Chord stabs:** Notes 1 to 4 together on steps 1 and 5, each On then Tie, with Rest between: 8 steps.
+- **Octave bass:** Note 1 on odd steps and Note 2 on even steps: 8 steps.
+- **Empty:** every cell Rest. End Step stays as it is.
+
+### Random pattern
+
+- **Density (10–100 %):** about that share of the cells of the chosen rows, within steps 1 to End Step, become On.
+- **Pitches (1–16):** only Notes 1 to that number take part; the other rows become Rest.
+- **Velocities:** random, from 40 to 127.
+- **Ties:** an On cell is followed by a Tie with a chance of one in ten.
+- **The generator:** the randomizer's seeded generator (`sh201_core::random::Rng`), so a test can repeat a result from its seed.
+- **Undo:** a random pattern is one step.
+
+### Undo and Redo
+
+- **Size:** the window's own history keeps the last 50 grid changes, using the randomizer's `History`.
+- **What a step holds:** the 16 pattern blocks before and after it, and End Step for starting patterns.
+- **Undo and Redo** write the changed blocks back, as a tool does.
+- **Clearing:** choosing another patch, WRITE, a restore, Listen and disconnecting clear the history, as RANDOM's.
+
+### What stays the same
+
+- **The randomizer** still never changes the patterns. Its morph keeps the current patch's patterns.
+- **The library and backups** already keep the 16 pattern blocks with each patch, so nothing changes there.
+- **The panel** keeps the patterns out of its sections; they show only in the PATTERN window.
+
+## Project structure
+
+- **`crates/sh201-core/src/params/pattern.rs` (new):** the pattern block's 33 parameters (`original_note`, `step_01` … `step_32`, two nibbles each, 0–128), and what a step value means (`Cell::Rest`, `On(velocity)`, `Tie`). `params::table` returns them for every pattern block.
+- **`crates/sh201-core/src/pattern.rs` (new):** the grid of a patch's 16 blocks, as pure functions:
+  - clear;
+  - shift left and right;
+  - the four starting patterns;
+  - the random pattern.
+- **`src-tauri/`:** the patterns as parameters the frontend can name, and commands such as:
+  - `pattern_set` for one cell or Original Note;
+  - `pattern_tool` for clear, shift, a starting pattern or a random pattern;
+  - `pattern_undo`, `pattern_redo` and `pattern_history`.
+
+  The tools write through the randomizer's `Session::step`.
+- **`src/lib/Pattern.svelte` and `src/lib/pattern.ts` (new):** the window, the grid and its keyboard handling, and the tools. `src/lib/layout/settings.ts`: the PATTERN button opens the window.
+- **`e2e/specs/pattern.e2e.js` (new):** the smoke test against the emulator.
+
+## Testing strategy
+
+- **Unit (`sh201-core`):**
+  - each step value reads as the right cell and back, and 0–128 fit in two nibbles at the right offsets;
+  - clear, shift and the starting patterns give the grids they should;
+  - shifting left then right gives the grid back;
+  - a random pattern with a fixed seed stays within End Step and the chosen rows, and its density is close to the one asked for over many seeds.
+- **The randomizer's tests:** they still pass, with the pattern parameters left out of its sections.
+- **Integration (against the emulator):**
+  - a cell change sends one DT1 to the right address;
+  - a tool writes only the changed pattern blocks, and the emulator's temporary patch equals the result afterwards;
+  - Undo and Redo restore the grid;
+  - the history is cleared when another patch is chosen.
+- **Vitest:**
+  - what a click, a Shift-click and a drag do to a cell;
+  - which cells may be a Tie;
+  - the keyboard's moves;
+  - the cells' accessible names.
+- **Smoke test (`e2e/specs/pattern.e2e.js`):** open PATTERN, click a cell on and see the emulator hold it, apply a starting pattern, Undo, and see the grid back.
+
+## Boundaries
+
+As in V1 and the randomizer, plus:
+- **Always:** the editor writes patterns only to the temporary patch. Storing them goes through WRITE or the library.
+- **Ask first:** changing the meaning of the step values or of Original Note after the owner's hardware check.
+- **Never:** writing a user slot from the pattern window itself.
+
+## Success criteria
+
+- [ ] PATTERN opens the window, and the grid shows the temporary patch's 16 patterns as read.
+- [ ] Clicking, Shift-clicking and dragging edit cells, and so does the keyboard, and each change reaches the emulator's temporary patch.
+- [ ] Clear, shift, the four starting patterns and the random pattern work, and each is one step for Undo and Redo, through 50 steps.
+- [ ] The unit, integration, Vitest and smoke tests above pass in CI.
+- [ ] The grid can be used with the keyboard alone, and its cells have accessible names.
+- [ ] The owner's check on the hardware: see Open Questions 1 and 2.
+
+## Out of scope (deferred)
+
+- **Recording a pattern from the keyboard:** the editor does not play or record notes.
+- **A library of patterns of their own,** apart from patches: patches in the library already keep their patterns.
+- **Copying one row or one patch's pattern to another:** not asked for. A whole patch can already be copied through the library.
+- **Playing notes from the editor** to hear the pattern: the user plays the SH-201's keys.
+
+## Open questions
+
+1. **What the values mean on the hardware:** whether 0 is Rest, 1–127 On with velocity, and 128 Tie; and what Original Note does. The owner's check at the end answers them. If they differ, the meanings change in one place (`params/pattern.rs`), after asking the owner.
+2. **Writes inside the pattern blocks:** whether the SH-201 takes single-parameter DT1s inside a pattern block and plays the change at once, while the arpeggiator runs; and whether it takes whole pattern blocks, which would also answer V1's Listen. If single DT1s do not work, a cell change writes its whole block instead, at the store's pace.
+3. **Starting patterns and End Step:** this spec lets a starting pattern set End Step to its length, which changes an Arpeggio Common parameter outside the grid. Confirm, or keep End Step as it is.
