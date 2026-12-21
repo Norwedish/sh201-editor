@@ -59,4 +59,27 @@ export async function stage(answers) {
   }, answers);
   if (error) throw new Error(`the frontend did not start again: ${error}`);
   await $("#connection-status").waitForExist();
+  await settled();
+}
+
+/**
+ * Waits until the page has its final zoom. The page zooms to fit once the
+ * panel knows its controls, which can be after the status shows; a click
+ * before that lands where the button was, and is lost.
+ */
+async function settled() {
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        () =>
+          new Promise((resolve) => {
+            const zoom = document.documentElement.style.zoom;
+            setTimeout(() => {
+              const panelReady = document.querySelector('[data-param] [role="slider"]') !== null;
+              resolve(panelReady && document.documentElement.style.zoom === zoom);
+            }, 200);
+          }),
+      ),
+    { timeout: 10000, timeoutMsg: "the page never settled on its zoom" },
+  );
 }
