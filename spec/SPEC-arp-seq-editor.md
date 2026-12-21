@@ -35,11 +35,12 @@ The MIDI Implementation (v1.00, p. 6) gives each patch 16 Arpeggio Pattern block
 - offset `00`: **Original Note**;
 - offsets `02`, `04` … `40`: **Step 1 to Step 32**.
 
-What the values mean is not documented. The editor reads them as follows. HW-UNVERIFIED until the owner's check:
-- **A step:** 0 is Rest, 1–127 is On with that velocity, and 128 is Tie.
-- **Original Note:** 0–127 is a MIDI note number, shown as a note name such as C4, and 128 is OFF.
+What the values mean is not documented. One of the owner's user patches, read from the SH-201 on 2026-12-21 and kept out of git, shows part of it (`docs/hardware-findings.md`):
+- **Original Note:** the rows in use hold MIDI note numbers that rise from Note 1 upward, and the rows not in use hold 128. So 0–127 is the row's note, shown as a note name such as C4, and 128 is OFF: the row is not used.
+- **What Original Note does:** that patch's motif is PHRASE, which "plays a phrase based on the pitch of that key" (Owner's Manual, p. 66). The rows' notes, measured from the lowest row's, are the phrase's intervals: "the position of each key you play relative to the lowest-pitched key" (p. 67).
+- **A step:** that patch uses only 0 and 127, where 0 plays nothing and 127 plays a note. So 0 is Rest, and 1–127 is On with that velocity. HW-UNVERIFIED: that 128 is Tie, and that velocities other than 127 play as such.
 
-Note 1 is the lowest row of the grid and Note 16 the highest, as in the manual's picture. The grid shows all 32 steps. Steps after the patch's End Step (Arpeggio Common, 1–32) are dimmed: the synth does not play them, but they keep their values.
+Note 1 is the lowest row of the grid and Note 16 the highest, as in the manual's picture. The rows keep that order: an Original Note can be set only between the notes of the rows below and above it that are in use. HW-UNVERIFIED: whether the SH-201 needs that order. The grid shows all 32 steps. Steps after the patch's End Step (Arpeggio Common, 1–32) are dimmed: the synth does not play them, but they keep their values.
 
 ### The window
 
@@ -47,7 +48,7 @@ Note 1 is the lowest row of the grid and Note 16 the highest, as in the manual's
   - **On:** a filled cell, whose height or brightness shows its velocity.
   - **Tie:** a bar joined to the cell before it.
   - **Rest:** an empty cell.
-- **Each row's head:** the row's number, and its Original Note, which can be changed. It is marked "not tested on hardware".
+- **Each row's head:** the row's number, and its Original Note as a note name or OFF, which can be changed. A row that is OFF is shaded, and turning on a cell in it gives the row a note first: one semitone above the row below it in use, or C4 for the lowest.
 - **End Step:** a stepper for Arpeggio Common's End Step, the same parameter as in the panel's Arpeggio section.
 - **Tools:**
   - Clear;
@@ -79,7 +80,7 @@ Note 1 is the lowest row of the grid and Note 16 the highest, as in the manual's
 
 ### Starting patterns
 
-Each one replaces the whole grid and is one step for Undo. Each also sets End Step to its length, so it plays as drawn. Velocities are 100, with the first step of each beat at 120:
+Each one replaces the whole grid and is one step for Undo. Each also sets End Step to its length, so it plays as drawn. The rows it uses get the Original Notes C4, E4, G4 and C5 for Notes 1 to 4, and the other rows OFF. Velocities are 100, with the first step of each beat at 120:
 - **Up and down:** Notes 1, 2, 3, 4, 3, 2 in turn, one step each: 6 steps.
 - **Chord stabs:** Notes 1 to 4 together on steps 1 and 5, each On then Tie, with Rest between: 8 steps.
 - **Octave bass:** Note 1 on odd steps and Note 2 on even steps: 8 steps.
@@ -88,7 +89,7 @@ Each one replaces the whole grid and is one step for Undo. Each also sets End St
 ### Random pattern
 
 - **Density (10–100 %):** about that share of the cells of the chosen rows, within steps 1 to End Step, become On.
-- **Pitches (1–16):** only Notes 1 to that number take part; the other rows become Rest.
+- **Pitches (1–16):** only Notes 1 to that number take part; the other rows become Rest and OFF. A row that takes part keeps its Original Note, or gets one as a click would give it.
 - **Velocities:** random, from 40 to 127.
 - **Ties:** an On cell is followed by a Tie with a chance of one in ten.
 - **The generator:** the randomizer's seeded generator (`sh201_core::random::Rng`), so a test can repeat a result from its seed.
@@ -169,6 +170,6 @@ As in V1 and the randomizer, plus:
 
 ## Open questions
 
-1. **What the values mean on the hardware:** whether 0 is Rest, 1–127 On with velocity, and 128 Tie; and what Original Note does. The owner's check at the end answers them. If they differ, the meanings change in one place (`params/pattern.rs`), after asking the owner.
+1. **What the values mean on the hardware:** a patch of the owner's settled Rest (0), On (127) and Original Note (a note, or 128 for OFF); see "The data". Still open: whether 128 is Tie, whether other velocities play as such, and whether the rows must keep their order. The owner's check at the end answers them. If they differ, the meanings change in one place (`params/pattern.rs`), after asking the owner.
 2. **Writes inside the pattern blocks:** whether the SH-201 takes single-parameter DT1s inside a pattern block and plays the change at once, while the arpeggiator runs; and whether it takes whole pattern blocks, which would also answer V1's Listen. If single DT1s do not work, a cell change writes its whole block instead, at the store's pace.
 3. **Starting patterns and End Step:** this spec lets a starting pattern set End Step to its length, which changes an Arpeggio Common parameter outside the grid. Confirm, or keep End Step as it is.

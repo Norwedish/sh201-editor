@@ -414,3 +414,18 @@ The owner accepted these without trying them on the hardware. Their `HW-UNVERIFI
 - **The usable bounds:** the owner is content with the first proposal ("de random stand is prima voor wat het moet doen"), so `random::BOUNDS` stays as it is.
 
 **Still HW-UNVERIFIED:** the 16 arpeggio pattern blocks written to the temporary patch, which Listen writes and the randomizer never does. Listen's marker in `docs/design/library.md` now covers only those.
+
+## 2026-12-21: An arpeggio style, read from the SH-201
+
+**What:** for the pattern editor's spec (`spec/SPEC-arp-seq-editor.md`), the owner chose one of their user patches with an arpeggio style on the synth and saved it in the editor's library. Its 16 pattern blocks were read from that file. Nothing was written to the synth. The patch's name and data stay out of git.
+
+**Found:**
+- **Original Note:** 7 rows are in use, and their Original Notes rise from Note 1 upward. All 7 are MIDI note numbers between 40 and 75. The 9 rows not in use, Notes 8 to 16, hold 128.
+- **Steps:** only the values 0 and 127 occur. The rows in use have between 1 and 11 steps at 127 within the first 16 steps, and End Step is 16.
+- **The arpeggio settings:** motif PHRASE, grid 1/16, Accent 100.
+
+**What it means:**
+- **Original Note:** 128 is OFF, a row not in use, and 0–127 is the row's note. With PHRASE, the rows' notes measured from the lowest row's are the phrase's intervals, as the Owner's Manual describes (p. 66–67).
+- **Steps:** 0 is Rest, and 127 is On.
+
+**Still HW-UNVERIFIED:** that 128 is Tie, that other velocities play as such, and whether the rows must keep their order. The owner's check at the end of the pattern editor answers them.
