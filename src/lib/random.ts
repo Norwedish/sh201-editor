@@ -26,6 +26,8 @@ export const NO_HISTORY: HistoryView = { undo: 0, redo: 0 };
 export const randomSections = () => invoke<SectionInfo[]>("random_sections");
 /** A random patch, with the sections in `locked` kept, to the temporary patch. */
 export const randomPatch = (locked: string[]) => invoke<HistoryView>("random_patch", { locked });
+/** A variation of the temporary patch by `amount` (1–100 %), with the sections in `locked` kept. */
+export const varyPatch = (locked: string[], amount: number) => invoke<HistoryView>("vary_patch", { locked, amount });
 export const randomUndo = () => invoke<HistoryView>("random_undo");
 export const randomRedo = () => invoke<HistoryView>("random_redo");
 export const randomHistory = () => invoke<HistoryView>("random_history");

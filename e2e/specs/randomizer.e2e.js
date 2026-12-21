@@ -82,4 +82,22 @@ describe("The randomizer against the emulator", () => {
     await waitFor(async () => !(await $("#random-undo").isEnabled()), "the steps were never forgotten");
     expect(await (await $("#random-steps")).getText()).toBe("0 steps to undo");
   });
+
+  it("varies the patch by the chosen amount, as a step for Undo", async () => {
+    // The second patch has every value at its lowest. Any variation lifts
+    // the cutoff to its floor; the upper filter is still locked.
+    expect(await shown("lower.filter_cutoff")).toBe(0);
+    await browser.execute(() => {
+      const amount = document.querySelector("#random-amount");
+      amount.value = "5";
+      amount.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await waitFor(async () => (await $("#random-dialog output").getText()) === "5 %", "the amount never showed 5 %");
+    await (await $("#random-vary")).click();
+    await waitForShown("lower.filter_cutoff", (value) => value > 0, "the panel never showed the variation");
+    expect(await shown("upper.filter_cutoff")).toBe(0);
+    await waitFor(async () => (await $("#random-steps").getText()) === "1 step to undo", "Vary was no step");
+    await (await $("#random-undo")).click();
+    await waitForShown("lower.filter_cutoff", (value) => value === 0, "Undo never took the variation back");
+  });
 });

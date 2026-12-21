@@ -16,6 +16,7 @@
     randomRedo,
     randomSections,
     randomUndo,
+    varyPatch,
     type HistoryView,
     type SectionInfo,
   } from "./random";
@@ -31,6 +32,8 @@
   let history: HistoryView = $state.raw(NO_HISTORY);
   let busy = $state(false);
   let result = $state("");
+  /** How far Vary moves the values, 1–100 %. */
+  let amount = $state(20);
 
   const groups = $derived(byArea(sections));
   const free = $derived(sections.length - locks.size);
@@ -145,6 +148,31 @@
     >
       Random patch
     </button>
+    <span class="vary">
+      <button
+        type="button"
+        id="random-vary"
+        class="main"
+        disabled={!connected || busy || free === 0}
+        onclick={() => run(() => varyPatch(lockedIds(sections, locks), amount))}
+      >
+        Vary
+      </button>
+      <label class="amount">
+        by
+        <input
+          type="range"
+          id="random-amount"
+          min="1"
+          max="100"
+          step="1"
+          disabled={busy}
+          bind:value={amount}
+          aria-valuetext="{amount} %"
+        />
+        <output for="random-amount">{amount} %</output>
+      </label>
+    </span>
     <button type="button" id="random-undo" disabled={!connected || busy || history.undo === 0} onclick={() => run(randomUndo)}>
       Undo
     </button>
@@ -235,5 +263,27 @@
 
   .main {
     font-weight: 700;
+  }
+
+  .vary,
+  .amount {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .amount {
+    color: #c9cbce;
+    font-size: 13px;
+  }
+
+  .amount input {
+    width: 140px;
+    accent-color: var(--red);
+  }
+
+  .amount output {
+    min-width: 3.2em;
+    font-variant-numeric: tabular-nums;
   }
 </style>

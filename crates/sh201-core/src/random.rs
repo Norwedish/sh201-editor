@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use crate::map::{PatchBlock, Tone};
-use crate::params::{Param, find, table};
+use crate::params::{Display, Param, find, table};
 use crate::patch::Patch;
 
 /// A small seeded generator (SplitMix64), so a test can repeat a result
@@ -499,6 +499,68 @@ pub fn random_patch(current: &Patch, locks: &Locks, rng: &mut Rng) -> Patch {
     patch
 }
 
+/// Whether a parameter is a choice or a switch, which has no steps between
+/// its values.
+pub fn is_choice(param: &Param) -> bool {
+    matches!(param.display, Display::Choice(_) | Display::Switch)
+}
+
+/// A variation: every parameter of an unlocked section moves from its
+/// current value. `amount` (1–100 %) sets how far: a value with steps moves
+/// by up to that share of its range, and a choice changes with a chance of
+/// half of it. Results stay within the usable bounds. The name, the
+/// arpeggio patterns and the locked sections keep `current`'s values.
+pub fn vary(current: &Patch, locks: &Locks, amount: u8, rng: &mut Rng) -> Patch {
+    let amount = u16::from(amount.clamp(1, 100));
+    let mut patch = current.clone();
+    for section in sections() {
+        if locks.is_locked(&section.id) {
+            continue;
+        }
+        for (block, param) in section.params {
+            let Some(old) = current.get(block, param) else {
+                continue;
+            };
+            let (min, max) = usable(block, param);
+            let new = if is_choice(param) {
+                vary_choice(old, min, max, amount, rng)
+            } else {
+                vary_steps(old, min, max, param.max - param.min, amount, rng)
+            };
+            // Within the parameter's range, so it always fits.
+            let _fits = patch.set(block, param, new);
+        }
+    }
+    patch
+}
+
+/// A value with steps, moved by up to `amount` % of `range`, at least one
+/// step, and kept within `min..=max`.
+fn vary_steps(old: u16, min: u16, max: u16, range: u16, amount: u16, rng: &mut Rng) -> u16 {
+    let reach = (u32::from(range) * u32::from(amount) / 100).max(1);
+    let reach = i32::try_from(reach).unwrap_or(i32::MAX);
+    let step = rng.between(0, u16::try_from(2 * reach).unwrap_or(u16::MAX));
+    let moved = i32::from(old) + i32::from(step) - reach;
+    let kept = moved.clamp(i32::from(min), i32::from(max));
+    // Within min..=max, which are u16 values.
+    u16::try_from(kept).unwrap_or(min)
+}
+
+/// A choice that changes, with a chance of half of `amount` %, to another
+/// value within `min..=max`.
+fn vary_choice(old: u16, min: u16, max: u16, amount: u16, rng: &mut Rng) -> u16 {
+    let inside = old.clamp(min, max);
+    if max == min || rng.between(1, 200) > amount {
+        return inside;
+    }
+    if inside != old {
+        return rng.between(min, max);
+    }
+    // One of the other values, each equally likely.
+    let other = rng.between(min, max - 1);
+    if other >= old { other + 1 } else { other }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -704,6 +766,136 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The parameters of every section, unlocked.
+    fn all_section_params() -> Vec<(PatchBlock, &'static Param)> {
+        sections()
+            .into_iter()
+            .flat_map(|section| section.params)
+            .collect()
+    }
+
+    /// `sample()` with every value moved into its usable bounds.
+    fn inside() -> Patch {
+        let mut patch = sample();
+        for (block, param) in all_section_params() {
+            let (min, max) = usable(block, param);
+            let value = patch.get(block, param).expect("fits").clamp(min, max);
+            patch.set(block, param, value).expect("in range");
+        }
+        patch
+    }
+
+    fn moved(before: &Patch, after: &Patch, block: PatchBlock, param: &Param) -> u16 {
+        let old = before.get(block, param).expect("fits");
+        let new = after.get(block, param).expect("fits");
+        old.abs_diff(new)
+    }
+
+    #[test]
+    fn a_variation_stays_within_the_bounds_and_keeps_the_locked_parts() {
+        let current = sample();
+        let locks = Locks::defaults();
+        let locked: Vec<_> = sections()
+            .into_iter()
+            .filter(|section| locks.is_locked(&section.id))
+            .flat_map(|section| section.params)
+            .collect();
+        for amount in [1, 50, 100] {
+            for seed in 0..2000 {
+                let patch = vary(&current, &locks, amount, &mut Rng::new(seed));
+                assert!(patch.out_of_range().is_empty());
+                assert_eq!(patch.name(), "Demo Lead");
+                assert_eq!(pattern_bytes(&patch), pattern_bytes(&current));
+                for (block, param) in &locked {
+                    assert_eq!(patch.get(*block, param), current.get(*block, param));
+                }
+                for (block, param) in all_section_params() {
+                    if locked.iter().any(|(b, p)| *b == block && p.id == param.id) {
+                        continue;
+                    }
+                    let (min, max) = usable(block, param);
+                    let value = patch.get(block, param).expect("fits");
+                    assert!(
+                        (min..=max).contains(&value),
+                        "{amount}% seed {seed}: {}",
+                        param.id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn at_one_percent_a_value_with_steps_hardly_moves() {
+        let current = inside();
+        for seed in 0..2000 {
+            let patch = vary(&current, &Locks::new([]), 1, &mut Rng::new(seed));
+            for (block, param) in all_section_params() {
+                if !is_choice(param) {
+                    let reach = ((param.max - param.min) / 100).max(1);
+                    assert!(
+                        moved(&current, &patch, block, param) <= reach,
+                        "{}",
+                        param.id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_larger_amount_moves_values_further() {
+        let current = inside();
+        let average = |amount| {
+            let mut total = 0_u64;
+            for seed in 0..300 {
+                let patch = vary(&current, &Locks::new([]), amount, &mut Rng::new(seed));
+                for (block, param) in all_section_params() {
+                    if !is_choice(param) {
+                        total += u64::from(moved(&current, &patch, block, param));
+                    }
+                }
+            }
+            total
+        };
+        let (small, middle, large) = (average(10), average(50), average(100));
+        assert!(small < middle && middle < large, "{small} {middle} {large}");
+    }
+
+    #[test]
+    fn a_choice_changes_with_a_chance_of_half_the_amount() {
+        let current = inside();
+        let choices: Vec<_> = all_section_params()
+            .into_iter()
+            .filter(|(block, param)| {
+                let (min, max) = usable(*block, param);
+                is_choice(param) && max > min
+            })
+            .collect();
+        assert!(!choices.is_empty());
+        let mut changed = 0;
+        let seeds = 1000;
+        for seed in 0..seeds {
+            let patch = vary(&current, &Locks::new([]), 40, &mut Rng::new(seed));
+            changed += choices
+                .iter()
+                .filter(|(block, param)| moved(&current, &patch, *block, param) > 0)
+                .count();
+        }
+        let share = changed as f64 / (seeds as usize * choices.len()) as f64;
+        assert!((0.17..0.23).contains(&share), "{share}");
+    }
+
+    #[test]
+    fn the_same_seed_gives_the_same_variation() {
+        let current = sample();
+        let locks = Locks::defaults();
+        assert_eq!(
+            vary(&current, &locks, 30, &mut Rng::new(5)),
+            vary(&current, &locks, 30, &mut Rng::new(5))
+        );
     }
 
     #[test]

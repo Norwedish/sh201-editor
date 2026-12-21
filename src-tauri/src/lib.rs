@@ -69,6 +69,7 @@ pub fn run() {
             commands::open_library_folder,
             commands::random_sections,
             commands::random_patch,
+            commands::vary_patch,
             commands::random_undo,
             commands::random_redo,
             commands::random_history,

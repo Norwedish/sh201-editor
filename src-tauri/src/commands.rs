@@ -868,6 +868,21 @@ impl Connection {
         self.new_step(move |patch| random::random_patch(patch, &locks, &mut Rng::new(seed)))
     }
 
+    /// A variation of the temporary patch from `seed`, by `amount` (1–100
+    /// %), with the sections in `locked` kept. It is one step for Undo.
+    pub fn vary_patch(
+        &self,
+        locked: &[String],
+        amount: u8,
+        seed: u64,
+    ) -> Result<HistoryView, String> {
+        if !(1..=100).contains(&amount) {
+            return Err(format!("the amount must be 1 to 100 %, not {amount}"));
+        }
+        let locks = locks(locked)?;
+        self.new_step(move |patch| random::vary(patch, &locks, amount, &mut Rng::new(seed)))
+    }
+
     /// Writes the patch from before the last step back.
     pub fn random_undo(&self) -> Result<HistoryView, String> {
         let _turn = lock(&self.stepping);
@@ -1480,6 +1495,20 @@ pub async fn random_patch(app: AppHandle, locked: Vec<String>) -> Result<History
     .await?
 }
 
+/// RANDOM's Vary: the unlocked sections move from their values by up to
+/// `amount` %, and the result goes to the temporary patch.
+#[tauri::command]
+pub async fn vary_patch(
+    app: AppHandle,
+    locked: Vec<String>,
+    amount: u8,
+) -> Result<HistoryView, String> {
+    blocking(app, move |connection| {
+        connection.vary_patch(&locked, amount, seed())
+    })
+    .await?
+}
+
 /// RANDOM's Undo.
 #[tauri::command]
 pub async fn random_undo(app: AppHandle) -> Result<HistoryView, String> {
@@ -1880,6 +1909,29 @@ mod tests {
                 .random_patch(&["nothing".to_string()], 1)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_variation_reaches_the_temporary_patch_as_a_step() {
+        let (connection, _patches) = random_connection();
+        connection.random_patch(&no_locks(), 3).unwrap();
+        let before = temporary(&connection);
+        let locks = vec!["patch.keyboard".to_string()];
+        assert_eq!(
+            connection.vary_patch(&locks, 20, 11),
+            Ok(HistoryView { undo: 2, redo: 0 })
+        );
+        let expected = random::vary(
+            &before,
+            &random::Locks::new(locks.clone()),
+            20,
+            &mut Rng::new(11),
+        );
+        assert_eq!(temporary(&connection), expected);
+        connection.random_undo().unwrap();
+        assert_eq!(temporary(&connection), before);
+        assert!(connection.vary_patch(&locks, 0, 1).is_err());
+        assert!(connection.vary_patch(&locks, 101, 1).is_err());
     }
 
     #[test]

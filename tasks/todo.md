@@ -946,13 +946,19 @@ Spec: `spec/SPEC-randomizer.md`, approved on 2026-12-21. Plan: `tasks/plan.md`, 
 ### Task 32: Variation with an amount
 **Description:** `vary(patch, locks, amount, rng)` in the core, the command `vary_patch`, and in the window an amount slider (1–100 %) and a Vary button.
 
+**Status:** done (2026-12-21).
+- **Values with steps:** they move by up to the amount's share of the whole range, at least one step.
+- **Choices and switches:** they change with a chance of half the amount, to another value within the bounds.
+- **Out of bounds:** a value that starts outside its usable bounds is brought inside them.
+- **The window:** Vary, with a slider of 1–100 % that starts at 20 %.
+
 **Acceptance criteria:**
-- [ ] At 1 % values hardly move; at larger amounts they move further on average (seeded tests). Choices change with a chance of half the amount.
-- [ ] Results stay within the usable bounds; locked sections, the name and the patterns are unchanged.
-- [ ] Vary is a step for Undo and Redo.
+- [x] At 1 % values hardly move; at larger amounts they move further on average (seeded tests). Choices change with a chance of half the amount.
+- [x] Results stay within the usable bounds; locked sections, the name and the patterns are unchanged.
+- [x] Vary is a step for Undo and Redo.
 
 **Verification:**
-- [ ] `cargo test -p sh201-core random`, `cargo test -p sh201-editor`, the smoke test.
+- [x] `cargo test -p sh201-core random`: 5 new tests. `cargo test -p sh201-editor`: 1 new test. The smoke test: 1 new test.
 
 **Dependencies:** Task 31
 **Files:** `crates/sh201-core/src/random.rs`, `src-tauri/src/commands.rs`, `src/lib/Random.svelte`, `src/lib/random.ts`, `e2e/specs/randomizer.e2e.js`
