@@ -1,5 +1,5 @@
-//! The randomizer's history (V2, `spec/SPEC-randomizer.md`): its last steps,
-//! with Undo and Redo. An undo or a redo is first written to the synth, and
+//! The histories of the randomizer and the pattern editor (V2): their last
+//! steps, with Undo and Redo. An undo or a redo is first written to the synth, and
 //! only then recorded, so a write that fails leaves the history as it was.
 
 use std::collections::VecDeque;
@@ -55,6 +55,12 @@ impl<T> History<T> {
     /// The step that Undo would take back.
     pub fn to_undo(&self) -> Option<&T> {
         self.done.back()
+    }
+
+    /// The step that Undo would take back, to add to it: a drag that goes
+    /// on.
+    pub fn last_mut(&mut self) -> Option<&mut T> {
+        self.done.back_mut()
     }
 
     /// The step that Redo would make again.
@@ -140,6 +146,19 @@ mod tests {
             history.redone();
         }
         assert_eq!(history.to_undo(), Some(&51));
+    }
+
+    #[test]
+    fn the_last_step_can_be_added_to() {
+        let mut history = History::default();
+        assert_eq!(history.last_mut(), None);
+        history.push(1);
+        history.push(2);
+        if let Some(last) = history.last_mut() {
+            *last = 20;
+        }
+        assert_eq!(history.to_undo(), Some(&20));
+        assert_eq!(history.view(), HistoryView { undo: 2, redo: 0 });
     }
 
     #[test]

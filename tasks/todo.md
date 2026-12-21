@@ -1078,15 +1078,21 @@ Spec: `spec/SPEC-arp-seq-editor.md`, approved on 2026-12-21. Plan: `tasks/plan.m
 
 The randomizer's Undo and Redo keep the current patterns.
 
+**Status:** done (2026-12-21).
+- **Names:** `Block` is (de)serialized by hand now, with the same names as before plus `pattern1` to `pattern16`. `Block::ALL` became `Block::all()`.
+- **`src-tauri/src/pattern.rs` (new):** the tools as the frontend names them (`{kind: "start", pattern: "upAndDown"}`, `{kind: "random", density, pitches}` and so on), `PatternStep`, and the grid of the values the editor knows, so `pattern_set` never waits for the synth.
+- **`History::last_mut`:** a drag adds to its own step, as long as nothing was undone since.
+- **A `loaded` update** now has 724 values instead of 196: 36.7 KB of JSON, made in 1.4 ms in a debug build. The panel's side is measured in Task 39.
+
 **Acceptance criteria:**
-- [ ] Against the emulator, `pattern_set` sends one DT1 of two bytes to the right address, and a drag of many sets with one gesture is one step.
-- [ ] A tool writes only the changed pattern blocks (and Arpeggio Common for End Step), and the emulator's temporary patch equals the result afterwards; a knob turned before the tool keeps its value.
-- [ ] Undo and Redo restore the grid; choosing another patch, WRITE, a restore, Listen and disconnecting clear the history.
-- [ ] A random step's Undo keeps pattern edits made after it, and a pattern Undo keeps the random step's other values.
-- [ ] The time to publish a `loaded` update with the patterns is measured and noted; if the panel is visibly slower, the fallback in the plan is used.
+- [x] Against the emulator, `pattern_set` sends one DT1 of two bytes to the right address, and a drag of many sets with one gesture is one step.
+- [x] A tool writes only the changed pattern blocks (and Arpeggio Common for End Step), and the emulator's temporary patch equals the result afterwards; a knob turned before the tool keeps its value.
+- [x] Undo and Redo restore the grid; choosing another patch, WRITE, a restore, Listen and disconnecting clear the history. A restore clears it through the same `forget_steps` as the randomizer's, which its own test covers.
+- [x] A random step's Undo keeps pattern edits made after it, and a pattern Undo keeps the random step's other values.
+- [x] The time to publish a `loaded` update with the patterns is measured and noted; if the panel is visibly slower, the fallback in the plan is used.
 
 **Verification:**
-- [ ] `cargo test -p sh201-editor`.
+- [x] `cargo test -p sh201-editor`: 14 new tests (3 params, 5 pattern, 1 history, 5 commands); the workspace has 412.
 
 **Dependencies:** Task 37
 **Files:** `src-tauri/src/params.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/history.rs`

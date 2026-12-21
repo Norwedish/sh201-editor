@@ -173,7 +173,7 @@ The PATTERN button in the panel's Arpeggio section opens a window with the patch
 #### Phase 7: Arpeggio pattern editor
 - [x] Task 36: Core: the pattern parameters and what a step means
 - [x] Task 37: Core: the grid and its tools
-- [ ] Task 38: Backend: the patterns as parameters, the pattern history and its commands
+- [x] Task 38: Backend: the patterns as parameters, the pattern history and its commands
 - [ ] Task 39: The PATTERN window: the grid, editing cells, and the keyboard
 
 #### Checkpoint G1

@@ -8,6 +8,7 @@ mod guide;
 mod history;
 mod library;
 mod params;
+mod pattern;
 mod session;
 mod setup;
 
@@ -76,6 +77,11 @@ pub fn run() {
             commands::random_undo,
             commands::random_redo,
             commands::random_history,
+            commands::pattern_set,
+            commands::pattern_tool,
+            commands::pattern_undo,
+            commands::pattern_redo,
+            commands::pattern_history,
             commands::param_info,
             commands::block_info,
             commands::patch_values,

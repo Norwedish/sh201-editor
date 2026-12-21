@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use serde::{Deserialize, Serialize};
 use sh201_core::audio_filter::{self, AudioFilter};
 use sh201_core::cc;
-use sh201_core::map::{PatchBlock, PatchSlot, SYSTEM_COMMON, Tone, locate};
+use sh201_core::map::{PatchBlock, PatchSlot, PatternNote, SYSTEM_COMMON, Tone, locate};
 use sh201_core::params::system::{self, SystemCommon};
 use sh201_core::params::{Param, address, find, table};
 use sh201_core::patch::Patch;
@@ -30,9 +30,9 @@ const AUDIO_FILTER_START: [(&str, u16); 2] = [("cutoff", 127), ("resonance", 0)]
 
 /// A group of parameters, as the frontend names it: a block of the temporary
 /// patch, the audio filter of EXT IN, which is not part of the patch, or
-/// System Common. The arpeggio patterns have no parameter table yet (V2).
+/// System Common. The arpeggio patterns are `pattern1` to `pattern16`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(into = "String", try_from = "String")]
 pub enum Block {
     Common,
     Upper,
@@ -40,21 +40,43 @@ pub enum Block {
     Delay,
     Reverb,
     ArpeggioCommon,
+    /// One row of the arpeggio style.
+    Pattern(PatternNote),
     AudioFilter,
     System,
 }
 
+/// The frontend's names of the blocks that are not patterns.
+const NAMES: [(Block, &str); 8] = [
+    (Block::Common, "common"),
+    (Block::Upper, "upper"),
+    (Block::Lower, "lower"),
+    (Block::Delay, "delay"),
+    (Block::Reverb, "reverb"),
+    (Block::ArpeggioCommon, "arpeggioCommon"),
+    (Block::AudioFilter, "audioFilter"),
+    (Block::System, "system"),
+];
+
+/// The start of a pattern's name, before its note number.
+const PATTERN_NAME: &str = "pattern";
+
 impl Block {
-    pub const ALL: [Self; 8] = [
-        Self::Common,
-        Self::Upper,
-        Self::Lower,
-        Self::Delay,
-        Self::Reverb,
-        Self::ArpeggioCommon,
-        Self::AudioFilter,
-        Self::System,
-    ];
+    /// Every group: the patch's blocks in address order, then the audio
+    /// filter and System Common.
+    pub fn all() -> impl Iterator<Item = Self> {
+        [
+            Self::Common,
+            Self::Upper,
+            Self::Lower,
+            Self::Delay,
+            Self::Reverb,
+            Self::ArpeggioCommon,
+        ]
+        .into_iter()
+        .chain((1..=16).filter_map(PatternNote::new).map(Self::Pattern))
+        .chain([Self::AudioFilter, Self::System])
+    }
 
     /// The block of the patch, or `None` for the audio filter and System
     /// Common.
@@ -66,6 +88,7 @@ impl Block {
             Self::Delay => Some(PatchBlock::Delay),
             Self::Reverb => Some(PatchBlock::Reverb),
             Self::ArpeggioCommon => Some(PatchBlock::ArpeggioCommon),
+            Self::Pattern(note) => Some(PatchBlock::ArpeggioPattern(note)),
             Self::AudioFilter | Self::System => None,
         }
     }
@@ -81,9 +104,40 @@ impl Block {
     }
 
     pub(crate) fn of(block: PatchBlock) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|candidate| candidate.patch_block() == Some(block))
+        Self::all().find(|candidate| candidate.patch_block() == Some(block))
+    }
+}
+
+impl From<Block> for String {
+    fn from(block: Block) -> Self {
+        match block {
+            Block::Pattern(note) => format!("{PATTERN_NAME}{}", note.number()),
+            other => NAMES
+                .iter()
+                .find(|(known, _)| *known == other)
+                .map_or_else(String::new, |(_, name)| (*name).to_string()),
+        }
+    }
+}
+
+impl TryFrom<String> for Block {
+    type Error = String;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        let pattern = name
+            .strip_prefix(PATTERN_NAME)
+            .filter(|number| !number.starts_with('0'))
+            .and_then(|number| number.parse().ok())
+            .and_then(PatternNote::new)
+            .map(Self::Pattern);
+        pattern
+            .or_else(|| {
+                NAMES
+                    .iter()
+                    .find(|(_, known)| *known == name)
+                    .map(|(block, _)| *block)
+            })
+            .ok_or_else(|| format!("there is no block {name:?}"))
     }
 }
 
@@ -185,8 +239,7 @@ impl Mirror {
 
     /// Every value, block by block.
     pub fn values(&self) -> Vec<ParamValue> {
-        Block::ALL
-            .into_iter()
+        Block::all()
             .flat_map(|block| {
                 block.table().iter().filter_map(move |param| {
                     self.get(block, param).map(|value| ParamValue {
@@ -335,6 +388,7 @@ impl Pending {
 
 #[cfg(test)]
 mod tests {
+    use sh201_core::address::Address;
     use sh201_core::map::{PatchBlock, SYSTEM_COMMON, Tone};
     use sh201_core::params::tone;
     use sh201_emulator::Emulator;
@@ -548,14 +602,18 @@ mod tests {
         let count =
             |blocks: &[Block]| -> usize { blocks.iter().map(|block| block.table().len()).sum() };
         // Until System Common is read, its settings are unknown.
-        let known: Vec<Block> = Block::ALL
-            .into_iter()
+        let known: Vec<Block> = Block::all()
             .filter(|block| *block != Block::System)
             .collect();
         assert_eq!(mirror.values().len(), count(&known));
         mirror.system = Some(SystemCommon::new());
         let all = mirror.values();
-        assert_eq!(all.len(), count(&Block::ALL));
+        assert_eq!(all.len(), count(&Block::all().collect::<Vec<_>>()));
+        assert!(all.contains(&ParamValue {
+            block: pattern(1),
+            param: "step_32",
+            value: 0,
+        }));
         assert!(all.contains(&ParamValue {
             block: Block::Lower,
             param: "filter_cutoff",
@@ -563,6 +621,69 @@ mod tests {
         }));
         assert!(all.contains(&audio("cutoff", 127)));
         assert!(all.contains(&system("d_beam_sens", 1)));
+    }
+
+    fn pattern(number: u8) -> Block {
+        Block::Pattern(PatternNote::new(number).unwrap())
+    }
+
+    #[test]
+    fn blocks_have_the_frontends_names() {
+        let names: Vec<String> = Block::all().map(String::from).collect();
+        assert_eq!(names.len(), 24);
+        assert_eq!(
+            names[..6],
+            [
+                "common",
+                "upper",
+                "lower",
+                "delay",
+                "reverb",
+                "arpeggioCommon"
+            ]
+        );
+        assert_eq!(names[6], "pattern1");
+        assert_eq!(names[21], "pattern16");
+        assert_eq!(names[22..], ["audioFilter", "system"]);
+        for block in Block::all() {
+            let json = serde_json::to_string(&block).unwrap();
+            assert_eq!(serde_json::from_str::<Block>(&json).unwrap(), block);
+        }
+        assert_eq!(serde_json::to_string(&pattern(3)).unwrap(), "\"pattern3\"");
+        for unknown in ["\"pattern0\"", "\"pattern17\"", "\"pattern\"", "\"tone\""] {
+            assert!(serde_json::from_str::<Block>(unknown).is_err(), "{unknown}");
+        }
+    }
+
+    #[test]
+    fn writes_one_step_of_an_arpeggio_pattern() {
+        // Note 3 is page 08; Step 5 is at offset 0A; 100 is 06 04.
+        let step = param(pattern(3), "step_05");
+        assert_eq!(
+            message(DeviceId::DEFAULT, 0, pattern(3), step, 100),
+            Some(hex("F0 41 10 00 00 16 12 10 00 08 0A 06 04 54 F7"))
+        );
+        assert_eq!(message(DeviceId::DEFAULT, 0, pattern(3), step, 129), None);
+    }
+
+    #[test]
+    fn a_pattern_change_from_the_synth_reaches_the_mirror() {
+        let mut mirror = Mirror::default();
+        let set = DataSet::new(
+            DeviceId::DEFAULT,
+            Address::new([0x10, 0x00, 0x15, 0x00]).unwrap(),
+            vec![0x08, 0x00],
+        )
+        .unwrap()
+        .to_bytes();
+        assert_eq!(
+            incoming(&mut mirror, &set),
+            Incoming::Changed(vec![ParamValue {
+                block: pattern(16),
+                param: "original_note",
+                value: 128,
+            }])
+        );
     }
 
     #[test]

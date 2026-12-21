@@ -14,9 +14,10 @@ use std::time::{Duration, SystemTime};
 
 use midi_transport::{MidiTransport, MidirTransport, TransportError};
 use serde::{Deserialize, Serialize};
-use sh201_core::map::{PatchSlot, UserPatch};
-use sh201_core::params::Param;
+use sh201_core::map::{PatchSlot, PatternNote, UserPatch};
+use sh201_core::params::{self as core_params, Param};
 use sh201_core::patch::Patch;
+use sh201_core::pattern::Grid;
 use sh201_core::random::{self, Rng};
 use tauri::{AppHandle, Emitter, Manager, State};
 use usb_transport::UsbMidiTransport;
@@ -29,6 +30,7 @@ use crate::emulator::EmulatorHandle;
 use crate::history::{History, HistoryView};
 use crate::library;
 use crate::params::{self, Block, ParamValue};
+use crate::pattern::{self, PatternStep};
 use crate::session::{
     Pace, PatchInfo, Progress, Session, SessionError, SessionEvent, Status, Step, Timing,
     TransferError,
@@ -380,6 +382,8 @@ struct PatchBoard {
     played: AtomicBool,
     /// The randomizer's steps since the patch was read.
     history: Mutex<History<Step>>,
+    /// The pattern editor's steps since the patch was read.
+    patterns: Mutex<History<PatternStep>>,
     /// The morph's A and B, once loaded.
     morph: Mutex<Option<Morph>>,
     publish: Box<dyn Fn(&PatchUpdate) + Send + Sync>,
@@ -445,10 +449,11 @@ impl PatchBoard {
         self.forget_morph();
     }
 
-    /// Empties the randomizer's history. A morph's move then starts again
-    /// from the patch the panel shows.
+    /// Empties the histories of the randomizer and the pattern editor. A
+    /// morph's move then starts again from the patch the panel shows.
     fn forget_steps(&self) {
         lock(&self.history).clear();
+        lock(&self.patterns).clear();
         if let Some(morph) = lock(&self.morph).as_mut() {
             morph.segment = None;
         }
@@ -465,6 +470,10 @@ impl PatchBoard {
 
     fn steps(&self) -> MutexGuard<'_, History<Step>> {
         lock(&self.history)
+    }
+
+    fn pattern_steps(&self) -> MutexGuard<'_, History<PatternStep>> {
+        lock(&self.patterns)
     }
 
     /// The patch was read: it is the one the synth chose, unchanged.
@@ -576,6 +585,7 @@ impl Connection {
                 edited: AtomicBool::new(false),
                 played: AtomicBool::new(false),
                 history: Mutex::new(History::default()),
+                patterns: Mutex::new(History::default()),
                 morph: Mutex::new(None),
                 publish: Box::new(publish_patch),
             }),
@@ -944,23 +954,26 @@ impl Connection {
         self.new_step(move |patch| random::vary(patch, &locks, amount, &mut Rng::new(seed)))
     }
 
-    /// Writes the patch from before the last step back.
+    /// Writes the patch from before the last step back. The arpeggio
+    /// patterns stay as they are: the randomizer never changes them, and the
+    /// pattern editor has a history of its own.
     pub fn random_undo(&self) -> Result<HistoryView, String> {
         let _turn = lock(&self.stepping);
         let before = self.patch.steps().to_undo().map(|step| step.before.clone());
         let before = before.ok_or("there is nothing to undo")?;
-        self.write_step(move |_| before)?;
+        self.write_step(move |current| pattern::keep_patterns(before, current))?;
         let mut steps = self.patch.steps();
         steps.undone();
         Ok(steps.view())
     }
 
-    /// Writes the result of the last step undone again.
+    /// Writes the result of the last step undone again, keeping the
+    /// arpeggio patterns as they are.
     pub fn random_redo(&self) -> Result<HistoryView, String> {
         let _turn = lock(&self.stepping);
         let after = self.patch.steps().to_redo().map(|step| step.after.clone());
         let after = after.ok_or("there is nothing to redo")?;
-        self.write_step(move |_| after)?;
+        self.write_step(move |current| pattern::keep_patterns(after, current))?;
         let mut steps = self.patch.steps();
         steps.redone();
         Ok(steps.view())
@@ -969,6 +982,94 @@ impl Connection {
     /// How many steps can be undone and redone.
     pub fn random_history(&self) -> HistoryView {
         self.patch.steps().view()
+    }
+
+    /// Sets one value of arpeggio pattern `note` (1–16): its Original Note
+    /// for `index` 0, or Step 1 to 32. It goes out through the paced write
+    /// queue, as a knob's does. The sets of one `gesture`, a drag from press
+    /// to release, make one step for Undo. It never waits for the synth,
+    /// because the frontend calls it while a cell is dragged.
+    pub fn pattern_set(
+        &self,
+        note: u8,
+        index: u8,
+        value: u16,
+        gesture: u32,
+    ) -> Result<HistoryView, String> {
+        let block = PatternNote::new(note)
+            .map(Block::Pattern)
+            .ok_or_else(|| format!("there is no pattern for note {note}"))?;
+        let param = match index {
+            0 => Some(core_params::pattern::original_note()),
+            step => core_params::pattern::step_param(usize::from(step)),
+        }
+        .ok_or_else(|| format!("there is no step {index}"))?;
+        let before =
+            pattern::grid_of(&self.patch.values()).ok_or("the patterns are not known yet")?;
+        self.set_param(block, param.id, value)?;
+        let after = pattern::grid_of(&self.patch.values()).unwrap_or(before);
+        let mut steps = self.patch.pattern_steps();
+        let going_on = steps.view().redo == 0
+            && steps
+                .to_undo()
+                .is_some_and(|step| step.gesture == Some(gesture));
+        match steps.last_mut() {
+            Some(step) if going_on => step.after = after,
+            _ if before == after => {}
+            _ => steps.push(PatternStep {
+                before,
+                after,
+                gesture: Some(gesture),
+            }),
+        }
+        Ok(steps.view())
+    }
+
+    /// A tool of the PATTERN window: it changes the patterns, and End Step
+    /// for a starting pattern, and writes the changed blocks as a
+    /// randomizer's step does. `seed` makes a random pattern. It is one step
+    /// for Undo.
+    pub fn pattern_tool(&self, tool: pattern::Tool, seed: u64) -> Result<HistoryView, String> {
+        let tool = tool.check()?;
+        let _turn = lock(&self.stepping);
+        let step = self.write_step(move |current| {
+            pattern::with_grid(current, &tool.apply(&Grid::of(current), seed))
+        })?;
+        let mut steps = self.patch.pattern_steps();
+        steps.push(PatternStep {
+            before: Grid::of(&step.before),
+            after: Grid::of(&step.after),
+            gesture: None,
+        });
+        Ok(steps.view())
+    }
+
+    /// Writes the patterns from before the last pattern step back. The rest
+    /// of the patch stays as it is.
+    pub fn pattern_undo(&self) -> Result<HistoryView, String> {
+        let _turn = lock(&self.stepping);
+        let before = self.patch.pattern_steps().to_undo().map(|step| step.before);
+        let before = before.ok_or("there is nothing to undo")?;
+        self.write_step(move |current| pattern::with_grid(current, &before))?;
+        let mut steps = self.patch.pattern_steps();
+        steps.undone();
+        Ok(steps.view())
+    }
+
+    /// Writes the patterns of the last pattern step undone again.
+    pub fn pattern_redo(&self) -> Result<HistoryView, String> {
+        let _turn = lock(&self.stepping);
+        let after = self.patch.pattern_steps().to_redo().map(|step| step.after);
+        let after = after.ok_or("there is nothing to redo")?;
+        self.write_step(move |current| pattern::with_grid(current, &after))?;
+        let mut steps = self.patch.pattern_steps();
+        steps.redone();
+        Ok(steps.view())
+    }
+
+    /// How many pattern steps can be undone and redone.
+    pub fn pattern_history(&self) -> HistoryView {
+        self.patch.pattern_steps().view()
     }
 
     /// Loads a morph's A and B: the temporary patch, a patch of the library
@@ -1761,6 +1862,44 @@ pub fn random_history(connection: State<'_, Connection>) -> HistoryView {
     connection.random_history()
 }
 
+/// PATTERN: one cell or Original Note of arpeggio pattern `note` (1–16),
+/// `index` 0 for the Original Note or 1–32 for a step. Called for every
+/// step of a drag; the sets of one `gesture` are one step for Undo.
+#[tauri::command]
+pub fn pattern_set(
+    connection: State<'_, Connection>,
+    note: u8,
+    index: u8,
+    value: u16,
+    gesture: u32,
+) -> Result<HistoryView, String> {
+    connection.pattern_set(note, index, value, gesture)
+}
+
+/// PATTERN's tools: Clear, shift, a starting pattern or a random pattern.
+#[tauri::command]
+pub async fn pattern_tool(app: AppHandle, tool: pattern::Tool) -> Result<HistoryView, String> {
+    blocking(app, move |connection| connection.pattern_tool(tool, seed())).await?
+}
+
+/// PATTERN's Undo.
+#[tauri::command]
+pub async fn pattern_undo(app: AppHandle) -> Result<HistoryView, String> {
+    blocking(app, Connection::pattern_undo).await?
+}
+
+/// PATTERN's Redo.
+#[tauri::command]
+pub async fn pattern_redo(app: AppHandle) -> Result<HistoryView, String> {
+    blocking(app, Connection::pattern_redo).await?
+}
+
+/// How many of the pattern editor's steps can be undone and redone.
+#[tauri::command]
+pub fn pattern_history(connection: State<'_, Connection>) -> HistoryView {
+    connection.pattern_history()
+}
+
 #[tauri::command]
 pub fn param_info(params: Vec<ParamKey>) -> Vec<ParamInfo> {
     Connection::param_info(&params)
@@ -2347,6 +2486,164 @@ mod tests {
             .restore(&path, &[UserSlot { bank: 0, number: 1 }], pace, |_, _| {})
             .unwrap();
         assert_eq!(connection.random_history(), HistoryView::default());
+    }
+
+    fn pattern_block(number: u8) -> Block {
+        Block::Pattern(sh201_core::map::PatternNote::new(number).unwrap())
+    }
+
+    fn up_and_down() -> pattern::Tool {
+        pattern::Tool::Start {
+            pattern: pattern::StartPattern::UpAndDown,
+        }
+    }
+
+    #[test]
+    fn a_cell_edit_sends_one_dt1_and_a_drag_is_one_step() {
+        let (connection, _patches) = random_connection();
+        assert_eq!(connection.pattern_history(), HistoryView::default());
+        // Once what the connection sends at the start has gone out.
+        connection.read_current().unwrap();
+        let sent = connection.emulator.received();
+        assert_eq!(
+            connection.pattern_set(3, 5, 100, 1),
+            Ok(HistoryView { undo: 1, redo: 0 })
+        );
+        wait_until(|| connection.emulator_value(pattern_block(3), "step_05") == Some(100));
+        assert_eq!(connection.emulator.received() - sent, 1, "one DT1");
+        assert!(connection.patch_edited());
+        // The rest of the drag.
+        connection.pattern_set(3, 5, 90, 1).unwrap();
+        assert_eq!(
+            connection.pattern_set(3, 5, 80, 1),
+            Ok(HistoryView { undo: 1, redo: 0 })
+        );
+        // Another gesture: the row's Original Note.
+        assert_eq!(
+            connection.pattern_set(3, 0, 64, 2),
+            Ok(HistoryView { undo: 2, redo: 0 })
+        );
+        wait_until(|| connection.emulator_value(pattern_block(3), "original_note") == Some(64));
+        connection.pattern_undo().unwrap();
+        assert_eq!(
+            connection.pattern_undo(),
+            Ok(HistoryView { undo: 0, redo: 2 })
+        );
+        assert_eq!(
+            connection.emulator_value(pattern_block(3), "step_05"),
+            Some(0)
+        );
+        assert_eq!(
+            connection.pattern_redo(),
+            Ok(HistoryView { undo: 1, redo: 1 })
+        );
+        assert_eq!(
+            connection.emulator_value(pattern_block(3), "step_05"),
+            Some(80)
+        );
+        assert!(connection.pattern_set(0, 5, 1, 3).is_err(), "no Note 0");
+        assert!(connection.pattern_set(3, 33, 1, 3).is_err(), "no Step 33");
+        assert!(connection.pattern_set(3, 5, 129, 3).is_err(), "above 128");
+    }
+
+    #[test]
+    fn a_tool_writes_only_the_changed_pattern_blocks_and_keeps_the_knobs() {
+        let (connection, _patches) = random_connection();
+        connection.pattern_set(2, 1, 127, 1).unwrap();
+        connection.set_param(Block::Upper, CUTOFF, 21).unwrap();
+        wait_until(|| connection.emulator_value(Block::Upper, CUTOFF) == Some(21));
+        let sent = connection.emulator.received();
+        assert_eq!(
+            connection.pattern_tool(pattern::Tool::Clear, 1),
+            Ok(HistoryView { undo: 2, redo: 0 })
+        );
+        assert_eq!(
+            connection.emulator.received() - sent,
+            2,
+            "one block, then the read-back"
+        );
+        assert_eq!(
+            connection.emulator_value(pattern_block(2), "step_01"),
+            Some(0)
+        );
+        let before = temporary(&connection);
+        connection.pattern_tool(up_and_down(), 1).unwrap();
+        let expected = pattern::with_grid(
+            &before,
+            &up_and_down().apply(&sh201_core::pattern::Grid::of(&before), 1),
+        );
+        assert_eq!(temporary(&connection), expected);
+        assert_eq!(connection.emulator_value(Block::Upper, CUTOFF), Some(21));
+        assert_eq!(
+            connection.emulator_value(Block::ArpeggioCommon, "end_step"),
+            Some(6)
+        );
+        // The panel follows.
+        assert!(connection.patch_values().contains(&ParamValue {
+            block: pattern_block(1),
+            param: "original_note",
+            value: 60,
+        }));
+        connection.pattern_undo().unwrap();
+        assert_eq!(temporary(&connection), before);
+        let random = pattern::Tool::Random {
+            density: 5,
+            pitches: 4,
+        };
+        assert!(connection.pattern_tool(random, 1).is_err());
+    }
+
+    #[test]
+    fn the_two_histories_keep_to_their_own_parts_of_the_patch() {
+        let (connection, _patches) = random_connection();
+        connection.random_patch(&no_locks(), 4).unwrap();
+        let random = temporary(&connection);
+        connection.pattern_tool(up_and_down(), 1).unwrap();
+        let drawn = sh201_core::pattern::Grid::of(&temporary(&connection));
+        // A random step's Undo keeps the pattern drawn after it.
+        connection.random_undo().unwrap();
+        assert_eq!(
+            sh201_core::pattern::Grid::of(&temporary(&connection)).rows,
+            drawn.rows
+        );
+        // And its Redo too.
+        connection.random_redo().unwrap();
+        assert_eq!(
+            sh201_core::pattern::Grid::of(&temporary(&connection)).rows,
+            drawn.rows
+        );
+        // A pattern Undo keeps the random values.
+        connection.pattern_undo().unwrap();
+        assert_eq!(temporary(&connection), random);
+    }
+
+    #[test]
+    fn the_pattern_history_is_cleared_with_the_randomizers() {
+        let (connection, _patches) = random_connection();
+        let cleared = HistoryView::default();
+        connection.pattern_set(1, 1, 100, 1).unwrap();
+        connection.emulator_choose_patch(3).unwrap();
+        wait_until(|| connection.pattern_history() == cleared);
+        connection.pattern_set(1, 1, 100, 2).unwrap();
+        connection.write_patch(0, 2).unwrap();
+        assert_eq!(connection.pattern_history(), cleared);
+        connection.pattern_tool(pattern::Tool::Clear, 1).unwrap();
+        connection.audition(named_patch("Listen"), true).unwrap();
+        assert_eq!(connection.pattern_history(), cleared);
+        connection.pattern_set(1, 1, 100, 3).unwrap();
+        connection.disconnect();
+        assert_eq!(connection.pattern_history(), cleared);
+    }
+
+    #[test]
+    fn the_loaded_update_with_the_patterns_stays_small() {
+        let (connection, _patches) = random_connection();
+        let values = connection.patch_values();
+        let started = std::time::Instant::now();
+        let json = serde_json::to_string(&PatchUpdate::Loaded { values }).unwrap();
+        let took = started.elapsed();
+        assert!(json.len() < 64 * 1024, "{} bytes", json.len());
+        assert!(took < Duration::from_millis(50), "{took:?}");
     }
 
     /// A library folder of a test's own, empty.
