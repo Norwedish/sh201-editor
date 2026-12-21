@@ -177,7 +177,7 @@ The PATTERN button in the panel's Arpeggio section opens a window with the patch
 - [x] Task 39: The PATTERN window: the grid, editing cells, and the keyboard
 
 #### Checkpoint G1
-- [ ] Cells can be edited with the mouse and the keyboard against the emulator. The owner tries it.
+- [x] Cells can be edited with the mouse and the keyboard against the emulator. The owner tries it. Done on 2026-12-21.
 
 - [ ] Task 40: The window's tools: Clear, shift, starting patterns, random pattern, Undo and Redo
 

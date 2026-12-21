@@ -1101,7 +1101,7 @@ The randomizer's Undo and Redo keep the current patterns.
 ### Task 39: The PATTERN window: the grid, editing cells, and the keyboard
 **Description:** `src/lib/Pattern.svelte` and `src/lib/pattern.ts`. The PATTERN button in the Arpeggio section (`src/lib/layout/settings.ts`) opens a modal window, disabled without a connection. The grid of 16 rows × 32 steps, Note 16 at the top, with steps after End Step dimmed. Each row's head shows its number and Original Note (a note name or OFF, changeable within its room); OFF rows are shaded. A click, a Shift-click and a drag edit a cell as the spec says, and so do the arrow keys, Space, Page Up and Down, + and −, and T. The grid has a roving focus, and every cell an accessible name. An End Step stepper. The grid follows the panel's values, so it shows changes from the synth and from Undo.
 
-**Status:** done (2026-12-21), waiting for the owner's try at Checkpoint G1.
+**Status:** done (2026-12-21). The owner tried it and approved Checkpoint G1.
 - **Where:** the panel shows the window, as it holds the values; the PATTERN button sets `patternWindow.open`. The window shows its own edits at once, through the panel's new `show`, and the backend's answers keep it right.
 - **Sending:** edits wait in a queue in which a value that changes again keeps only its newest, so a drag sends its newest velocity, as a knob does.
 - **The grid** is worked out only while the window is open, so a knob dragged in the panel does not redraw 512 cells.
@@ -1118,14 +1118,14 @@ The randomizer's Undo and Redo keep the current patterns.
 **Verification:**
 - [x] Vitest for `pattern.ts`: 18 tests, a click, a Shift-click and a drag on each kind of cell, where a Tie may go, the keyboard's moves, and the accessible names; `patchBar.test.ts` counts the patterns as part of the patch. Vitest has 144.
 - [x] `e2e/specs/pattern.e2e.js`: 7 tests, End Step, a click, the keyboard, a Shift-click, a drag and an Original Note, each held by the emulator. The whole suite: 12 specs green.
-- [ ] The owner tries it (Checkpoint G1).
+- [x] The owner tries it (Checkpoint G1).
 
 **Dependencies:** Task 38
 **Files:** `src/lib/Pattern.svelte`, `src/lib/pattern.ts`, `src/lib/pattern.test.ts`, `src/lib/layout/settings.ts`, `src/App.svelte`, `e2e/specs/pattern.e2e.js`
 **Scope:** M
 
 ### Checkpoint G1
-- [ ] Cells can be edited with the mouse and the keyboard against the emulator. The owner tries it and approves the push.
+- [x] Cells can be edited with the mouse and the keyboard against the emulator. The owner tries it and approves the push. Done on 2026-12-21.
 
 ### Task 40: The window's tools: Clear, shift, starting patterns, random pattern, Undo and Redo
 **Description:** In the window: Clear, shift left and right, a list of the four starting patterns, Random pattern with a density slider (10–100 %) and a pitches stepper (1–16), and Undo and Redo, disabled when there is nothing to undo or redo. Each tool shows that it is busy while it writes.
