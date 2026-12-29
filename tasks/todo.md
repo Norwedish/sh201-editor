@@ -1209,3 +1209,225 @@ The randomizer's Undo and Redo keep the current patterns.
 
 ### Checkpoint G: V2 complete
 - [x] Every success criterion of `spec/SPEC-arp-seq-editor.md` is met, CI is green, and the owner decides on the V2 release (version 0.2.0). Done on 2026-12-29: the owner approved the release after a test installer (run 52617473069). The tag `v0.2.0` built the files (run 52619319983), they matched `SHA256SUMS` and their attestations, and the release was published.
+
+## Phase 8: The audio trial (V3)
+
+Specs: `spec/SPEC-audio-bridge.md` and `spec/SPEC-daw-driver.md`, approved on 2026-12-29. Plan: `tasks/plan.md`, "V3: USB audio on Windows". Tasks 44 and later are worked out further at the checkpoint before them, because the trial can change them.
+
+### Task 42: The trial program: the sound over WinUSB
+**Description:** `crates/usb-audio` (new): the packets, the samples, and a `sys` module over WinUSB's isochronous functions, with a program `examples/trial.rs` that opens the SH-201 itself. Its commands:
+- `info`: the interfaces, the endpoints and their sizes, without starting a stream;
+- `receive`: sound from the synth into a WAV file;
+- `send`: a tone of 440 Hz at −20 dBFS to the synth, faded in and out, only with `--yes-send`;
+- `both`: receive, and send as many samples as arrive, with silence or the tone;
+- `--midi`: meanwhile reads the temporary patch every few seconds, and compares it with the first reading.
+
+Each reports the packets, their lengths, the missing and late ones, the longest wait, and the measured sample rate.
+
+**Acceptance criteria:**
+- [ ] A test of the packets' lengths: 441 samples per 10 packets, without drift over a simulated day.
+- [ ] 24-bit samples go to and from bytes unchanged, also the smallest and the largest.
+- [ ] The offset in a packet's result is counted from its own transfer, and a result outside the buffer is refused.
+- [ ] Without `--yes-send`, nothing but silence can reach the synth's outputs.
+- [ ] Every end, also Ctrl+C and an unplugged synth, stops the streams and sets both interfaces back to alternate setting 0.
+
+**Verification:**
+- [ ] `cargo test -p usb-audio`, and the Windows build of the program.
+
+**Dependencies:** none. The owner approved `windows-sys` and unsafe code in `usb-audio` on 2026-12-29
+**Files:** `crates/usb-audio/`, `Cargo.toml`
+**Scope:** M
+
+### Task 43: The trial on the SH-201, with the owner
+**Description:** On the owner's PC, with the editor closed: `info`, ten minutes of `receive` while the owner plays, then, after the owner's approval at that moment and with the volume down, ten minutes of `send` and of `both --midi`. `both` is repeated with 2, 3, 4, 6 and 8 ms waiting to be sent, and once while the PC is busy.
+
+**Acceptance criteria:**
+- [ ] The four questions of `spec/SPEC-audio-bridge.md` have an answer, also whether the PC's sound comes back, with a patch with and without EXT IN.
+- [ ] The smallest margin for sending without dropouts in ten minutes is known.
+- [ ] Afterwards the editor connects as before.
+- [ ] The results are in `docs/hardware-findings.md`, without the owner's recordings or patch names.
+
+**Verification:**
+- [ ] The program's reports, the WAV file, and what the owner hears.
+
+**Dependencies:** Task 42
+**Files:** `docs/hardware-findings.md`, both specs
+**Scope:** S
+
+### Checkpoint H1
+- [ ] The owner decides how MIDI and audio share the connection, and whether both directions go on.
+
+## Phase 9: The audio bridge (V3)
+
+### Task 44: One connection for MIDI and audio
+**Description:** V1's USB transport and the sound use one open SH-201, in the way chosen at Checkpoint H1.
+
+**Acceptance criteria:**
+- [ ] V1's transport tests pass unchanged.
+- [ ] On the synth, a backup and a restore give identical data, with and without sound.
+
+**Dependencies:** Checkpoint H1
+**Scope:** M
+
+### Task 45: The streams, and sound from the emulator
+**Description:** The trial's streams become a part the editor and the driver can use: start, stop, counters, and carrying on after a dropout. The emulator gives a test tone with a clock that can run fast or slow.
+
+**Acceptance criteria:**
+- [ ] With a simulated device: missing packets become silence of the same length, a late thread is caught up, and unplugging ends the stream with an error.
+
+**Dependencies:** Task 44
+**Scope:** M
+
+### Task 46: The converter that follows two clocks
+**Description:** `crates/audio-bridge` (new): the buffer between two clocks, the converter that follows their difference, and the buffer that grows after a dropout. `rubato` and a small converter of our own are compared first, for noise, latency and time.
+
+**Acceptance criteria:**
+- [ ] The simulated clocks of the spec: up to 200 ppm off for a simulated hour, without an empty or overfull buffer, and a sine that stays within the noise limit set here.
+
+**Dependencies:** Task 45, the owner's choice of the converter
+**Scope:** M
+
+### Task 47: The PC's sound devices, and synth to PC
+**Description:** The list of devices, Windows' default device and its changes, the shortest period, and the sound from the synth to the device.
+
+**Acceptance criteria:**
+- [ ] With simulated devices: choosing, a missing device, a new default device, and a device that goes away.
+- [ ] On the owner's PC: the synth is heard, and the latency is measured.
+
+**Dependencies:** Task 46, the owner's choice of the library
+**Scope:** M
+
+### Task 48: Recording to WAV
+**Description:** The recording as the spec describes it, on a thread of its own.
+
+**Acceptance criteria:**
+- [ ] A recording of the emulator reads back sample for sample; a file cut off at any moment is playable; past 4 GB it goes on in a next file without a gap; a full disk ends it with a message.
+
+**Dependencies:** Task 45
+**Scope:** S
+
+### Task 49: Mock-ups of the AUDIO section
+**Description:** Two or three places and shapes for the section, in the panel's style, as pictures.
+
+**Acceptance criteria:**
+- [ ] The owner chooses one, and `docs/design/panel.md` describes it.
+
+**Dependencies:** none
+**Scope:** S
+
+### Task 50: The AUDIO section: TO PC and REC
+**Description:** The backend's commands, settings and meters, and the section with TO PC, REC and the status.
+
+**Acceptance criteria:**
+- [ ] The smoke test with the emulator: on, the meter moves, record, stop, and a file is there.
+- [ ] The choice is remembered, and the sound starts with the connection. The keyboard reaches everything, with accessible names.
+- [ ] Backup, restore, RANDOM and PATTERN pass their tests during sound.
+
+**Dependencies:** Tasks 47, 48 and 49
+**Scope:** M
+
+### Checkpoint H2
+- [ ] The synth plays through the PC and is recorded, on the owner's synth. The owner tries it and approves the push.
+
+### Task 51: PC to synth, and the rules against feedback
+**Description:** The sound of a device, or of everything except the editor, to the synth, and TO SYNTH in the section.
+
+**Acceptance criteria:**
+- [ ] Every refused pair of devices in the spec is refused, also when the default device changes.
+- [ ] When nothing plays, the synth gets silence without a dropout.
+
+**Dependencies:** Checkpoint H2
+**Scope:** M
+
+### Task 52: The owner's check of the audio bridge, and its guide
+**Description:** An hour in both directions with the editor in use, a recording through a virtual cable, the latency, and `docs/setup-windows.md`.
+
+**Acceptance criteria:**
+- [ ] The results are in `docs/hardware-findings.md`, and the owner approves the guide.
+
+**Dependencies:** Task 51
+**Scope:** S
+
+### Checkpoint H: Audio bridge complete
+- [ ] Every success criterion of `spec/SPEC-audio-bridge.md` is met.
+
+## Phase 10: MIDI for the DAW (V3)
+
+### Task 53: What passes, and Windows' own loopback
+**Description:** First a check on the owner's PC that `midir` sees Windows' built-in loopback. Then `crates/midi-bridge` (new) with the rules for what passes.
+
+**Acceptance criteria:**
+- [ ] The check's answer is in the spec, with how a user switches the loopback on.
+- [ ] Notes, controllers, pitch bend, aftertouch, program changes and clock pass in both directions; SysEx does not.
+
+**Dependencies:** none
+**Scope:** S
+
+### Task 54: MIDI for the DAW in the editor
+**Description:** The port in the settings, and passing MIDI while the editor has the synth.
+
+**Acceptance criteria:**
+- [ ] With the emulator: a note from the port reaches the synth and the other way round, a controller also moves the knob, and a backup is not disturbed.
+
+**Dependencies:** Tasks 44 and 53
+**Scope:** M
+
+## Phase 11: The DAW driver (V3)
+
+### Task 55: The driver loads: the interface with the DAW, and a test host
+**Description:** `crates/daw-driver` (new, GPL-3.0-only): the DLL with the interface written out in Rust, and a test host that loads it without registering it.
+
+**Acceptance criteria:**
+- [ ] The host loads it, asks its name, channels, sample rate and buffer sizes, and unloads it, a hundred times, in CI.
+- [ ] The layout of every shared structure is checked when compiling. An error inside never leaves the DLL.
+
+**Dependencies:** Task 45
+**Scope:** M
+
+### Task 56: The driver plays and records
+**Description:** The buffers, starting and stopping, the positions and latencies, and unplugging.
+
+**Acceptance criteria:**
+- [ ] What the host records equals what the emulator sent, and what it plays equals what the emulator got, at every buffer size.
+
+**Dependencies:** Task 55
+**Scope:** M
+
+### Task 57: The synth passes between the editor and the DAW
+**Description:** The rules of the spec under "Who has the synth", in both programs.
+
+**Acceptance criteria:**
+- [ ] A test of every case: the editor idle, the editor busy, the DAW letting go, the DAW crashing, and the editor starting later.
+
+**Dependencies:** Tasks 50 and 56
+**Scope:** M
+
+### Task 58: MIDI and the settings window in the driver
+**Description:** `midi-bridge` in the driver, and its window with the state, the dropouts, the margin and the MIDI port.
+
+**Acceptance criteria:**
+- [ ] The host gets notes from the emulator and sends them, during sound. The window opens and closes without a dropout.
+
+**Dependencies:** Tasks 54 and 57
+**Scope:** M
+
+### Task 59: The driver in the installer
+**Description:** Registering, updating and removing the driver, and both licences in the installer.
+
+**Acceptance criteria:**
+- [ ] Installing, updating while a DAW runs, and removing, each tried on Windows, leave no registration that does not work.
+
+**Dependencies:** Task 56
+**Scope:** S
+
+### Task 60: The owner's check with two programs, and the guide
+**Description:** Adobe Audition for the sound, and a DAW with MIDI that the owner chooses first, as Audition has no MIDI. Then the part about DAWs in `docs/setup-windows.md`.
+
+**Acceptance criteria:**
+- [ ] The driver's success criteria in `spec/SPEC-daw-driver.md`, with the results in `docs/hardware-findings.md`.
+
+**Dependencies:** Tasks 58 and 59
+**Scope:** S
+
+### Checkpoint I: V3 complete
+- [ ] Every success criterion of both specs is met, CI is green, and the owner decides on the release of 0.3.0.

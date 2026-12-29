@@ -200,6 +200,84 @@ The PATTERN button in the panel's Arpeggio section opens a window with the patch
 | 528 more values in every `loaded` and `stepped` update slow the panel | Low | Measure in Task 38. If it shows, the panel skips the pattern blocks and the window asks for the grid itself |
 | Pattern edits and random steps undo each other's changes | Low | The two histories touch separate parts of the patch (decision above), with a test each way |
 
+## V3: USB audio on Windows
+
+Source specs: `spec/SPEC-audio-bridge.md` and `spec/SPEC-daw-driver.md` (both approved on 2026-12-29). Background: `docs/asio-research.md`. All of it is released together as 0.3.0.
+
+### Overview
+
+The editor carries the SH-201's sound to the PC and back, and records it. A DAW gets the synth through a driver of its own, and MIDI through a loopback. A trial on the owner's synth comes first, because everything rests on it.
+
+### Architecture decisions
+
+- **One crate for the sound over USB,** `crates/usb-audio`, which knows nothing of the editor. The trial, the editor and the driver use the same code.
+- **One transfer per packet, in both directions.** For sending it is the only way to vary the packet's length over WinUSB; for receiving it gives the lowest latency (`docs/asio-research.md`).
+- **The trial opens the SH-201 itself,** through a thin layer over WinUSB, and also reads MIDI through it. So it also tries out the first of the three ways to share the connection. V1's transport stays untouched until the owner chooses at Checkpoint H1.
+- **Unsafe code** only in `crates/usb-audio/src/sys/`, and later in a `sys` module of `crates/daw-driver`, under the rules of `crates/win-pnp`.
+- **The sound's threads** take no locks and no memory while they run. They share samples through ring buffers, and counters through atomics.
+- **Everything but the last step to Windows is testable without it:** the USB device, the sound devices and the DAW each sit behind a trait or a test host.
+
+### Dependencies
+
+| Crate | For | Decision |
+|---|---|---|
+| `windows-sys` | WinUSB and the thread's priority, in `usb-audio` | Already in the build; approved by the owner on 2026-12-29 |
+| `wasapi` or `cpal` | The PC's sound devices | Asked before Task 47 |
+| `rubato`, or our own | Converting sample rates | Asked before Task 46, with a measurement of both |
+
+### Task list (details in `tasks/todo.md`)
+
+#### Phase 8: The trial
+- [ ] Task 42: The trial program: the sound over WinUSB
+- [ ] Task 43: The trial on the SH-201, with the owner
+
+#### Checkpoint H1
+- [ ] The four questions of the spec are answered. The owner decides how MIDI and audio share the connection, and whether both directions go on.
+
+#### Phase 9: The audio bridge
+- [ ] Task 44: One connection for MIDI and audio
+- [ ] Task 45: The streams, and sound from the emulator
+- [ ] Task 46: The converter that follows two clocks
+- [ ] Task 47: The PC's sound devices, and synth to PC
+- [ ] Task 48: Recording to WAV
+- [ ] Task 49: Mock-ups of the AUDIO section
+- [ ] Task 50: The AUDIO section: TO PC and REC
+
+#### Checkpoint H2
+- [ ] The synth plays through the PC and is recorded, on the owner's synth. The owner tries it.
+
+- [ ] Task 51: PC to synth, and the rules against feedback
+- [ ] Task 52: The owner's check of the audio bridge, and its guide
+
+#### Checkpoint H: Audio bridge complete
+- [ ] Every success criterion of `spec/SPEC-audio-bridge.md` is met.
+
+#### Phase 10: MIDI for the DAW
+- [ ] Task 53: What passes, and Windows' own loopback
+- [ ] Task 54: MIDI for the DAW in the editor
+
+#### Phase 11: The DAW driver
+- [ ] Task 55: The driver loads: the interface with the DAW, and a test host
+- [ ] Task 56: The driver plays and records
+- [ ] Task 57: The synth passes between the editor and the DAW
+- [ ] Task 58: MIDI and the settings window in the driver
+- [ ] Task 59: The driver in the installer
+- [ ] Task 60: The owner's check with two programs, and the guide
+
+#### Checkpoint I: V3 complete
+- [ ] Every success criterion of both specs is met, CI is green, and the owner decides on the release of 0.3.0.
+
+### Risks and mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Sending packets of 264 and 270 bytes does not work on the SH-201 | High | The trial comes first. It works on two similar devices. If it fails, synth to PC and recording go on, and the owner decides about the rest |
+| Changing V1's connection breaks MIDI, backup or restore | High | Only after Checkpoint H1, in a task of its own, with V1's tests and a backup and restore on the synth |
+| Dropouts while the PC is busy | High | A deep queue for receiving, a margin for sending that the trial measures, a thread with Windows' "Pro Audio" priority, and counters that show every dropout |
+| An error in the driver takes the DAW down | High | Errors are caught inside the DLL; the test host loads, starts and stops it a hundred times in CI |
+| 0.3.0 grows large | Medium | Each phase ends in something that works on its own, so the owner can still decide to release earlier |
+| The synth's sound goes back to the synth | Medium | The rules of the spec, tested as pairs of devices; the volume down before the first try |
+
 ## Hardware sessions
 
 The owner's time with the synth is limited, so the work needing hardware is batched into three sessions. Everything else runs against the emulator.
@@ -235,5 +313,5 @@ The owner's Debian WSL distro is never used. All WSL 2 distros share one kernel 
 
 - Code signing for the user-mode installer: decided on 2026-12-19 (`docs/design/code-signing.md`). The releases stay unsigned, with checksums and build attestations. SignPath Foundation stays the first option if users ask for signing.
 - Frontend framework: decided in Task 18.
-- USB crate: decided in Task 15. The owner chose `nusb` on 2026-12-14. Isochronous transfers for V3 are still open.
+- USB crate: decided in Task 15. The owner chose `nusb` on 2026-12-14. Isochronous transfers for V3 are decided at Checkpoint H1.
 - WinUSB installation method: decided in Task 14 and approved by the owner on 2026-12-13. Windows' own WinUSB driver is selected by a small helper (`docs/design/winusb-setup.md`).

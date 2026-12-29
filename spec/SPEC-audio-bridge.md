@@ -1,6 +1,6 @@
 # Spec: Audio bridge — V3
 
-Status: proposed on 2026-12-29, not yet approved by the owner
+Status: approved by the owner on 2026-12-29. Plan: `tasks/plan.md`, "V3: USB audio on Windows"
 
 Module id: `audio-bridge` (`spec/capability-map.md`). It builds on V1 (`spec/SPEC.md`) and V2, and inherits their tech stack, commands, code style, testing strategy and boundaries. This spec names only what it adds or changes.
 
@@ -167,7 +167,7 @@ As before, plus:
 - **Patch names in the recordings' names,** cutting or editing recordings, and MP3 or FLAC.
 - **Audio on Linux:** the system already does it.
 
-## Changes to the capability map (proposed)
+## Changes to the capability map (made on 2026-12-29)
 
 - `audio-bridge` gains recording the synth to WAV, and depends on `editor-app` too.
 - `usb-audio` becomes `daw-driver`: its name is too close to the new crate `crates/usb-audio`, and "ASIO" may not be in a product's name. It loses the shared device service, because either the editor or the DAW has the synth.

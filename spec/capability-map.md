@@ -14,13 +14,14 @@
 | randomizer | Patch generator/morph on top of the parameter table | sh201-core, editor-app | V2 |
 | arp-seq-editor | Arpeggio pattern editor (66 bytes per pattern, step grid with velocity) | sh201-core, editor-app | V2 |
 | system-settings | System parameters (System Common). Replaces `vocoder-system`, because the SH-201 has no vocoder | sh201-core, editor-app | V1 |
-| audio-bridge | Windows, inside the editor. In one direction, the SH-201's USB audio goes to the PC's sound card. In the other, what the PC plays (WASAPI loopback) goes to the SH-201's outputs. Both use WinUSB isochronous transfers, with resampling and clock-drift correction. It runs only while the editor runs. Linux: not needed, since ALSA handles audio natively | usb-analysis, usb-transport | V3 (first) |
-| usb-audio | Windows: a user-mode ASIO driver for DAWs, reusing the isochronous streaming of `audio-bridge`, plus a shared device service so the editor and a DAW can use the synth at the same time. Linux: documentation only. No kernel driver | audio-bridge | V3 |
+| audio-bridge | Windows, inside the editor. In one direction, the SH-201's USB audio goes to the PC's sound card. In the other, what the PC plays (WASAPI loopback) goes to the SH-201's outputs. Both use WinUSB isochronous transfers, with resampling and clock-drift correction. It also records the synth to a WAV file. It runs only while the editor runs. Linux: not needed, since ALSA handles audio natively | usb-analysis, usb-transport, editor-app | V3 (first) |
+| midi-bridge | Windows: MIDI between the synth and a DAW through a MIDI loopback, in the editor or in the DAW driver, whichever has the synth. Linux: not needed, since ALSA already shares the port | midi-transport, usb-transport, editor-app | V3 |
+| daw-driver | Windows: a user-mode ASIO driver for DAWs (GPLv3), reusing the isochronous streaming of `audio-bridge` and the MIDI of `midi-bridge`. Either the editor or the DAW has the synth, and it passes between them. Linux: documentation only. No kernel driver | audio-bridge, midi-bridge | V3 |
 | plugin | CLAP plugin (VST3 possibly through a wrapper) that opens the device itself | sh201-core, midi-transport | V4 |
 
 V1 build order: hw-discovery -> usb-analysis (parallel with sh201-core) -> sh201-emulator -> midi-transport -> usb-transport -> editor-app (with system-settings) -> patch-library -> packaging
 
-V3 build order: audio-bridge -> usb-audio
+V3 build order: audio-bridge -> midi-bridge -> daw-driver, released together as 0.3.0
 
 Dependencies point one way only. There are no cycles.
 
@@ -28,5 +29,6 @@ Change log:
 - `vocoder-system` was renamed to `system-settings` before any module spec existed.
 - `usb-transport` moved from V2 to V1, and `usb-audio` was narrowed to user-mode ASIO.
 - `audio-bridge` was added at the start of V3, before `usb-audio` (2026-12-13).
+- `usb-audio` became `daw-driver`, without the shared device service; `midi-bridge` was added; and `audio-bridge` gained recording to WAV: the owner's decisions for V3 (2026-12-29, `spec/SPEC-audio-bridge.md` and `spec/SPEC-daw-driver.md`).
 - `usb-transport` uses `nusb` instead of libusb (the owner's choice after hardware session 2). The WinUSB setup is needed once per USB port, because the SH-201 has no serial number (2026-12-14).
 - `system-settings` moved from V2 to V1, and `editor-app` gained patch choice and WRITE: the owner's decisions while reviewing the panel mockups (2026-12-15, `docs/design/panel.md`).

@@ -23,7 +23,7 @@ Details are in `docs/legacy-software-analysis.md`.
 2. **Windows MIDI (V1):** a userspace USB transport. Microsoft's own WinUSB driver is bound to the SH-201 once per USB port, and the app then talks USB-MIDI to it through `nusb`. How it is bound and undone: `docs/design/winusb-setup.md`. This works with Secure Boot and Memory Integrity on. DIN MIDI through any USB-MIDI interface remains a fallback, through `midir`.
 3. **Windows audio (V3):** everything runs in user mode over WinUSB isochronous transfers.
    - **First, an audio bridge inside the editor:** the synth's sound goes to the PC's sound card, and PC audio goes to the synth's outputs.
-   - **Then, a user-mode ASIO driver for DAWs.**
+   - **Then, a user-mode ASIO driver for DAWs,** in the same release. Either the editor or the DAW has the synth.
    - **No kernel driver.** A system-wide (WASAPI) driver would need WHCP certification with HLK test results and an EV certificate, which the project rules out.
 4. **Verify first:** the hardware session confirms each step before it is built.
 
@@ -41,7 +41,7 @@ All git-facing material is written in English: code, comments, docs, specs, comm
    - KnobKraft Orm (AGPL);
    - the unlicensed Python script.
 5. **No Roland files in the repo:** they are never bundled, hosted or committed. `vendor-private/` is git-ignored.
-6. **Licence:** `MIT OR Apache-2.0` (dual, the Rust convention), added with the first code. The ASIO component may need a different licence (see Open Questions).
+6. **Licence:** `MIT OR Apache-2.0` (dual, the Rust convention), added with the first code. Only the driver for DAWs (V3) is under GPLv3, because of the ASIO SDK (the owner's choice, 2026-12-29).
 7. **Hardware access:** the hardware is not always available. Tests run against an emulator, and verification happens in separate hardware sessions.
 
 ## Tech Stack
@@ -153,14 +153,9 @@ All met on 2026-12-19 (Task 28; the evidence is in `docs/hardware-findings.md`, 
 
 ## Out of Scope (Deferred)
 - Randomizer and arpeggio pattern editor: V2. The system settings moved to V1 on 2026-12-15.
-- Exposing the SH-201's USB MIDI to other Windows apps, for example through a Windows MIDI Services virtual device: a V2 idea, still to be verified.
-- Audio bridge in the editor on Windows: V3, before ASIO.
-  - **Synth → PC:** the SH-201's USB audio (24-bit, 44.1 kHz) plays on the PC's sound card through WASAPI.
-  - **PC → synth:** what the PC plays is captured with WASAPI loopback and sent to the SH-201's outputs.
-  - **Clock handling:** includes resampling and clock-drift correction. Expect roughly 30–50 ms of latency.
-  - **Limits:** it works only while the editor runs, and other apps do not see the SH-201 as a sound card.
-  - **Libraries:** likely `cpal` for WASAPI and `rubato` for resampling. WASAPI loopback capture is not yet in a released `cpal` version.
-- USB audio on Windows as a user-mode ASIO driver: V3, after the audio bridge. It includes a shared device service, so the editor and a DAW can use the synth at the same time.
+- Exposing the SH-201's USB MIDI to other Windows apps: V3, through a MIDI loopback (`spec/SPEC-daw-driver.md`). A virtual device of our own stays an idea.
+- Audio bridge in the editor on Windows: V3, `spec/SPEC-audio-bridge.md`.
+- USB audio on Windows as a user-mode ASIO driver: V3, `spec/SPEC-daw-driver.md`.
 - Making the SH-201 appear as a sound card to other Windows apps through a third-party virtual audio cable: an idea for after V3.
 - CLAP/VST3 plugin: V4, starting with a spike in two hosts.
 - `.she`/`.shl` import: V2 or later, because both the legal position and the formats are unknown.
@@ -183,10 +178,10 @@ All met on 2026-12-19 (Task 28; the evidence is in `docs/hardware-findings.md`, 
 
    CC 83, not the manual's CC 88, is the upper filter-envelope decay.
 4. **WinUSB installation:** answered in Task 14 and approved by the owner on 2026-12-13. Windows' own WinUSB driver is selected for the SH-201 by a small helper, the same way Device Manager does it by hand. There are no certificates and no INF of our own. Details are in `docs/design/winusb-setup.md`.
-5. **Shared access:** answered in hardware session 2. Over WinUSB only one program at a time can open the device, so the shared device service is a V3 prerequisite.
+5. **Shared access:** answered in hardware session 2. Over WinUSB only one program at a time can open the device, so in V3 either the editor or a DAW's driver has the synth, and it passes between them. The owner chose this over a shared device service on 2026-12-29.
 6. **Initialisation:** answered. Linux needed no vendor-specific start-up sequence for MIDI.
 7. **USB crate:** answered for V1. The owner chose `nusb` on 2026-12-14, after the Task 15 spike in which `nusb` and `rusb` behaved the same. `nusb` is pure Rust under MIT/Apache, is maintained, and opens in 2–6 ms instead of 20–23 ms. Still open for V3: isochronous transfers, which `nusb` 0.2.9 lacks (its issue #47). The options are `nusb` once it has them, or a small layer over WinUSB's own isochronous functions.
-8. **ASIO SDK licence:** GPLv3 for the ASIO component, or Steinberg's proprietary licence.
+8. **ASIO SDK licence:** answered on 2026-12-29. GPLv3, for the driver only (`docs/asio-research.md`).
 9. **Frontend:** answered in Task 18. The owner chose Svelte 5 on 2026-12-14.
    - **The test:** the same panel of 100 SVG knobs was built in Svelte 5.61 and in Solid 1.9.21. It was measured as a release build for 5 seconds per scenario. "Update" is the mean time to change the knobs and update the DOM in one frame. The frame budget at 60 Hz is 16.7 ms.
 
@@ -205,6 +200,4 @@ All met on 2026-12-19 (Task 28; the evidence is in `docs/hardware-findings.md`, 
     - **Parameters with a CC number:** these still send only the CC.
     - **Patch selection:** sends Bank Select and Program Change, followed by a DT1 to System Common 0x00–0x02.
     - **Recommendation:** the editor recommends turning it on. The owner keeps it on.
-12. **Audio bridge (V3):**
-    - the real latency, and the clock-drift correction between the synth's 44.1 kHz clock and the PC's sound card;
-    - the library for WASAPI loopback capture: the unreleased `cpal` API, or the `wasapi` crate.
+12. **Audio (V3):** the open questions are in `spec/SPEC-audio-bridge.md` and `spec/SPEC-daw-driver.md`.

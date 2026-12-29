@@ -1,8 +1,8 @@
 # Spec: DAW driver and MIDI for the DAW — V3
 
-Status: proposed on 2026-12-29, not yet approved by the owner
+Status: approved by the owner on 2026-12-29. Plan: `tasks/plan.md`, "V3: USB audio on Windows"
 
-Module ids (proposed): `daw-driver`, in place of `usb-audio` in `spec/capability-map.md`, and `midi-bridge` (new). Both ship in 0.3.0, after `audio-bridge` (`spec/SPEC-audio-bridge.md`), whose USB part they share. The background is in `docs/asio-research.md`.
+Module ids: `daw-driver` (called `usb-audio` before) and `midi-bridge` (`spec/capability-map.md`). Both ship in 0.3.0, after `audio-bridge` (`spec/SPEC-audio-bridge.md`), whose USB part they share. The background is in `docs/asio-research.md`.
 
 ## Objective
 
@@ -61,7 +61,7 @@ While the DAW has the synth, the editor's knobs, patch reads and AUDIO section d
 
 - **Unit:** the layout of every structure shared with the DAW, checked when compiling; samples in and out unchanged; which MIDI messages pass; the rules for who has the synth.
 - **In CI:** the test host with the emulator: load, start, change the buffer size, stop, unload, a hundred times, and a recording that equals what the emulator sent.
-- **On the owner's PC:** Waveform and one other 64-bit DAW: record, play back, change the buffer size, close the DAW while playing, and unplug the synth.
+- **On the owner's PC:** Adobe Audition, and a 64-bit DAW with MIDI that the owner chooses before that check, as Audition has no MIDI: record, play back, change the buffer size, close the program while playing, and unplug the synth.
 
 ## Boundaries
 
@@ -72,7 +72,7 @@ As in `spec/SPEC-audio-bridge.md`, plus:
 
 ## Success criteria
 
-- [ ] Two DAWs record the synth and play through it for an hour without an audible dropout.
+- [ ] Two 64-bit programs with ASIO, one of them a DAW with MIDI, record the synth and play through it for an hour without an audible dropout.
 - [ ] The latency is measured, with the smallest buffer size that gave no dropouts in ten minutes.
 - [ ] A recording through the driver equals what the emulator sent, sample for sample.
 - [ ] A DAW plays the synth, and records what is played on it, over the USB cable alone, with the driver and with the editor.
