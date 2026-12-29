@@ -1,0 +1,35 @@
+[package]
+name = "usb-audio"
+description = "The SH-201's sound over USB on Windows: the packets, the samples, and the isochronous streams over WinUSB. Knows nothing of the editor, so the driver for DAWs can use it too."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[target.'cfg(windows)'.dependencies]
+# Approved by the owner on 2026-12-29 (Task 42). The version nusb and win-pnp
+# already use, so the build gains no second copy.
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Usb",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_IO",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+# For the trial's `--midi`: V1's transport over the trial's own connection.
+midi-transport = { path = "../midi-transport" }
+sh201-core = { path = "../sh201-core" }
+usb-transport = { path = "../usb-transport" }
+
+[[example]]
+name = "trial"
+test = true
+
+[lints]
+workspace = true

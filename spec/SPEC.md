@@ -68,7 +68,8 @@ crates/sh201-core/        SysEx codec, parameter table, patch model
 crates/sh201-emulator/    virtual SH-201 for tests
 crates/midi-transport/    MidiTransport trait + midir implementation
 crates/usb-transport/     userspace USB-MIDI over WinUSB with nusb (Windows)
-crates/win-pnp/           the SH-201's device nodes through Windows' PnP API (the only unsafe code)
+crates/win-pnp/           the SH-201's device nodes through Windows' PnP API
+crates/usb-audio/         the SH-201's sound over WinUSB (Windows, V3)
 crates/usb-setup/         sh201-usb-setup.exe: the WinUSB setup helper and its undo
 src-tauri/                Tauri backend (commands)
 src/                      frontend (panel UI)
@@ -78,7 +79,7 @@ spec/ tasks/ research_notes/ reports/
 ```
 
 ## Code Style
-Rust: standard `rustfmt`, no `unwrap()` in library code. No `unsafe` code, except in one module of `crates/win-pnp`, which calls Windows' PnP API and starts the setup helper through a UAC prompt: there every unsafe block holds one operation and says why it is sound, enforced by Clippy (the owner's decisions of 2026-12-14). Parameters live in one data table, not scattered constants:
+Rust: standard `rustfmt`, no `unwrap()` in library code. No `unsafe` code, except in one module of `crates/win-pnp`, which calls Windows' PnP API and starts the setup helper through a UAC prompt: there every unsafe block holds one operation and says why it is sound, enforced by Clippy (the owner's decisions of 2026-12-14). Since 2026-12-29 the same holds for the `sys` module of `crates/usb-audio`, which calls WinUSB's isochronous functions. Parameters live in one data table, not scattered constants:
 ```rust
 Param { name: "Cutoff", addr: [0x10, 0x00, 0x20, 0x07], len: 1, range: 0..=127, cc: Some(74) }
 ```

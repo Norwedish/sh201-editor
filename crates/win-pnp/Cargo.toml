@@ -1,6 +1,6 @@
 [package]
 name = "win-pnp"
-description = "The SH-201's device nodes through Windows' PnP API, including nodes without a driver, the WinUSB installation, and starting the setup helper through UAC. The only crate with unsafe code."
+description = "The SH-201's device nodes through Windows' PnP API, including nodes without a driver, the WinUSB installation, and starting the setup helper through UAC."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

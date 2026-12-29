@@ -1,6 +1,6 @@
 //! The Windows calls: the Configuration Manager (`cfgmgr32.dll`), SetupAPI
 //! (`setupapi.dll`, `newdev.dll`), and the Shell for the UAC prompt. This
-//! module holds the only unsafe code in the workspace. Each unsafe block
+//! module holds the only unsafe code in this crate. Each unsafe block
 //! makes one call, with pointers to memory that the calling function owns
 //! and that outlives the call.
 

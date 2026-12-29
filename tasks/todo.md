@@ -1222,17 +1222,22 @@ Specs: `spec/SPEC-audio-bridge.md` and `spec/SPEC-daw-driver.md`, approved on 20
 - `both`: receive, and send as many samples as arrive, with silence or the tone;
 - `--midi`: meanwhile reads the temporary patch every few seconds, and compares it with the first reading.
 
+**Status:** built on 2026-12-29, not yet tried on the SH-201.
+- **Files:** the streams are in `src/sys/iso.rs`; the program's rules and its tone are tested on every platform.
+- **`--busy`** was added: it keeps every processor at work, for Task 43.
+- **Where the tone is found again:** `receive` and `both` report the level of 440 Hz in the synth's sound, which answers whether the PC's sound comes back.
+
 Each reports the packets, their lengths, the missing and late ones, the longest wait, and the measured sample rate.
 
 **Acceptance criteria:**
-- [ ] A test of the packets' lengths: 441 samples per 10 packets, without drift over a simulated day.
-- [ ] 24-bit samples go to and from bytes unchanged, also the smallest and the largest.
-- [ ] The offset in a packet's result is counted from its own transfer, and a result outside the buffer is refused.
-- [ ] Without `--yes-send`, nothing but silence can reach the synth's outputs.
+- [x] A test of the packets' lengths: 441 samples per 10 packets, without drift over a simulated day.
+- [x] 24-bit samples go to and from bytes unchanged, also the smallest and the largest.
+- [x] The offset in a packet's result is counted from its own transfer, and a result outside the buffer is refused.
+- [x] Without `--yes-send`, nothing but silence can reach the synth's outputs.
 - [ ] Every end, also Ctrl+C and an unplugged synth, stops the streams and sets both interfaces back to alternate setting 0.
 
 **Verification:**
-- [ ] `cargo test -p usb-audio`, and the Windows build of the program.
+- [x] `cargo test -p usb-audio`: 15 new tests; the workspace has 431. The Windows build and its Clippy pass.
 
 **Dependencies:** none. The owner approved `windows-sys` and unsafe code in `usb-audio` on 2026-12-29
 **Files:** `crates/usb-audio/`, `Cargo.toml`

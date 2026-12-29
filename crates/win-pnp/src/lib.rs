@@ -5,7 +5,7 @@
 //! (`docs/design/winusb-setup.md`). The editor starts the helper through a
 //! UAC prompt with `run_elevated`.
 //!
-//! This is the only crate in the workspace with unsafe code, and only in
+//! It has unsafe code, as `usb-audio` does, and only in
 //! its `sys` module: Windows' PnP API has no safe binding (the owner's
 //! decision of 2026-12-14). Every unsafe block there holds one call and says
 //! why it is sound. Outside Windows only the data types are here.
