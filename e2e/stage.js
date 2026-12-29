@@ -1,4 +1,4 @@
-// Stages states that the debug build on Linux cannot reach, such as
+// Stages states that the editor with the emulator cannot reach, such as
 // Windows' USB setup, for the smoke test and the pictures of the guides. It
 // answers some of the frontend's commands itself and starts the frontend
 // again, and the real panels then show those states. The answers copy the
@@ -26,8 +26,9 @@ export const connectedTo = (connection, seq = STAGED) => ({
  * Starts the frontend again, with `answers` as the answers of those
  * commands. Every other command still reaches the backend.
  *
- * Tauri does not let a page replace its `invoke`, but on Linux every call
- * goes out through `fetch` to the address `ipc://localhost/<command>`, and
+ * Tauri does not let a page replace its `invoke`, but every call goes out
+ * through `fetch` to the address `ipc://localhost/<command>` on Linux or
+ * `http://ipc.localhost/<command>` on Windows, and
  * the answer comes back as JSON with the header `Tauri-Response: ok`. So
  * the page's `fetch` answers those requests itself.
  */
@@ -39,7 +40,7 @@ export async function stage(answers) {
     window.backendFetch ??= window.fetch.bind(window);
     window.fetch = (input, init) => {
       const url = typeof input === "string" ? input : input.url;
-      const command = /^ipc:\/\/localhost\/([^?#]+)/.exec(url)?.[1];
+      const command = /^(?:ipc:\/\/|http:\/\/ipc\.)localhost\/([^?#]+)/.exec(url)?.[1];
       if (command && decodeURIComponent(command) in answers) {
         const answer = JSON.stringify(answers[decodeURIComponent(command)]);
         const headers = { "Content-Type": "application/json", "Tauri-Response": "ok" };

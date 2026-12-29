@@ -1,10 +1,12 @@
-// The pictures of the setup guides and the README (Task 27). Run with
-// `npm run screenshots`, or `xvfb-run -a npm run screenshots` without a
-// display. Like the smoke test, it drives a debug build with the emulator,
-// and it saves the pictures in docs/images/.
+// The pictures of the setup guides and the README (Task 27), saved in
+// docs/images/. They show the editor on Windows, the main platform, except
+// for the Linux guide's:
+// - on Windows, windows-screenshots.js runs this script;
+// - on Linux, `npm run screenshots` does, or `xvfb-run -a npm run screenshots`
+//   without a display, and makes only the Linux guide's picture.
 //
-// That build cannot show Windows' USB setup or the SH-201's port on Linux,
-// so the script stages them (e2e/stage.js). The patch on the panel is the
+// It drives the editor with the emulator. That cannot show Windows' USB setup
+// or the SH-201's port on Linux, so the script stages them (e2e/stage.js). The patch on the panel is the
 // emulator's, with a made-up name.
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -16,6 +18,8 @@ const IMAGES = "docs/images";
 const MARGIN = 10;
 /** The window's size for the guides' pictures, as width and height. */
 const GUIDES_WINDOW = [1600, 1000];
+const onWindows = process.platform === "win32" ? it : it.skip;
+const onLinux = process.platform === "linux" ? it : it.skip;
 const PATCH_NAME = "Demo Lead";
 
 const ALSA_PORT = "SH-201:SH-201 MIDI 1 20:0";
@@ -69,10 +73,16 @@ async function fitWindowToPanel(height) {
       const style = getComputedStyle(element);
       return element.offsetWidth - element.clientWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
     };
+    // At the page's own size: Chromium counts the zoom in what it measures.
+    const root = document.documentElement;
+    const zoom = root.style.zoom;
+    root.style.zoom = "";
     panel.classList.add("measure");
     const rows = [...panel.querySelectorAll(".row")].map((row) => row.getBoundingClientRect().width);
     panel.classList.remove("measure");
-    return Math.ceil(Math.max(...rows) + sides(panel.querySelector(".area")) + sides(document.body));
+    const width = Math.ceil(Math.max(...rows) + sides(panel.querySelector(".area")) + sides(document.body));
+    root.style.zoom = zoom;
+    return width;
   });
   await browser.setWindowSize(width, height);
   await browser.waitUntil(async () => (await $("#zoom-level").getText()) === "100%" && !(await wraps()), {
@@ -166,7 +176,7 @@ describe("Pictures for the guides and the README", () => {
     await browser.waitUntil(async () => (await select.getValue()) !== "", { timeout: 5000 });
   });
 
-  it("the editor, for the README", async () => {
+  onWindows("the editor, for the README", async () => {
     const select = await $("#connection-select");
     await select.selectByAttribute("value", "emulator");
     await browser.waitUntil(async () => (await select.getValue()) === "emulator", { timeout: 5000 });
@@ -199,7 +209,29 @@ describe("Pictures for the guides and the README", () => {
     await browser.setWindowSize(...GUIDES_WINDOW);
   });
 
-  it("Windows: the USB setup, from the missing driver to the connection", async () => {
+  onWindows("the PATTERN and RANDOM windows, for the README", async () => {
+    // The motif that plays the pattern's own pitches, so the window has no
+    // note about the other motifs.
+    await invoke("set_param", { block: "arpeggioCommon", param: "motif", value: 11 });
+    await $('button[aria-label="Edit the arpeggio pattern"]').click();
+    await $("#pattern-grid").waitForDisplayed();
+    await $("#pattern-start-apply").click();
+    await browser.waitUntil(async () => (await $("#pattern-used").getText()) === "4 of 16 notes used", {
+      timeout: 10000,
+      timeoutMsg: "the starting pattern never showed",
+    });
+    await $("#pattern-start-apply").waitForEnabled();
+    await $("#pattern-motif").waitForExist({ reverse: true });
+    await picture("pattern", "#pattern-dialog", 0);
+    await $("#pattern-dialog").$("button=Close").click();
+
+    await $("#random-button").click();
+    await $("#random-dialog").waitForDisplayed();
+    await picture("random", "#random-dialog", 0);
+    await $("#random-dialog").$("button=Close").click();
+  });
+
+  onWindows("Windows: the USB setup, from the missing driver to the connection", async () => {
     await stage({
       connection_options: [USB],
       connection_status: needsSetup,
@@ -214,7 +246,7 @@ describe("Pictures for the guides and the README", () => {
     await picture("windows-connected", "section.connection");
   });
 
-  it("Windows: the USB setup in the editor's settings", async () => {
+  onWindows("Windows: the USB setup in the editor's settings", async () => {
     await stage({
       connection_options: [USB],
       connection_status: connectedTo(USB.label),
@@ -226,7 +258,7 @@ describe("Pictures for the guides and the README", () => {
     await $("#editor-settings-dialog").$("button=Close").click();
   });
 
-  it("Linux: connected through the SH-201's ALSA port", async () => {
+  onLinux("Linux: connected through the SH-201's ALSA port", async () => {
     await stage({
       connection_options: [ALSA],
       connection_status: connectedTo(ALSA_PORT),

@@ -14,8 +14,17 @@ Download the editor from the [releases page](https://github.com/Norwedish/sh201-
 - **[Windows 11](docs/setup-windows.md):** installing, and the USB setup, once for every USB port.
 - **[Linux](docs/setup-linux.md):** installing. The SH-201 needs no driver and no setup.
 
-## Goals
+## Pictures of V2
 
+The PATTERN window, where you draw a patch's arpeggio pattern on a piano roll:
+
+![The PATTERN window: a piano keyboard on the left, with a grid of 32 steps next to its keys. The starting pattern Up and down plays C4, E4, G4, C5, G4 and E4 on steps 1 to 6. Above the grid are End step, Clear, Shift, the starting patterns, and Random pattern with its density, notes, scale and octaves.](docs/images/pattern.png)
+
+The RANDOM window, for a random patch, a variation or a morph:
+
+![The RANDOM window: a lock for each section of the panel, the buttons Random patch and Vary with its amount, Undo and Redo, and Morph between two patches, A and B, with a slider.](docs/images/random.png)
+
+## Goals
 - Connect to the SH-201 over USB (or DIN MIDI) on Windows 11 and Linux, without Roland's driver.
 - Edit all sound parameters and system settings live, with a UI in the style of the SH-201's front panel that shows every parameter, including the ones the synth hides in button combinations.
 - Choose patches on the synth and store edited ones in a user slot.
@@ -94,7 +103,7 @@ cargo install --locked tauri-driver
 xvfb-run -a npm run e2e   # without xvfb-run when a display is available
 ```
 
-The pictures in the guides and in this README come from `npm run screenshots`, on Linux, with the same tools. It drives a debug build like the smoke test, stages the states of Windows and Linux that the emulator cannot show, and saves the pictures in `docs/images/`. For the picture of the whole editor, it scrolls through the page and stacks strips of the window.
+The pictures in the guides and in this README show the editor on Windows. There, `npm run screenshots:windows -- <path of sh201-editor.exe>` makes them, with only Node.js and a release build. It drives the editor with the emulator, stages the states that the emulator cannot show, and saves the pictures in `docs/images/`. The Linux guide's picture comes from `npm run screenshots`, on Linux, with the smoke test's tools. For the picture of the whole editor, it scrolls through the page and stacks strips of the window.
 
 Debug builds link to the knob prototype of Task 18: 100 knobs in Svelte 5. To measure it, start a release build with `SH201_BENCH=auto`. The benchmark then runs on its own and prints its results:
 
