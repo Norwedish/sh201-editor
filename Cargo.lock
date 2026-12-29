@@ -1800,7 +1800,7 @@ dependencies = [
 
 [[package]]
 name = "midi-transport"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "midir",
  "sh201-core",
@@ -2791,11 +2791,11 @@ dependencies = [
 
 [[package]]
 name = "sh201-core"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "sh201-editor"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "midi-transport",
  "serde",
@@ -2812,7 +2812,7 @@ dependencies = [
 
 [[package]]
 name = "sh201-emulator"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "sh201-core",
 ]
@@ -3659,14 +3659,14 @@ dependencies = [
 
 [[package]]
 name = "usb-setup"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "win-pnp",
 ]
 
 [[package]]
 name = "usb-transport"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "midi-transport",
  "nusb",
@@ -3954,7 +3954,7 @@ dependencies = [
 
 [[package]]
 name = "win-pnp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "windows-sys 0.61.2",
 ]
