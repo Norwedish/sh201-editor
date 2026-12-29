@@ -178,7 +178,7 @@ impl Grid {
                 .unwrap_or(OFF);
             let cells = std::array::from_fn(|step| {
                 pattern::step_param(step + 1)
-                    .and_then(&value)
+                    .and_then(value)
                     .and_then(Cell::from_raw)
                     .unwrap_or(Cell::Rest)
             });
