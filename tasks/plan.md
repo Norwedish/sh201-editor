@@ -184,7 +184,7 @@ The PATTERN button in the panel's Arpeggio section opens a window with the patch
 - [x] Task 40c: Random pitches from a scale (the owner's request)
 
 #### Checkpoint G2
-- [ ] Everything works against the emulator, and CI is green. The owner tries it.
+- [x] Everything works against the emulator, and CI is green. The owner tries it. Done on 2026-12-29.
 
 - [ ] Task 41: The owner's check on the SH-201
 

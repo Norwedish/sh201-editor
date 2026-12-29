@@ -1149,7 +1149,7 @@ The randomizer's Undo and Redo keep the current patterns.
 ### Task 40b: A piano keyboard instead of the Original Note lists
 **Description:** The owner's request while trying Checkpoint G2: a piano that scrolls on the left of the grid, instead of choosing each row's note from a list. The grid becomes a piano roll of 128 pitches; the editor lays out the synth's 16 rows itself (spec, "From pitches to the synth's rows").
 
-**Status:** done (2026-12-29); the owner has not tried it yet.
+**Status:** done (2026-12-29). The owner tried it and approved Checkpoint G2.
 - **Laying out the rows** is `setCell` in `pattern.ts`. Up to two values go live as before; more go as one step through the new tool `{kind: "edits", edits}`, which refuses edits outside the grid.
 - **The queue** keeps the order of all edits and only replaces a drag's last velocity, as rows may move in between.
 - **`PatternRow.svelte` (new):** one component per key, so only the rows that change are drawn again.
@@ -1171,7 +1171,7 @@ The randomizer's Undo and Redo keep the current patterns.
 ### Task 40c: Random pitches from a scale
 **Description:** The owner noticed that Random pattern changed the steps but kept the pitches. It now chooses the pitches too: from a scale with a root, over 1 to 4 octaves, or the pitches that play now with "keep my notes" (spec, "Random pattern").
 
-**Status:** done (2026-12-29); the owner has not tried it yet.
+**Status:** done (2026-12-29). The owner tried it and approved Checkpoint G2.
 - **In the core:** `Recipe` and `Scale` in `pattern.rs`. `room` and `first_note` are gone, as nothing used them any more. This replaces Task 40b's change to the random pattern.
 - **In the window:** the root (C), the scale (minor pentatonic), octaves (2) and "keep my notes" (off), with their first values.
 
@@ -1188,7 +1188,7 @@ The randomizer's Undo and Redo keep the current patterns.
 **Scope:** S
 
 ### Checkpoint G2
-- [ ] Everything works against the emulator, and CI is green. The owner tries it and approves the push.
+- [x] Everything works against the emulator, and CI is green. The owner tries it and approves the push. Approved on 2026-12-29, with the piano keyboard and the random pitches.
 
 ### Task 41: The owner's check on the SH-201
 **Description:** With a Windows build, the owner opens PATTERN on a patch with an arpeggio style, lets the arpeggiator run (Hold), and listens while editing cells, setting a Tie, changing a velocity and an Original Note, and applying a starting pattern and Undo (spec, Open Questions 1 and 2). It writes only to the temporary patch. Then the README and the user docs name the pattern editor.
