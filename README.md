@@ -6,7 +6,7 @@ Roland's original editor (last supported on Windows XP/2000 and Mac OS 10.6) and
 
 ![The whole SH-201 Editor, connected to the SH-201 over USB, with its parts below each other: the top bar; PATCH, with the name, the patch choice, WRITE and the keyboard; PATCH SETTINGS, with the effects, EXT IN, the arpeggio and the controllers; the UPPER and LOWER tones, each with its oscillators, pitch envelope, mix, filter, amp, voice and LFOs; and SYSTEM.](docs/images/editor.png)
 
-> **Status: V1 is released** as [version 0.1.0](https://github.com/Norwedish/sh201-editor/releases/tag/v0.1.0). It was tested on a real SH-201 on Windows 11 and on Linux. Not tested on hardware yet: a MIDI interface instead of USB, and the AppImage. V2, with the randomizer and the arpeggio pattern editor, is done on `main` and tested on a real SH-201, but not released yet.
+> **Status: V2 is released** as [version 0.2.0](https://github.com/Norwedish/sh201-editor/releases/tag/v0.2.0), with the randomizer and the arpeggio pattern editor. V1 was tested on a real SH-201 on Windows 11 and on Linux, and V2's new parts on Windows 11. Not tested on hardware yet: a MIDI interface instead of USB, and the AppImage.
 
 ## Getting started
 
@@ -14,7 +14,7 @@ Download the editor from the [releases page](https://github.com/Norwedish/sh201-
 - **[Windows 11](docs/setup-windows.md):** installing, and the USB setup, once for every USB port.
 - **[Linux](docs/setup-linux.md):** installing. The SH-201 needs no driver and no setup.
 
-## Pictures of V2
+## New in V2
 
 The PATTERN window, where you draw a patch's arpeggio pattern on a piano roll:
 

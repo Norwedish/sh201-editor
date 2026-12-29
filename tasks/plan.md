@@ -189,7 +189,7 @@ The PATTERN button in the panel's Arpeggio section opens a window with the patch
 - [x] Task 41: The owner's check on the SH-201
 
 #### Checkpoint G: V2 complete
-- [ ] Every success criterion of `spec/SPEC-arp-seq-editor.md` is met, CI is green, and the owner decides on the V2 release.
+- [x] Every success criterion of `spec/SPEC-arp-seq-editor.md` is met, CI is green, and the owner decides on the V2 release. Done on 2026-12-29: v0.2.0 is published.
 
 ### Risks and mitigations
 

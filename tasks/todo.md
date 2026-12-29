@@ -1208,4 +1208,4 @@ The randomizer's Undo and Redo keep the current patterns.
 **Scope:** S
 
 ### Checkpoint G: V2 complete
-- [ ] Every success criterion of `spec/SPEC-arp-seq-editor.md` is met, CI is green, and the owner decides on the V2 release (version 0.2.0).
+- [x] Every success criterion of `spec/SPEC-arp-seq-editor.md` is met, CI is green, and the owner decides on the V2 release (version 0.2.0). Done on 2026-12-29: the owner approved the release after a test installer (run 52617473069). The tag `v0.2.0` built the files (run 52619319983), they matched `SHA256SUMS` and their attestations, and the release was published.

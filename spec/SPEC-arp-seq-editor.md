@@ -170,7 +170,7 @@ As in V1 and the randomizer, plus:
 - [x] PATTERN opens the window, and the grid shows the temporary patch's 16 patterns as read.
 - [x] Clicking, Shift-clicking and dragging edit cells, and so does the keyboard, and each change reaches the emulator's temporary patch.
 - [x] Clear, shift, the four starting patterns and the random pattern work, and each is one step for Undo and Redo, through 50 steps.
-- [ ] The unit, integration, Vitest and smoke tests above pass in CI.
+- [x] The unit, integration, Vitest and smoke tests above pass in CI.
 - [x] The grid can be used with the keyboard alone, and its cells have accessible names.
 - [x] The owner's check on the hardware: see Open Questions 1 and 2. Done on 2026-12-29.
 
