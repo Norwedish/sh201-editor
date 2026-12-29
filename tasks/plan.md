@@ -186,7 +186,7 @@ The PATTERN button in the panel's Arpeggio section opens a window with the patch
 #### Checkpoint G2
 - [x] Everything works against the emulator, and CI is green. The owner tries it. Done on 2026-12-29.
 
-- [ ] Task 41: The owner's check on the SH-201
+- [x] Task 41: The owner's check on the SH-201
 
 #### Checkpoint G: V2 complete
 - [ ] Every success criterion of `spec/SPEC-arp-seq-editor.md` is met, CI is green, and the owner decides on the V2 release.

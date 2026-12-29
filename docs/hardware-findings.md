@@ -413,7 +413,7 @@ The owner accepted these without trying them on the hardware. Their `HW-UNVERIFI
 - **The morph:** the sound followed the slider, through single DT1s 20 ms apart, and letting go made a step without an error. The owner: "het mengde goed wanneer ik dat wilde".
 - **The usable bounds:** the owner is content with the first proposal ("de random stand is prima voor wat het moet doen"), so `random::BOUNDS` stays as it is.
 
-**Still HW-UNVERIFIED:** the 16 arpeggio pattern blocks written to the temporary patch, which Listen writes and the randomizer never does. Listen's marker in `docs/design/library.md` now covers only those.
+**Still open then:** the 16 arpeggio pattern blocks written to the temporary patch, which Listen writes and the randomizer never does. Answered on 2026-12-29, below.
 
 ## 2026-12-21: An arpeggio style, read from the SH-201
 
@@ -428,4 +428,25 @@ The owner accepted these without trying them on the hardware. Their `HW-UNVERIFI
 - **Original Note:** 128 is OFF, a row not in use, and 0–127 is the row's note. With PHRASE, the rows' notes measured from the lowest row's are the phrase's intervals, as the Owner's Manual describes (p. 66–67).
 - **Steps:** 0 is Rest, and 127 is On.
 
-**Still HW-UNVERIFIED:** that 128 is Tie, that other velocities play as such, and whether the rows must keep their order. The owner's check at the end of the pattern editor answers them.
+**Still open then:** that 128 is Tie, that other velocities play as such, and whether the rows must keep their order. The first two were answered on 2026-12-29, below.
+
+## 2026-12-29: The pattern editor on the SH-201 (Task 41)
+
+**Setup:** the owner's Windows 11 PC, the SH-201, and the release build at `5d14fb3`, without the emulator. The arpeggiator ran with HOLD and the motif PHRASE while the owner edited the pattern in the PATTERN window. Only the temporary patch was written.
+
+**What was tried,** all while the pattern played:
+1. the starting pattern Up and down;
+2. a note taken away and put back;
+3. a new pitch between two others, which moves the rows above it;
+4. a note's velocity dragged from the lowest to the highest;
+5. a Tie on step 2 after a note on step 1;
+6. Undo, a few times;
+7. the motif UP (L) with three keys held.
+
+**Result:** all seven good. The owner heard the changes as they should be ("eigenlijk hoorde je de veranderingen zoals het zou moeten").
+- **Single DT1s** inside a pattern block are taken, and played at once.
+- **Whole pattern blocks** written to the temporary patch are taken and played, and no read-back reported a difference.
+- **The values:** 128 is Tie, and velocities other than 127 play as such. With PHRASE, the pitches play as intervals from the key pressed.
+- **The motif:** with UP (L), the SH-201 plays the held keys instead of the pattern's pitches.
+
+**Not tried:** rows whose Original Notes do not rise, which the editor never writes; and Listen itself, whose 22 blocks are now all of a kind that the SH-201 has taken in its temporary patch.

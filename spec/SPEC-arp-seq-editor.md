@@ -24,7 +24,7 @@ Users: SH-201 owners, starting with the project owner.
   - starting patterns: up and down, chord stabs, octave bass, and empty;
   - a random pattern, with a density, the number of pitches that take part, a scale and a range.
 - **Undo:** a history of its own, apart from RANDOM's.
-- **Original Note:** the pitches are marked as not tested on hardware. At first each row showed its Original Note in a list; since 2026-12-29 a piano keyboard that scrolls takes its place on the left of the grid (the owner's request while trying Checkpoint G2).
+- **Original Note:** at first each row showed its Original Note in a list; since 2026-12-29 a piano keyboard that scrolls takes its place on the left of the grid (the owner's request while trying Checkpoint G2).
 - **End Step:** a starting pattern sets End Step to its own length (answered on 2026-12-21).
 - **Hardware check:** one short check on the SH-201 at the end: edit a pattern while the arpeggiator runs, and listen whether Rest, On and Tie are right. This revises the owner's choice of 2026-12-19 not to test the pattern editor on hardware.
 
@@ -39,9 +39,9 @@ The MIDI Implementation (v1.00, p. 6) gives each patch 16 Arpeggio Pattern block
 What the values mean is not documented. One of the owner's user patches, read from the SH-201 on 2026-12-21 and kept out of git, shows part of it (`docs/hardware-findings.md`):
 - **Original Note:** the rows in use hold MIDI note numbers that rise from Note 1 upward, and the rows not in use hold 128. So 0–127 is the row's note, shown as a note name such as C4, and 128 is OFF: the row is not used.
 - **What Original Note does:** that patch's motif is PHRASE, which "plays a phrase based on the pitch of that key" (Owner's Manual, p. 66). The rows' notes, measured from the lowest row's, are the phrase's intervals: "the position of each key you play relative to the lowest-pitched key" (p. 67).
-- **A step:** that patch uses only 0 and 127, where 0 plays nothing and 127 plays a note. So 0 is Rest, and 1–127 is On with that velocity. HW-UNVERIFIED: that 128 is Tie, and that velocities other than 127 play as such.
+- **A step:** that patch uses only 0 and 127, where 0 plays nothing and 127 plays a note. So 0 is Rest, and 1–127 is On with that velocity. The owner's check on 2026-12-29 confirmed that 128 is Tie, and that other velocities play as such.
 
-Note 1 is the lowest pitch and Note 16 the highest, as in the manual's picture. The editor keeps that order: it lays out the rows from the lowest pitch up. HW-UNVERIFIED: whether the SH-201 needs that order. The grid shows all 32 steps. Steps after the patch's End Step (Arpeggio Common, 1–32) are dimmed: the synth does not play them, but they keep their values.
+Note 1 is the lowest pitch and Note 16 the highest, as in the manual's picture. The editor keeps that order: it lays out the rows from the lowest pitch up. Whether the SH-201 needs that order is not known, and no longer matters, as the editor always writes it. The grid shows all 32 steps. Steps after the patch's End Step (Arpeggio Common, 1–32) are dimmed: the synth does not play them, but they keep their values.
 
 ### The window
 
@@ -55,7 +55,7 @@ Note 1 is the lowest pitch and Note 16 the highest, as in the manual's picture. 
   - A change to a pitch that keeps playing changes only that cell.
   - When a pitch comes or goes, the rows are laid out again: one row per pitch that plays, from Note 1 up, and the others OFF with only Rests. The steps of the other pitches stay as they are.
   - A 17th pitch is refused, with a message.
-- **The motif:** with a motif other than PHRASE, the window says that the SH-201 plays the keys held instead of these pitches, with the lowest row for the first key. HW-UNVERIFIED.
+- **The motif:** with a motif other than PHRASE, the window says that the SH-201 plays the keys held instead of these pitches, with the lowest row for the first key. The owner heard the held keys play with UP (L); which row plays which key is from the Owner's Manual (p. 67).
 - **End Step:** a stepper for Arpeggio Common's End Step, the same parameter as in the panel's Arpeggio section.
 - **Tools:**
   - Clear;
@@ -80,9 +80,9 @@ Note 1 is the lowest pitch and Note 16 the highest, as in the manual's picture. 
 
 ### Sending to the synth
 
-- **A cell, also with the Original Note of a new highest pitch:** one DT1 of two bytes for each value to its offset in the temporary patch, through V1's write queue (20 ms between writes, and only the newest value of a cell that changes again). During a drag, only the newest velocity goes out. HW-UNVERIFIED: that the SH-201 takes single-parameter DT1s inside a pattern block, and plays the change at once.
+- **A cell, also with the Original Note of a new highest pitch:** one DT1 of two bytes for each value to its offset in the temporary patch, through V1's write queue (20 ms between writes, and only the newest value of a cell that changes again). During a drag, only the newest velocity goes out. The SH-201 takes these inside a pattern block and plays the change at once (the owner's check).
 - **A pitch that comes or goes and moves other rows, Clear, shift, a starting pattern, a random pattern, Undo and Redo:** these change many cells at once. They write the pattern blocks that changed as whole blocks at the store's pace (40 ms apart), and read the temporary patch back, as the randomizer's steps do. A starting pattern changes up to 16 blocks, which takes about 0.7 s.
-- **The read-back** keeps the editor truthful. A mismatch is an error, as with the randomizer. HW-UNVERIFIED: whole pattern blocks written to the temporary patch, which V1's Listen also writes (`docs/design/library.md`).
+- **The read-back** keeps the editor truthful. A mismatch is an error, as with the randomizer. The SH-201 takes whole pattern blocks in its temporary patch (the owner's check).
 - **The patch:** a change to the grid marks it EDITED, as any change does.
 
 ### Starting patterns
@@ -167,12 +167,12 @@ As in V1 and the randomizer, plus:
 
 ## Success criteria
 
-- [ ] PATTERN opens the window, and the grid shows the temporary patch's 16 patterns as read.
-- [ ] Clicking, Shift-clicking and dragging edit cells, and so does the keyboard, and each change reaches the emulator's temporary patch.
-- [ ] Clear, shift, the four starting patterns and the random pattern work, and each is one step for Undo and Redo, through 50 steps.
+- [x] PATTERN opens the window, and the grid shows the temporary patch's 16 patterns as read.
+- [x] Clicking, Shift-clicking and dragging edit cells, and so does the keyboard, and each change reaches the emulator's temporary patch.
+- [x] Clear, shift, the four starting patterns and the random pattern work, and each is one step for Undo and Redo, through 50 steps.
 - [ ] The unit, integration, Vitest and smoke tests above pass in CI.
-- [ ] The grid can be used with the keyboard alone, and its cells have accessible names.
-- [ ] The owner's check on the hardware: see Open Questions 1 and 2.
+- [x] The grid can be used with the keyboard alone, and its cells have accessible names.
+- [x] The owner's check on the hardware: see Open Questions 1 and 2. Done on 2026-12-29.
 
 ## Out of scope (deferred)
 
@@ -183,6 +183,6 @@ As in V1 and the randomizer, plus:
 
 ## Open questions
 
-1. **What the values mean on the hardware:** a patch of the owner's settled Rest (0), On (127) and Original Note (a note, or 128 for OFF); see "The data". Still open: whether 128 is Tie, whether other velocities play as such, and whether the rows must keep their order. The owner's check at the end answers them. If they differ, the meanings change in one place (`params/pattern.rs`), after asking the owner.
-2. **Writes inside the pattern blocks:** whether the SH-201 takes single-parameter DT1s inside a pattern block and plays the change at once, while the arpeggiator runs; and whether it takes whole pattern blocks, which would also answer V1's Listen. If single DT1s do not work, a cell change writes its whole block instead, at the store's pace.
+1. **What the values mean on the hardware:** a patch of the owner's settled Rest (0), On (127) and Original Note (a note, or 128 for OFF); see "The data". The owner's check on 2026-12-29 settled the rest: 128 is Tie, and other velocities play as such. Whether the rows must keep their order was not tried, as the editor always keeps it.
+2. **Writes inside the pattern blocks:** answered on 2026-12-29: both work, so the fallback is not needed. The question was whether the SH-201 takes single-parameter DT1s inside a pattern block and plays the change at once, while the arpeggiator runs; and whether it takes whole pattern blocks, which would also answer V1's Listen. If single DT1s do not work, a cell change writes its whole block instead, at the store's pace.
 3. **Starting patterns and End Step:** answered on 2026-12-21. The owner agreed that a starting pattern sets End Step to its length, and Undo sets it back.

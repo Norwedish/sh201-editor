@@ -40,7 +40,7 @@ The design of the patch library (Tasks 24 and 25), with the owner's choices of 2
 
 ## Talking to the synth
 
-- **Listening:** the 22 DT1 messages of the patch go to the temporary patch at the restore's pace (40 ms apart). The editor then reads the temporary patch back, which also updates the panel. The SH-201 takes Common, the tones, Delay, Reverb and Arpeggio Common written as whole blocks to its temporary patch, and plays them (the randomizer, on 2026-12-21). HW-UNVERIFIED: the 16 arpeggio pattern blocks, which only Listen writes there.
+- **Listening:** the 22 DT1 messages of the patch go to the temporary patch at the restore's pace (40 ms apart). The editor then reads the temporary patch back, which also updates the panel. The SH-201 takes Common, the tones, Delay, Reverb and Arpeggio Common written as whole blocks to its temporary patch, and plays them (the randomizer, on 2026-12-21), and the arpeggio pattern blocks too (the pattern editor, on 2026-12-29). Listening itself was not tried on the hardware.
 - **Changed since read:** a change made in the editor (a parameter or the name), or one the synth reports, marks the patch as changed. Changes on the synth that it does not report stay unseen. Reading the patch clears the mark: on connecting, after another patch is chosen, and after listening. So do WRITE and saving the patch to the library. The question before listening offers to save the changes to the library first.
 - **Saving the current patch:** the editor reads the temporary patch fresh, so the library gets what the synth plays, including changes the synth did not report.
   - Its source names the slot the synth chose, such as "SH-201, USER A-1", with ", edited" if it changed since.

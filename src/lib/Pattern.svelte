@@ -295,7 +295,6 @@
       />
     </label>
     <span class="used-count" id="pattern-used">{roll.size} of {ROWS} notes used</span>
-    <span class="untested">Tie and the pitches are not tested on the SH-201 yet.</span>
   </div>
 
   <div class="bar tools" role="group" aria-label="Tools">
@@ -438,8 +437,7 @@
 <style>
   .text,
   .note,
-  .result,
-  .untested {
+  .result {
     margin: 6px 0 0;
     color: #c9cbce;
     font-size: 13px;
@@ -453,11 +451,6 @@
 
   .result:empty {
     display: none;
-  }
-
-  .untested {
-    margin: 0;
-    font-style: italic;
   }
 
   .bar {

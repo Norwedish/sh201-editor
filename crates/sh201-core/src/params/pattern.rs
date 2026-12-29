@@ -6,8 +6,8 @@
 //! What the values mean is not documented. One of the owner's patches, read
 //! from the SH-201 on 2026-12-21 (`docs/hardware-findings.md`), shows that 0
 //! is Rest, 127 is On, an Original Note is a MIDI note and 128 there is OFF.
-//! HW-UNVERIFIED: that 128 is Tie, and that velocities other than 127 play as
-//! such (`spec/SPEC-arp-seq-editor.md`, Open Question 1).
+//! The owner heard on 2026-12-29 that 128 is Tie, and that other velocities
+//! play as such.
 
 use super::Display::{NoteOrOff, Step};
 use super::{Param, nibbles};
@@ -21,7 +21,7 @@ pub const OFF: u16 = 128;
 /// The raw value of a Rest.
 pub const REST: u16 = 0;
 
-/// The raw value of a Tie. HW-UNVERIFIED.
+/// The raw value of a Tie.
 pub const TIE: u16 = 128;
 
 const fn step(id: &'static str, name: &'static str, offset: u8) -> Param {
@@ -83,7 +83,7 @@ pub enum Cell {
     Rest,
     /// A note with this velocity, 1–127.
     On(u8),
-    /// The note before it, held. HW-UNVERIFIED.
+    /// The note before it, held.
     Tie,
 }
 

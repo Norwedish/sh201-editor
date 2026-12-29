@@ -3,7 +3,7 @@
 // Shift-click, a drag and the keys do to a cell, and the backend's commands.
 //
 // The raw values mean what `crates/sh201-core/src/params/pattern.rs` says;
-// the same examples are tested there. HW-UNVERIFIED: that 128 is Tie.
+// the same examples are tested there.
 
 import { invoke } from "@tauri-apps/api/core";
 import type { Getter } from "./layout/types";
@@ -11,7 +11,7 @@ import type { HistoryView } from "./random";
 
 /** A step that plays nothing. */
 export const REST = 0;
-/** A step that holds the note before it. HW-UNVERIFIED. */
+/** A step that holds the note before it. */
 export const TIE = 128;
 /** An Original Note that is OFF: the row is not used. */
 export const OFF = 128;

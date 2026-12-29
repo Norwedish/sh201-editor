@@ -1193,13 +1193,15 @@ The randomizer's Undo and Redo keep the current patterns.
 ### Task 41: The owner's check on the SH-201
 **Description:** With a Windows build, the owner opens PATTERN on a patch with an arpeggio style, lets the arpeggiator run (Hold), and listens while editing cells, setting a Tie, changing a velocity and an Original Note, and applying a starting pattern and Undo (spec, Open Questions 1 and 2). It writes only to the temporary patch. Then the README and the user docs name the pattern editor.
 
+**Status:** done (2026-12-29). The owner found all seven steps good; see `docs/hardware-findings.md`. The setup guides do not describe the windows of the editor, so only the README names it.
+
 **Acceptance criteria:**
-- [ ] The SH-201 plays single-cell changes at once, or the fallback (whole blocks) is built.
-- [ ] Rest, On, Tie, other velocities and Original Note sound as the spec says, or the meanings change after asking the owner.
-- [ ] The results are in `docs/hardware-findings.md`, and the HW-UNVERIFIED markers go or stay accordingly, also Listen's in `docs/design/library.md`.
+- [x] The SH-201 plays single-cell changes at once, or the fallback (whole blocks) is built.
+- [x] Rest, On, Tie, other velocities and Original Note sound as the spec says, or the meanings change after asking the owner.
+- [x] The results are in `docs/hardware-findings.md`, and the HW-UNVERIFIED markers go or stay accordingly, also Listen's in `docs/design/library.md`.
 
 **Verification:**
-- [ ] The owner's report.
+- [x] The owner's report.
 
 **Dependencies:** Checkpoint G2
 **Files:** `docs/hardware-findings.md`, `docs/design/library.md`, `crates/sh201-core/src/params/pattern.rs`, `README.md`
