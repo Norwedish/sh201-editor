@@ -237,9 +237,22 @@ describe("the tools", () => {
   });
 
   it("make a random pattern within its ranges", () => {
-    expect(randomTool(40, 4)).toEqual({ kind: "random", density: 40, pitches: 4 });
-    expect(randomTool(5, 0)).toEqual({ kind: "random", density: 10, pitches: 1 });
-    expect(randomTool(120, 20.4)).toEqual({ kind: "random", density: 100, pitches: 16 });
+    const recipe = { density: 40, pitches: 4, scale: "minor", root: 9, octaves: 2, keep: true } as const;
+    expect(randomTool(recipe)).toEqual({ kind: "random", ...recipe });
+    expect(randomTool({ ...recipe, density: 5, pitches: 0, octaves: 0 })).toEqual({
+      kind: "random",
+      ...recipe,
+      density: 10,
+      pitches: 1,
+      octaves: 1,
+    });
+    expect(randomTool({ ...recipe, density: 120, pitches: 20.4, octaves: 9 })).toEqual({
+      kind: "random",
+      ...recipe,
+      density: 100,
+      pitches: 16,
+      octaves: 4,
+    });
   });
 
   it("say how many steps can be undone", () => {

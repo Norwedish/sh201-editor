@@ -17,6 +17,7 @@
     keyEdits,
     keyOfEdit,
     moved,
+    NAMES,
     patternHistory,
     patternRedo,
     patternSet,
@@ -27,6 +28,7 @@
     rawAt,
     rollOf,
     ROWS,
+    SCALES,
     sendsAsBlocks,
     shiftClick,
     START_PATTERNS,
@@ -36,6 +38,7 @@
     velocity,
     type Edits,
     type Place,
+    type Recipe,
     type StartPattern,
     type Task,
     type Tool,
@@ -85,10 +88,14 @@
   let history: HistoryView = $state.raw(NO_HISTORY);
   let result = $state("");
   let start: StartPattern = $state("upAndDown");
-  /** The random pattern's share of cells On, 10–100 %, and how many notes take part. */
-  let density = $state(50);
-  let pitches = $state(4);
-  let gridElement = $state<HTMLElement>();
+  let recipe: Recipe = $state({
+    density: 50,
+    pitches: 4,
+    scale: "minorPentatonic",
+    root: 0,
+    octaves: 2,
+    keep: false,
+  });  let gridElement = $state<HTMLElement>();
 
   /** Each press, key or choice is a gesture; the edits of one gesture are one step for Undo. */
   let gesture = 0;
@@ -328,7 +335,7 @@
       </button>
     </span>
     <span class="tool-group">
-      <button type="button" id="pattern-random" class="main" disabled={!usable} onclick={() => tool(randomTool(density, pitches))}>
+      <button type="button" id="pattern-random" class="main" disabled={!usable} onclick={() => tool(randomTool(recipe))}>
         Random pattern
       </button>
       <label class="amount">
@@ -340,14 +347,38 @@
           max="100"
           step="5"
           disabled={!usable}
-          bind:value={density}
-          aria-valuetext="{density} %"
+          bind:value={recipe.density}
+          aria-valuetext="{recipe.density} %"
         />
-        <output for="pattern-density">{density} %</output>
+        <output for="pattern-density">{recipe.density} %</output>
       </label>
       <label class="amount">
         notes
-        <input type="number" id="pattern-pitches" min="1" max={ROWS} disabled={!usable} bind:value={pitches} />
+        <input type="number" id="pattern-pitches" min="1" max={ROWS} disabled={!usable} bind:value={recipe.pitches} />
+      </label>
+      <span class="amount">
+        from
+        <select id="pattern-root" aria-label="Root of the scale" disabled={!usable} bind:value={recipe.root}>
+          {#each NAMES as name, semitone (name)}
+            <option value={semitone}>{name}</option>
+          {/each}
+        </select>
+        <select id="pattern-scale" aria-label="Scale" disabled={!usable} bind:value={recipe.scale}>
+          {#each SCALES as scale (scale.value)}
+            <option value={scale.value}>{scale.label}</option>
+          {/each}
+        </select>
+      </span>
+      <label class="amount">
+        octaves
+        <input type="number" id="pattern-octaves" min="1" max="4" disabled={!usable} bind:value={recipe.octaves} />
+      </label>
+      <label
+        class="amount"
+        title="The notes of the pattern stay, on new steps; new ones only come in when it has fewer than you ask for"
+      >
+        <input type="checkbox" id="pattern-keep" disabled={!usable} bind:checked={recipe.keep} />
+        keep my notes
       </label>
     </span>
   </div>
@@ -440,6 +471,7 @@
   .tool-group,
   .amount {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
   }

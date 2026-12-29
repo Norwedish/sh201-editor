@@ -177,6 +177,35 @@ describe("The arpeggio pattern editor against the emulator", () => {
     expect(await (await $("#pattern-result")).getText()).toBe("");
   });
 
+  it("makes a random pattern in the chosen scale, and keeps its notes when asked", async () => {
+    const used = async () => (await $("#pattern-used")).getText();
+    const notes = () => Promise.all([1, 2, 3, 4, 5, 6].map(emulatorNote));
+    const count = async () => (await $("#pattern-steps")).getText();
+    // The tool before may still be running, and then the lists are disabled.
+    await waitFor(() => $("#pattern-root").isEnabled(), "the root never became usable");
+    await (await $("#pattern-root")).selectByVisibleText("D");
+    expect(await (await $("#pattern-root")).getValue()).toBe("2");
+    await (await $("#pattern-scale")).selectByAttribute("value", "major");
+    await browser.execute(() => {
+      const input = document.querySelector("#pattern-pitches");
+      input.value = "6";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await clickTool("#pattern-random");
+    await waitFor(async () => (await used()) === "6 of 16 notes used", "the six notes never came");
+    const chosen = await notes();
+    // The lowest is the root, D3, and all are in D major: D E F# G A B C#.
+    expect(chosen[0]).toBe(50);
+    expect(chosen.filter((note) => ![2, 4, 6, 7, 9, 11, 1].includes(note % 12))).toEqual([]);
+    await browser.saveScreenshot("e2e/screenshots/pattern-random.png");
+
+    const steps = await count();
+    await (await $("#pattern-keep")).click();
+    await clickTool("#pattern-random");
+    await waitFor(async () => (await count()) !== steps, "the second random pattern made no step");
+    expect(await notes()).toEqual(chosen);
+  });
+
   it("forgets its steps when another patch is chosen", async () => {
     await invoke("emulator_choose_patch", { number: 2 });
     await waitFor(

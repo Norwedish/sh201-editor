@@ -2589,6 +2589,10 @@ mod tests {
         let random = pattern::Tool::Random {
             density: 5,
             pitches: 4,
+            scale: pattern::Scale::Major,
+            root: 0,
+            octaves: 2,
+            keep: false,
         };
         assert!(connection.pattern_tool(random, 1).is_err());
     }

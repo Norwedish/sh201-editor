@@ -1168,6 +1168,25 @@ The randomizer's Undo and Redo keep the current patterns.
 **Files:** `src/lib/pattern.ts`, `src/lib/pattern.test.ts`, `src/lib/Pattern.svelte`, `src/lib/PatternRow.svelte`, `src-tauri/src/pattern.rs`, `crates/sh201-core/src/pattern.rs`, `e2e/specs/pattern.e2e.js`
 **Scope:** M
 
+### Task 40c: Random pitches from a scale
+**Description:** The owner noticed that Random pattern changed the steps but kept the pitches. It now chooses the pitches too: from a scale with a root, over 1 to 4 octaves, or the pitches that play now with "keep my notes" (spec, "Random pattern").
+
+**Status:** done (2026-12-29); the owner has not tried it yet.
+- **In the core:** `Recipe` and `Scale` in `pattern.rs`. `room` and `first_note` are gone, as nothing used them any more. This replaces Task 40b's change to the random pattern.
+- **In the window:** the root (C), the scale (minor pentatonic), octaves (2) and "keep my notes" (off), with their first values.
+
+**Acceptance criteria:**
+- [x] The pitches are new each time, within the scale and the range, in rising order, with the lowest root among them.
+- [x] "Keep my notes" keeps every pitch that plays, and only the steps change.
+- [x] Values outside their ranges are refused by the backend.
+
+**Verification:**
+- [x] Rust: 4 new tests in the core, and the backend's tests for the new values. Vitest: the tool's test covers them. `e2e/specs/pattern.e2e.js`: 1 new test, D major with 6 notes, and the same notes kept.
+
+**Dependencies:** Task 40b
+**Files:** `crates/sh201-core/src/pattern.rs`, `src-tauri/src/pattern.rs`, `src/lib/pattern.ts`, `src/lib/Pattern.svelte`, `e2e/specs/pattern.e2e.js`
+**Scope:** S
+
 ### Checkpoint G2
 - [ ] Everything works against the emulator, and CI is green. The owner tries it and approves the push.
 

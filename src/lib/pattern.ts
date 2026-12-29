@@ -80,7 +80,8 @@ export function gridOf(get: Getter): Grid | null {
   return { rows, endStep: get("arpeggioCommon.end_step") ?? STEPS };
 }
 
-const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+/** The notes of an octave, from C. */
+export const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 /** A MIDI note's name, where 60 is C4. */
 export const noteName = (pitch: number) => `${NAMES[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
@@ -250,7 +251,25 @@ export function enqueue(queue: Task[], next: Task): Task[] {
     keyOfEdit(last.edits[0]) === keyOfEdit(next.edits[0]);
   return [...(goesOn ? queue.slice(0, -1) : queue), next];
 }
+
 export type StartPattern = "upAndDown" | "chordStabs" | "octaveBass" | "empty";
+
+export type Scale = "major" | "minor" | "majorPentatonic" | "minorPentatonic" | "chromatic";
+
+/** What a random pattern is made of. */
+export interface Recipe {
+  /** The share of cells On, 10–100 %. */
+  density: number;
+  /** How many pitches take part, 1–16. */
+  pitches: number;
+  scale: Scale;
+  /** In semitones above C, 0–11. */
+  root: number;
+  /** 1–4. */
+  octaves: number;
+  /** Whether the pitches that play now stay. */
+  keep: boolean;
+}
 
 /** A tool of the window, as the backend names it. */
 export type Tool =
@@ -258,7 +277,7 @@ export type Tool =
   | { kind: "shiftLeft" }
   | { kind: "shiftRight" }
   | { kind: "start"; pattern: StartPattern }
-  | { kind: "random"; density: number; pitches: number }
+  | ({ kind: "random" } & Recipe)
   /** Cell edits that lay out the rows again. */
   | { kind: "edits"; edits: Edit[] };
 
@@ -272,10 +291,27 @@ export const START_PATTERNS: { value: StartPattern; label: string }[] = [
 
 export const startTool = (pattern: StartPattern): Tool => ({ kind: "start", pattern });
 
-/** A random pattern: density 10–100 %, pitches 1–16. */
-export function randomTool(density: number, pitches: number): Tool {
-  const within = (value: number, low: number, high: number) => Math.min(Math.max(Math.round(value), low), high);
-  return { kind: "random", density: within(density, 10, 100), pitches: within(pitches, 1, ROWS) };
+/** The random pattern's scales, in the order of their list. */
+export const SCALES: { value: Scale; label: string }[] = [
+  { value: "minorPentatonic", label: "minor pentatonic" },
+  { value: "majorPentatonic", label: "major pentatonic" },
+  { value: "minor", label: "minor" },
+  { value: "major", label: "major" },
+  { value: "chromatic", label: "chromatic" },
+];
+
+/** A random pattern, with its numbers kept within their ranges. */
+export function randomTool(recipe: Recipe): Tool {
+  // An emptied number field gives null.
+  const within = (value: number | null, low: number, high: number) =>
+    Math.min(Math.max(Math.round(value ?? low), low), high);
+  return {
+    kind: "random",
+    ...recipe,
+    density: within(recipe.density, 10, 100),
+    pitches: within(recipe.pitches, 1, ROWS),
+    octaves: within(recipe.octaves, 1, 4),
+  };
 }
 
 export const stepsText = (history: HistoryView) => `${history.undo} ${history.undo === 1 ? "step" : "steps"} to undo`;

@@ -7,7 +7,7 @@ use sh201_core::map::{PatchBlock, PatternNote};
 use sh201_core::params::pattern::{Cell, OFF, STEPS};
 use sh201_core::params::{find, table};
 use sh201_core::patch::Patch;
-use sh201_core::pattern::{Grid, ROWS, Shift, Start};
+use sh201_core::pattern::{self, Grid, ROWS, Recipe, Shift, Start};
 use sh201_core::random::Rng;
 
 use crate::params::{Block, ParamValue};
@@ -29,10 +29,15 @@ pub enum Tool {
     Start {
         pattern: StartPattern,
     },
-    /// `density` 10–100 %, `pitches` 1–16.
+    /// `density` 10–100 %, `pitches` 1–16, `root` 0–11 in semitones above C,
+    /// `octaves` 1–4; `keep` for the pitches that play now.
     Random {
         density: u8,
         pitches: u8,
+        scale: Scale,
+        root: u8,
+        octaves: u8,
+        keep: bool,
     },
     /// Cells and Original Notes together: a pitch that comes or goes on the
     /// piano roll lays out the rows again.
@@ -86,9 +91,31 @@ pub enum StartPattern {
     Empty,
 }
 
+/// The random pattern's scales, as the frontend names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scale {
+    Major,
+    Minor,
+    MajorPentatonic,
+    MinorPentatonic,
+    Chromatic,
+}
+
+impl From<Scale> for pattern::Scale {
+    fn from(scale: Scale) -> Self {
+        match scale {
+            Scale::Major => Self::Major,
+            Scale::Minor => Self::Minor,
+            Scale::MajorPentatonic => Self::MajorPentatonic,
+            Scale::MinorPentatonic => Self::MinorPentatonic,
+            Scale::Chromatic => Self::Chromatic,
+        }
+    }
+}
+
 impl Tool {
-    /// Refuses a random pattern's density or pitches outside their ranges,
-    /// and edits outside the grid.
+    /// Refuses a random pattern's values outside their ranges,    /// and edits outside the grid.
     pub fn check(self) -> Result<Self, String> {
         match self {
             Self::Random { density, .. } if !(10..=100).contains(&density) => {
@@ -96,6 +123,12 @@ impl Tool {
             }
             Self::Random { pitches, .. } if !(1..=ROWS as u8).contains(&pitches) => {
                 Err(format!("the pitches must be 1 to 16, not {pitches}"))
+            }
+            Self::Random { root, .. } if root > 11 => {
+                Err(format!("the root must be 0 to 11, not {root}"))
+            }
+            Self::Random { octaves, .. } if !(1..=4).contains(&octaves) => {
+                Err(format!("the range must be 1 to 4 octaves, not {octaves}"))
             }
             Self::Edits { edits } if !edits.iter().all(|edit| edit.fits()) => {
                 Err("an edit is outside the pattern's grid".to_string())
@@ -116,7 +149,24 @@ impl Tool {
                 StartPattern::OctaveBass => Start::OctaveBass,
                 StartPattern::Empty => Start::Empty,
             }),
-            Self::Random { density, pitches } => grid.random(density, pitches, &mut Rng::new(seed)),
+            Self::Random {
+                density,
+                pitches,
+                scale,
+                root,
+                octaves,
+                keep,
+            } => {
+                let recipe = Recipe {
+                    density,
+                    pitches,
+                    scale: scale.into(),
+                    root,
+                    octaves,
+                    keep,
+                };
+                grid.random(&recipe, &mut Rng::new(seed))
+            }
             Self::Edits { edits } => {
                 let mut changed = *grid;
                 for edit in edits {
@@ -213,26 +263,46 @@ mod tests {
                 pattern: StartPattern::OctaveBass
             }
         );
-        let tool: Tool =
-            serde_json::from_str(r#"{"kind":"random","density":40,"pitches":4}"#).unwrap();
+        let tool: Tool = serde_json::from_str(
+            r#"{"kind":"random","density":40,"pitches":4,"scale":"minorPentatonic",
+                "root":9,"octaves":2,"keep":true}"#,
+        )
+        .unwrap();
         assert_eq!(
             tool,
             Tool::Random {
                 density: 40,
-                pitches: 4
+                pitches: 4,
+                scale: Scale::MinorPentatonic,
+                root: 9,
+                octaves: 2,
+                keep: true,
             }
         );
     }
 
     #[test]
     fn a_random_pattern_outside_its_ranges_is_refused() {
-        let random = |density, pitches| Tool::Random { density, pitches }.check();
-        assert!(random(10, 1).is_ok());
-        assert!(random(100, 16).is_ok());
-        assert!(random(9, 4).is_err());
-        assert!(random(101, 4).is_err());
-        assert!(random(50, 0).is_err());
-        assert!(random(50, 17).is_err());
+        let random = |density, pitches, root, octaves| {
+            Tool::Random {
+                density,
+                pitches,
+                scale: Scale::Major,
+                root,
+                octaves,
+                keep: false,
+            }
+            .check()
+        };
+        assert!(random(10, 1, 0, 1).is_ok());
+        assert!(random(100, 16, 11, 4).is_ok());
+        assert!(random(9, 4, 0, 2).is_err());
+        assert!(random(101, 4, 0, 2).is_err());
+        assert!(random(50, 0, 0, 2).is_err());
+        assert!(random(50, 17, 0, 2).is_err());
+        assert!(random(50, 4, 12, 2).is_err());
+        assert!(random(50, 4, 0, 0).is_err());
+        assert!(random(50, 4, 0, 5).is_err());
         assert!(Tool::Clear.check().is_ok());
     }
 

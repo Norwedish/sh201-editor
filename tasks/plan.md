@@ -181,6 +181,7 @@ The PATTERN button in the panel's Arpeggio section opens a window with the patch
 
 - [x] Task 40: The window's tools: Clear, shift, starting patterns, random pattern, Undo and Redo
 - [x] Task 40b: A piano keyboard instead of the Original Note lists (the owner's request)
+- [x] Task 40c: Random pitches from a scale (the owner's request)
 
 #### Checkpoint G2
 - [ ] Everything works against the emulator, and CI is green. The owner tries it.

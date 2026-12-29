@@ -22,7 +22,7 @@ Users: SH-201 owners, starting with the project owner.
   - Clear, and shifting the pattern a step left or right;
   - Undo and Redo of grid changes;
   - starting patterns: up and down, chord stabs, octave bass, and empty;
-  - a random pattern, with a density and the number of pitches that take part.
+  - a random pattern, with a density, the number of pitches that take part, a scale and a range.
 - **Undo:** a history of its own, apart from RANDOM's.
 - **Original Note:** the pitches are marked as not tested on hardware. At first each row showed its Original Note in a list; since 2026-12-29 a piano keyboard that scrolls takes its place on the left of the grid (the owner's request while trying Checkpoint G2).
 - **End Step:** a starting pattern sets End Step to its own length (answered on 2026-12-21).
@@ -95,8 +95,13 @@ Each one replaces the whole grid and is one step for Undo. Each also sets End St
 
 ### Random pattern
 
-- **Density (10–100 %):** about that share of the cells of the chosen rows, within steps 1 to End Step, become On.
-- **Pitches (1–16):** only Notes 1 to that number take part; the other rows become Rest and OFF. A row that takes part keeps its Original Note, or gets one a semitone above the row below it (C4 for the lowest) if it is OFF or not above that row.
+- **Density (10–100 %):** about that share of the cells of the pitches that take part, within steps 1 to End Step, become On.
+- **Pitches (1–16):** how many pitches take part, one row each; the other rows become Rest and OFF. Every pitch that takes part gets at least one On.
+- **Which pitches (the owner's choice, 2026-12-29):** new ones each time, from a scale: minor or major pentatonic, minor, major or chromatic, with a root.
+  - **Range:** 1 to 4 octaves around C4, from root to root: with root C, C4–C5, C3–C5, C3–C6 or C2–C6.
+  - **The lowest root** always takes part, as the intervals of a phrase are measured from the lowest row.
+  - **Fewer pitches:** if the scale has fewer pitches in the range than asked for, all of them take part.
+  - **Keep my notes:** the pitches that play now all stay, on new steps. New ones come from the scale only when there are fewer than asked for.
 - **Velocities:** random, from 40 to 127.
 - **Ties:** an On cell is followed by a Tie with a chance of one in ten.
 - **The generator:** the randomizer's seeded generator (`sh201_core::random::Rng`), so a test can repeat a result from its seed.
@@ -138,7 +143,7 @@ Each one replaces the whole grid and is one step for Undo. Each also sets End St
   - each step value reads as the right cell and back, and 0–128 fit in two nibbles at the right offsets;
   - clear, shift and the starting patterns give the grids they should;
   - shifting left then right gives the grid back;
-  - a random pattern with a fixed seed stays within End Step and the chosen rows, and its density is close to the one asked for over many seeds.
+  - a random pattern with a fixed seed stays within End Step, its scale and its range, and its density is close to the one asked for over many seeds.
 - **The randomizer's tests:** they still pass, with the pattern parameters left out of its sections.
 - **Integration (against the emulator):**
   - a cell change sends one DT1 to the right address;

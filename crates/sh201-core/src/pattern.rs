@@ -24,10 +24,9 @@ const START_VELOCITY: u8 = 100;
 const BEAT_VELOCITY: u8 = 120;
 /// A beat's steps in the starting patterns.
 const BEAT: usize = 4;
-/// The note of the lowest row in use when no row below it has one: C4.
-const FIRST_NOTE: u16 = 60;
-/// The highest MIDI note.
-const TOP_NOTE: u16 = 127;
+/// The note around which a random pattern's range lies: C4.
+const MIDDLE_C: u16 = 60;
+const OCTAVE: u16 = 12;
 /// The random pattern's velocities.
 const RANDOM_VELOCITY: (u16, u16) = (40, 127);
 /// The chance, one in this many, that an On followed by a Rest gets a Tie.
@@ -51,6 +50,11 @@ impl Row {
     pub fn in_use(&self) -> bool {
         self.note != OFF
     }
+
+    /// Whether the row plays: it is in use, and not all its steps are Rests.
+    pub fn plays(&self) -> bool {
+        self.in_use() && self.cells.iter().any(|cell| *cell != Cell::Rest)
+    }
 }
 
 /// Which way the shift moves the steps.
@@ -73,6 +77,84 @@ pub enum Start {
     OctaveBass,
     /// Every cell Rest and every row OFF. End Step stays.
     Empty,
+}
+
+/// The scales a random pattern takes its pitches from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scale {
+    Major,
+    Minor,
+    MajorPentatonic,
+    MinorPentatonic,
+    Chromatic,
+}
+
+impl Scale {
+    /// The scale's notes in semitones above its root.
+    fn semitones(self) -> &'static [u16] {
+        match self {
+            Self::Major => &[0, 2, 4, 5, 7, 9, 11],
+            Self::Minor => &[0, 2, 3, 5, 7, 8, 10],
+            Self::MajorPentatonic => &[0, 2, 4, 7, 9],
+            Self::MinorPentatonic => &[0, 3, 5, 7, 10],
+            Self::Chromatic => &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        }
+    }
+}
+
+/// What a random pattern is made of. Values outside their ranges are kept
+/// within them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Recipe {
+    /// The chance of each cell to be On, 10–100 %.
+    pub density: u8,
+    /// How many pitches take part, 1–16.
+    pub pitches: u8,
+    pub scale: Scale,
+    /// The scale's root in semitones above C, 0–11.
+    pub root: u8,
+    /// How far the pitches lie apart at most, 1–4 octaves.
+    pub octaves: u8,
+    /// Whether the pitches that play now stay.
+    pub keep: bool,
+}
+
+impl Recipe {
+    /// The pitches to choose from, the lowest first: the scale from its root
+    /// up to the root `octaves` higher, around C4.
+    fn pool(&self) -> Vec<u16> {
+        let octaves = u16::from(self.octaves.clamp(1, 4));
+        let low = MIDDLE_C - octaves / 2 * OCTAVE + u16::from(self.root.min(11));
+        (0..octaves)
+            .flat_map(|octave| {
+                self.scale
+                    .semitones()
+                    .iter()
+                    .map(move |semitone| low + octave * OCTAVE + semitone)
+            })
+            .chain([low + octaves * OCTAVE])
+            .collect()
+    }
+
+    /// The pitches of a new pattern, the lowest first. `kept` are the ones
+    /// that stay. Without any, the lowest root takes part, as the SH-201
+    /// measures a phrase's intervals from its lowest row.
+    fn choose(&self, mut kept: Vec<u16>, rng: &mut Rng) -> Vec<u16> {
+        kept.sort_unstable();
+        kept.dedup();
+        let wanted = usize::from(self.pitches.clamp(1, ROWS as u8));
+        let mut pool = self.pool();
+        if kept.is_empty() {
+            kept.push(pool.remove(0));
+        }
+        pool.retain(|pitch| !kept.contains(pitch));
+        while kept.len() < wanted && !pool.is_empty() {
+            let index = rng.between(0, pool.len() as u16 - 1);
+            kept.push(pool.swap_remove(usize::from(index)));
+        }
+        kept.sort_unstable();
+        kept
+    }
 }
 
 /// A patch's arpeggio style: 16 rows, Note 1 first, and End Step (1–32).
@@ -167,30 +249,6 @@ impl Grid {
                 .is_some_and(|row| matches!(row.cells[step - 1], Cell::On(_) | Cell::Tie))
     }
 
-    /// The notes an Original Note of `row` may have: above the nearest row
-    /// in use below it, and below the nearest row in use above it. `None`
-    /// if there is no room, or the row does not exist.
-    pub fn room(&self, row: usize) -> Option<(u16, u16)> {
-        if row >= ROWS {
-            return None;
-        }
-        let below = self.rows[..row].iter().rev().find(|row| row.in_use());
-        let above = self.rows[row + 1..].iter().find(|row| row.in_use());
-        let low = below.map_or(0, |below| below.note + 1);
-        let high = above.map_or(Some(TOP_NOTE), |above| above.note.checked_sub(1));
-        high.filter(|high| low <= *high).map(|high| (low, high))
-    }
-
-    /// The note a row that is OFF gets when a cell in it is turned on: a
-    /// semitone above the nearest row in use below it, or C4 if there is
-    /// none, kept within the row's room. `None` if there is no room.
-    pub fn first_note(&self, row: usize) -> Option<u16> {
-        let (low, high) = self.room(row)?;
-        let below = self.rows[..row].iter().rev().find(|row| row.in_use());
-        let wanted = below.map_or(FIRST_NOTE, |below| below.note + 1);
-        Some(wanted.clamp(low, high))
-    }
-
     /// A starting pattern. It replaces every cell and Original Note, and
     /// sets End Step to its length; Empty keeps End Step.
     pub fn with_start(&self, start: Start) -> Self {
@@ -240,55 +298,49 @@ impl Grid {
         grid
     }
 
-    /// A random pattern. Notes 1 to `pitches` (1–16) take part: within Step
-    /// 1 to End Step, each of their cells is On with a chance of `density`
-    /// percent (10–100), at a velocity of 40–127, and an On followed by a
-    /// Rest gets a Tie with a chance of one in ten. A row that takes part
-    /// keeps its Original Note if that is above the rows' below it, and
-    /// otherwise gets the note of `first_note`. The other rows become Rest
-    /// and OFF. End Step stays.
-    pub fn random(&self, density: u8, pitches: u8, rng: &mut Rng) -> Self {
-        let density = u16::from(density.clamp(10, 100));
-        let pitches = usize::from(pitches.clamp(1, ROWS as u8));
-        let end = usize::from(self.end_step.clamp(1, STEPS as u16));
-        let mut grid = *self;
-        for row in &mut grid.rows[pitches..] {
-            *row = Row::BLANK;
-        }
-        let mut highest = None;
-        for row in &mut grid.rows[..pitches] {
-            if row.in_use() && highest.is_some_and(|highest| row.note <= highest) {
-                row.note = OFF;
-            } else if row.in_use() {
-                highest = Some(row.note);
-            }
-        }
-        for index in 0..pitches {
-            if !grid.rows[index].in_use() {
-                grid.rows[index].note = grid.first_note(index).unwrap_or(OFF);
-            }
-            let row = &mut grid.rows[index];
-            row.cells = [Cell::Rest; STEPS];
-            if !row.in_use() {
-                continue;
-            }
-            for cell in &mut row.cells[..end] {
+    /// A random pattern: the pitches of [`Recipe`], one row each, the lowest
+    /// first. Within Step 1 to End Step, each of their cells is On with a
+    /// chance of `density` percent, at a velocity of 40–127, and an On
+    /// followed by a Rest gets a Tie with a chance of one in ten. Every pitch
+    /// gets at least one On. The other rows become Rest and OFF. End Step
+    /// stays.
+    pub fn random(&self, recipe: &Recipe, rng: &mut Rng) -> Self {
+        let density = u16::from(recipe.density.clamp(10, 100));
+        let end = self.end_step.clamp(1, STEPS as u16);
+        let playing = self.rows.iter().filter(|row| recipe.keep && row.plays());
+        let pitches = recipe.choose(playing.map(|row| row.note).collect(), rng);
+        let mut grid = Self {
+            rows: [Row::BLANK; ROWS],
+            end_step: self.end_step,
+        };
+        for (row, pitch) in grid.rows.iter_mut().zip(pitches) {
+            row.note = pitch;
+            let cells = &mut row.cells[..usize::from(end)];
+            for cell in cells.iter_mut() {
                 if rng.between(1, 100) <= density {
-                    let velocity = rng.between(RANDOM_VELOCITY.0, RANDOM_VELOCITY.1);
-                    *cell = Cell::On(u8::try_from(velocity).unwrap_or(127));
+                    *cell = random_on(rng);
                 }
             }
-            for step in 1..end {
-                if matches!(row.cells[step - 1], Cell::On(_))
-                    && row.cells[step] == Cell::Rest
+            if cells.iter().all(|cell| *cell == Cell::Rest) {
+                cells[usize::from(rng.between(0, end - 1))] = random_on(rng);
+            }
+            for step in 1..cells.len() {
+                if matches!(cells[step - 1], Cell::On(_))
+                    && cells[step] == Cell::Rest
                     && rng.between(1, TIE_CHANCE) == 1
                 {
-                    row.cells[step] = Cell::Tie;
+                    cells[step] = Cell::Tie;
                 }
             }
         }
         grid
     }
+}
+
+/// An On cell of a random pattern.
+fn random_on(rng: &mut Rng) -> Cell {
+    let velocity = rng.between(RANDOM_VELOCITY.0, RANDOM_VELOCITY.1);
+    Cell::On(u8::try_from(velocity).unwrap_or(127))
 }
 
 /// The pattern block of row `index`, 0 for Note 1.
@@ -406,34 +458,6 @@ mod tests {
     }
 
     #[test]
-    fn an_original_note_stays_between_the_rows_in_use() {
-        let grid = sample();
-        assert_eq!(grid.room(0), Some((0, 51)));
-        assert_eq!(grid.room(1), Some((49, 54)));
-        assert_eq!(grid.room(3), Some((56, 127)));
-        let mut tight = grid;
-        tight.rows[2].note = 49;
-        assert_eq!(tight.room(1), None, "between C3 and C#3 there is no room");
-        assert_eq!(grid.room(16), None);
-    }
-
-    #[test]
-    fn an_off_row_gets_a_semitone_above_the_row_below_or_c4() {
-        let grid = sample();
-        assert_eq!(grid.first_note(3), Some(56), "above G3");
-        assert_eq!(grid.first_note(9), Some(56), "rows 4 to 9 are OFF too");
-        let blank = Grid {
-            rows: [Row::BLANK; ROWS],
-            end_step: 16,
-        };
-        assert_eq!(blank.first_note(0), Some(60));
-        assert_eq!(blank.first_note(5), Some(60));
-        let mut below_c4 = blank;
-        below_c4.rows[1].note = 50;
-        assert_eq!(below_c4.first_note(0), Some(49), "kept below the row above");
-    }
-
-    #[test]
     fn up_and_down_plays_notes_1_2_3_4_3_2() {
         let grid = sample().with_start(Start::UpAndDown);
         assert_eq!(grid.end_step, 6);
@@ -487,20 +511,35 @@ mod tests {
         assert!(empty.rows.iter().all(|row| *row == Row::BLANK));
     }
 
+    const RECIPE: Recipe = Recipe {
+        density: 60,
+        pitches: 5,
+        scale: Scale::MinorPentatonic,
+        root: 0,
+        octaves: 2,
+        keep: false,
+    };
+
+    fn notes(grid: &Grid) -> Vec<u16> {
+        let rows = grid.rows.iter().filter(|row| row.in_use());
+        rows.map(|row| row.note).collect()
+    }
+
     #[test]
     fn a_random_pattern_repeats_from_its_seed_and_keeps_to_its_rows_and_steps() {
         let mut grid = sample();
         grid.end_step = 12;
-        let first = grid.random(50, 5, &mut Rng::new(9));
-        assert_eq!(first, grid.random(50, 5, &mut Rng::new(9)));
+        let first = grid.random(&RECIPE, &mut Rng::new(9));
+        assert_eq!(first, grid.random(&RECIPE, &mut Rng::new(9)));
         for seed in 0..1_000 {
-            let random = grid.random(60, 5, &mut Rng::new(seed));
+            let random = grid.random(&RECIPE, &mut Rng::new(seed));
             assert_eq!(random.end_step, 12);
             for (index, row) in random.rows.iter().enumerate() {
                 if index >= 5 {
                     assert_eq!(*row, Row::BLANK, "seed {seed} row {index}");
                     continue;
                 }
+                assert!(row.plays(), "seed {seed}: a pitch without a note");
                 assert!(row.cells[12..].iter().all(|cell| *cell == Cell::Rest));
                 for (step, cell) in row.cells.iter().enumerate() {
                     match cell {
@@ -513,33 +552,81 @@ mod tests {
                     }
                 }
             }
-            let notes: Vec<_> = random.rows[..5].iter().map(|row| row.note).collect();
-            assert_eq!(notes, [48, 52, 55, 56, 57], "kept, then a semitone up");
         }
     }
 
     #[test]
-    fn a_random_pattern_gives_every_row_a_pitch_of_its_own() {
-        let mut grid = sample();
-        for (row, note) in grid.rows.iter_mut().zip([50, 50, 48, 60]) {
-            row.note = note;
+    fn a_random_pattern_takes_new_pitches_from_its_scale() {
+        let recipe = Recipe { root: 2, ..RECIPE };
+        let mut seen = std::collections::BTreeSet::new();
+        for seed in 0..200 {
+            let notes = notes(&sample().random(&recipe, &mut Rng::new(seed)));
+            assert_eq!(notes.len(), 5);
+            assert!(notes.windows(2).all(|pair| pair[0] < pair[1]), "rising");
+            assert_eq!(notes[0], 50, "the lowest is the root, D3");
+            seen.extend(notes);
         }
-        let random = grid.random(100, 5, &mut Rng::new(1));
-        let notes: Vec<_> = random.rows[..5].iter().map(|row| row.note).collect();
-        assert_eq!(notes, [50, 51, 52, 60, 61]);
+        // D minor pentatonic from D3 to D5, all of it.
+        let scale = [50, 53, 55, 57, 60, 62, 65, 67, 69, 72, 74];
+        assert_eq!(seen.into_iter().collect::<Vec<_>>(), scale);
+    }
+
+    #[test]
+    fn a_random_patterns_range_lies_around_c4() {
+        let ends = |octaves| {
+            let pool = Recipe { octaves, ..RECIPE }.pool();
+            (pool[0], pool[pool.len() - 1])
+        };
+        assert_eq!(ends(1), (60, 72));
+        assert_eq!(ends(2), (48, 72));
+        assert_eq!(ends(3), (48, 84));
+        assert_eq!(ends(4), (36, 84));
+    }
+
+    #[test]
+    fn a_random_pattern_has_no_more_pitches_than_its_scale() {
+        let recipe = Recipe {
+            pitches: 16,
+            octaves: 1,
+            ..RECIPE
+        };
+        let random = sample().random(&recipe, &mut Rng::new(1));
+        assert_eq!(notes(&random), [60, 63, 65, 67, 70, 72]);
+    }
+
+    #[test]
+    fn a_random_pattern_can_keep_the_pitches_that_play() {
+        let keep = |pitches| Recipe {
+            pitches,
+            keep: true,
+            ..RECIPE
+        };
+        let mut grid = sample();
+        grid.rows[3].note = 90;
+        for seed in 0..100 {
+            let same = grid.random(&keep(2), &mut Rng::new(seed));
+            assert_eq!(notes(&same), [48, 52, 55], "all three stay, not row 4");
+            let more = notes(&grid.random(&keep(6), &mut Rng::new(seed)));
+            assert_eq!(more.len(), 6);
+            assert!([48, 52, 55].iter().all(|note| more.contains(note)));
+        }
+        let fresh = grid.cleared().random(&keep(5), &mut Rng::new(1));
+        assert_eq!(notes(&fresh).len(), 5, "nothing to keep: new pitches");
     }
 
     #[test]
     fn a_random_pattern_has_about_the_density_asked_for() {
-        let grid = Grid {
-            rows: [Row::BLANK; ROWS],
-            end_step: 16,
-        };
         for density in [10, 30, 50, 80, 100] {
+            let recipe = Recipe {
+                density,
+                pitches: 16,
+                scale: Scale::Chromatic,
+                ..RECIPE
+            };
             let mut on = 0;
             let mut cells = 0;
             for seed in 0..1_000 {
-                let random = grid.random(density, 16, &mut Rng::new(seed));
+                let random = sample().random(&recipe, &mut Rng::new(seed));
                 on += count(&random, |cell| matches!(cell, Cell::On(_)));
                 cells += 16 * 16;
             }
