@@ -1146,6 +1146,28 @@ The randomizer's Undo and Redo keep the current patterns.
 **Files:** `src/lib/Pattern.svelte`, `src/lib/pattern.ts`, `src/lib/pattern.test.ts`, `e2e/specs/pattern.e2e.js`
 **Scope:** M
 
+### Task 40b: A piano keyboard instead of the Original Note lists
+**Description:** The owner's request while trying Checkpoint G2: a piano that scrolls on the left of the grid, instead of choosing each row's note from a list. The grid becomes a piano roll of 128 pitches; the editor lays out the synth's 16 rows itself (spec, "From pitches to the synth's rows").
+
+**Status:** done (2026-12-29); the owner has not tried it yet.
+- **Laying out the rows** is `setCell` in `pattern.ts`. Up to two values go live as before; more go as one step through the new tool `{kind: "edits", edits}`, which refuses edits outside the grid.
+- **The queue** keeps the order of all edits and only replaces a drag's last velocity, as rows may move in between.
+- **`PatternRow.svelte` (new):** one component per key, so only the rows that change are drawn again.
+- **A random pattern** gave rows with the same Original Note the same pitch, as in a blank patch of the emulator; now each gets a pitch of its own.
+
+**Acceptance criteria:**
+- [x] The piano shows every MIDI note, scrolls, and opens at the pattern's notes or at C4.
+- [x] A click next to a key adds or removes the note, and the rows in the emulator stay in rising order; a 17th pitch is refused.
+- [x] Adding or removing a pitch is one step for Undo, and leaves the other pitches' steps as they were.
+- [x] The keyboard alone can reach and edit every cell; each cell's name reads like "E4, step 5, On, velocity 100".
+
+**Verification:**
+- [x] Vitest: 25 tests in `pattern.test.ts`. Rust: 2 new tests for the edits and 1 for the random pattern. `e2e/specs/pattern.e2e.js`: 10 tests, among them a pitch that comes between two others and goes again.
+
+**Dependencies:** Task 40
+**Files:** `src/lib/pattern.ts`, `src/lib/pattern.test.ts`, `src/lib/Pattern.svelte`, `src/lib/PatternRow.svelte`, `src-tauri/src/pattern.rs`, `crates/sh201-core/src/pattern.rs`, `e2e/specs/pattern.e2e.js`
+**Scope:** M
+
 ### Checkpoint G2
 - [ ] Everything works against the emulator, and CI is green. The owner tries it and approves the push.
 

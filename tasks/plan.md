@@ -156,7 +156,7 @@ Source spec: `spec/SPEC-arp-seq-editor.md` (approved on 2026-12-21). Module id `
 
 ### Overview
 
-The PATTERN button in the panel's Arpeggio section opens a window with the patch's 16 × 32 grid. Cells are edited live, cell by cell; Clear, shift, four starting patterns and a random pattern change many cells at once. Each edit is one step in a history of its own.
+The PATTERN button in the panel's Arpeggio section opens a window with the patch's pattern: 32 steps for up to 16 pitches, shown as a piano roll. Cells are edited live, cell by cell; Clear, shift, four starting patterns and a random pattern change many cells at once. Each edit is one step in a history of its own.
 
 ### Architecture decisions
 
@@ -180,6 +180,7 @@ The PATTERN button in the panel's Arpeggio section opens a window with the patch
 - [x] Cells can be edited with the mouse and the keyboard against the emulator. The owner tries it. Done on 2026-12-21.
 
 - [x] Task 40: The window's tools: Clear, shift, starting patterns, random pattern, Undo and Redo
+- [x] Task 40b: A piano keyboard instead of the Original Note lists (the owner's request)
 
 #### Checkpoint G2
 - [ ] Everything works against the emulator, and CI is green. The owner tries it.

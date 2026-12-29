@@ -4,6 +4,7 @@
 
 use serde::Deserialize;
 use sh201_core::map::{PatchBlock, PatternNote};
+use sh201_core::params::pattern::{Cell, OFF, STEPS};
 use sh201_core::params::{find, table};
 use sh201_core::patch::Patch;
 use sh201_core::pattern::{Grid, ROWS, Shift, Start};
@@ -15,7 +16,7 @@ use crate::params::{Block, ParamValue};
 const END_STEP: &str = "end_step";
 
 /// A tool of the PATTERN window, as the frontend names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
@@ -33,6 +34,46 @@ pub enum Tool {
         density: u8,
         pitches: u8,
     },
+    /// Cells and Original Notes together: a pitch that comes or goes on the
+    /// piano roll lays out the rows again.
+    Edits {
+        edits: Vec<Edit>,
+    },
+}
+
+/// One value of the grid: pattern `note` (1–16), `index` 0 for its Original
+/// Note or 1–32 for a step, and the raw value (0–128).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Edit {
+    pub note: u8,
+    pub index: u8,
+    pub value: u16,
+}
+
+impl Edit {
+    fn fits(self) -> bool {
+        PatternNote::new(self.note).is_some()
+            && usize::from(self.index) <= STEPS
+            && self.value <= OFF
+    }
+
+    /// Sets the value. One that does not fit changes nothing.
+    fn write_into(self, grid: &mut Grid) {
+        let row = usize::from(self.note)
+            .checked_sub(1)
+            .and_then(|index| grid.rows.get_mut(index));
+        let Some(row) = row else { return };
+        match usize::from(self.index).checked_sub(1) {
+            None => row.note = self.value.min(OFF),
+            Some(step) => {
+                if let (Some(cell), Some(value)) =
+                    (row.cells.get_mut(step), Cell::from_raw(self.value))
+                {
+                    *cell = value;
+                }
+            }
+        }
+    }
 }
 
 /// The starting patterns, as the frontend names them.
@@ -46,7 +87,8 @@ pub enum StartPattern {
 }
 
 impl Tool {
-    /// Refuses a random pattern's density or pitches outside their ranges.
+    /// Refuses a random pattern's density or pitches outside their ranges,
+    /// and edits outside the grid.
     pub fn check(self) -> Result<Self, String> {
         match self {
             Self::Random { density, .. } if !(10..=100).contains(&density) => {
@@ -54,6 +96,9 @@ impl Tool {
             }
             Self::Random { pitches, .. } if !(1..=ROWS as u8).contains(&pitches) => {
                 Err(format!("the pitches must be 1 to 16, not {pitches}"))
+            }
+            Self::Edits { edits } if !edits.iter().all(|edit| edit.fits()) => {
+                Err("an edit is outside the pattern's grid".to_string())
             }
             tool => Ok(tool),
         }
@@ -72,6 +117,13 @@ impl Tool {
                 StartPattern::Empty => Start::Empty,
             }),
             Self::Random { density, pitches } => grid.random(density, pitches, &mut Rng::new(seed)),
+            Self::Edits { edits } => {
+                let mut changed = *grid;
+                for edit in edits {
+                    edit.write_into(&mut changed);
+                }
+                changed
+            }
         }
     }
 }
@@ -135,8 +187,6 @@ pub fn grid_of(values: &[ParamValue]) -> Option<Grid> {
 
 #[cfg(test)]
 mod tests {
-    use sh201_core::params::pattern::Cell;
-
     use super::*;
 
     fn note(number: u8) -> Block {
@@ -184,6 +234,38 @@ mod tests {
         assert!(random(50, 0).is_err());
         assert!(random(50, 17).is_err());
         assert!(Tool::Clear.check().is_ok());
+    }
+
+    #[test]
+    fn edits_set_original_notes_and_steps() {
+        let tool: Tool = serde_json::from_str(
+            r#"{"kind":"edits","edits":[{"note":2,"index":0,"value":62},
+                {"note":2,"index":5,"value":100},{"note":3,"index":32,"value":128}]}"#,
+        )
+        .unwrap();
+        let before = Grid::of(&Patch::new());
+        let after = tool.check().unwrap().apply(&before, 1);
+        let mut expected = before;
+        expected.rows[1].note = 62;
+        expected.rows[1].cells[4] = Cell::On(100);
+        expected.rows[2].cells[31] = Cell::Tie;
+        assert_eq!(after, expected);
+    }
+
+    #[test]
+    fn edits_outside_the_grid_are_refused() {
+        let edits = |note, index, value| {
+            Tool::Edits {
+                edits: vec![Edit { note, index, value }],
+            }
+            .check()
+        };
+        assert!(edits(1, 0, 0).is_ok());
+        assert!(edits(16, 32, 128).is_ok());
+        assert!(edits(0, 1, 1).is_err());
+        assert!(edits(17, 1, 1).is_err());
+        assert!(edits(1, 33, 1).is_err());
+        assert!(edits(1, 1, 129).is_err());
     }
 
     #[test]

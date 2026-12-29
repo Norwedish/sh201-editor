@@ -1,6 +1,6 @@
-// The PATTERN window's logic (V2, spec/SPEC-arp-seq-editor.md): the grid of
-// the patch's 16 arpeggio pattern rows, what a click, a Shift-click, a drag
-// and the keys do to a cell, and the backend's commands.
+// The PATTERN window's logic (V2, spec/SPEC-arp-seq-editor.md): the patch's
+// 16 arpeggio pattern rows shown as a piano roll, what a click, a
+// Shift-click, a drag and the keys do to a cell, and the backend's commands.
 //
 // The raw values mean what `crates/sh201-core/src/params/pattern.rs` says;
 // the same examples are tested there. HW-UNVERIFIED: that 128 is Tie.
@@ -19,13 +19,14 @@ export const OFF = 128;
 export const CLICK_VELOCITY = 100;
 export const ROWS = 16;
 export const STEPS = 32;
-/** The note of the lowest row in use when no row below it has one: C4. */
-const FIRST_NOTE = 60;
-const TOP_NOTE = 127;
+/** The piano's keys: every MIDI note. */
+export const PITCHES = 128;
 /** How many pixels of a drag make one step of velocity. */
 const PIXELS_PER_VELOCITY = 2;
+/** The most edits sent one by one, each a DT1; more go as whole rows, in one step. */
+const MAX_LIVE = 2;
 
-/** One row: its Original Note (0–127, or OFF) and its 32 raw steps. */
+/** One of the synth's 16 rows: its Original Note (0–127, or OFF) and its 32 raw steps. */
 export interface Row {
   note: number;
   cells: number[];
@@ -37,9 +38,9 @@ export interface Grid {
   endStep: number;
 }
 
-/** A cell's place: row 0 is Note 1, step 0 is Step 1. */
+/** A cell of the piano roll: a MIDI note, and step 0 for Step 1. */
 export interface Place {
-  row: number;
+  pitch: number;
   step: number;
 }
 
@@ -49,6 +50,9 @@ export interface Edit {
   index: number;
   value: number;
 }
+
+/** What a gesture changes; "full" when it would need a 17th pitch. */
+export type Edits = Edit[] | "full";
 
 export type CellKind = "rest" | "on" | "tie";
 
@@ -76,74 +80,89 @@ export function gridOf(get: Getter): Grid | null {
   return { rows, endStep: get("arpeggioCommon.end_step") ?? STEPS };
 }
 
-/** A MIDI note's name, where 60 is C4, or OFF. */
-export function noteName(note: number): string {
-  if (note === OFF) return "OFF";
-  const names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-  return `${names[note % 12]}${Math.floor(note / 12) - 1}`;
-}
+const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
-const inUse = (row: Row) => row.note !== OFF;
+/** A MIDI note's name, where 60 is C4. */
+export const noteName = (pitch: number) => `${NAMES[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
 
-/** The notes row `row`'s Original Note may have, between the rows in use below and above it; null if there is no room. */
-export function room(grid: Grid, row: number): [number, number] | null {
-  const below = grid.rows.slice(0, row).reverse().find(inUse);
-  const above = grid.rows.slice(row + 1).find(inUse);
-  const low = below ? below.note + 1 : 0;
-  const high = above ? above.note - 1 : TOP_NOTE;
-  return low <= high ? [low, high] : null;
-}
+export const isBlack = (pitch: number) => NAMES[pitch % 12].endsWith("#");
 
-/** The note an OFF row gets when a cell in it is turned on: a semitone above the row in use below it, or C4. */
-export function firstNote(grid: Grid, row: number): number | null {
-  const range = room(grid, row);
-  if (!range) return null;
-  const below = grid.rows.slice(0, row).reverse().find(inUse);
-  const wanted = below ? below.note + 1 : FIRST_NOTE;
-  return Math.min(Math.max(wanted, range[0]), range[1]);
-}
+const plays = (row: Row) => row.note !== OFF && row.cells.some((raw) => raw !== REST);
 
-/** The Original Notes a row's list offers: OFF, the notes within its room, and its own note even if the synth sent one out of order. */
-export function noteChoices(grid: Grid, row: number): number[] {
-  const range = room(grid, row);
-  const notes = range ? Array.from({ length: range[1] - range[0] + 1 }, (_, index) => range[0] + index) : [];
-  const own = grid.rows[row].note;
-  if (own !== OFF && !notes.includes(own)) notes.push(own);
-  return [OFF, ...notes.sort((a, b) => a - b)];
-}
-
-/** Whether a cell may become a Tie: it follows an On or a Tie in its row. Step 1 may not. */
-export function mayTie(grid: Grid, { row, step }: Place): boolean {
-  return step > 0 && kindOf(grid.rows[row].cells[step - 1]) !== "rest";
-}
-
-/** A click: Rest becomes On at 100, giving an OFF row its note first; On or Tie becomes Rest. */
-export function click(grid: Grid, { row, step }: Place): Edit[] {
-  const note = row + 1;
-  if (kindOf(grid.rows[row].cells[step]) !== "rest") return [{ note, index: step + 1, value: REST }];
-  const edits: Edit[] = [];
-  if (!inUse(grid.rows[row])) {
-    const first = firstNote(grid, row);
-    if (first === null) return [];
-    edits.push({ note, index: 0, value: first });
+/**
+ * The piano roll: the 32 steps of each pitch that plays, by MIDI note. Rows that are OFF or have only Rests are left
+ * out, and rows with the same pitch are one.
+ */
+export function rollOf(grid: Grid): Map<number, number[]> {
+  const roll = new Map<number, number[]>();
+  for (const row of grid.rows.filter(plays)) {
+    const known = roll.get(row.note);
+    roll.set(row.note, known ? known.map((raw, step) => (raw === REST ? row.cells[step] : raw)) : row.cells);
   }
-  edits.push({ note, index: step + 1, value: CLICK_VELOCITY });
-  return edits;
+  return roll;
+}
+
+/** A cell's raw value. */
+export const rawAt = (grid: Grid, { pitch, step }: Place) => rollOf(grid).get(pitch)?.[step] ?? REST;
+
+/** The edits that turn the grid's rows into `rows`. */
+function differences(grid: Grid, rows: Row[]): Edit[] {
+  return rows.flatMap((row, index) => {
+    const values = [row.note, ...row.cells];
+    const old = [grid.rows[index].note, ...grid.rows[index].cells];
+    return values.flatMap((value, at) => (value === old[at] ? [] : [{ note: index + 1, index: at, value }]));
+  });
+}
+
+/**
+ * Sets one cell. A pitch that keeps playing changes only that cell. When a pitch comes or goes, the rows are laid out
+ * again: one row per pitch that plays, the lowest first, and the rest OFF, as in the patch read from the SH-201 on
+ * 2026-12-21.
+ */
+function setCell(grid: Grid, { pitch, step }: Place, value: number): Edits {
+  const own = grid.rows.filter((row) => plays(row) && row.note === pitch);
+  if (own.length === 1) {
+    const edit = { note: grid.rows.indexOf(own[0]) + 1, index: step + 1, value };
+    if (plays(applied(grid, [edit]).rows[edit.note - 1])) return [edit];
+  }
+  const roll = rollOf(grid);
+  const cells = [...(roll.get(pitch) ?? Array<number>(STEPS).fill(REST))];
+  cells[step] = value;
+  roll.set(pitch, cells);
+  const rows = [...roll]
+    .map(([note, cells]) => ({ note, cells }))
+    .filter(plays)
+    .sort((a, b) => a.note - b.note);
+  if (rows.length > ROWS) return "full";
+  while (rows.length < ROWS) rows.push({ note: OFF, cells: Array<number>(STEPS).fill(REST) });
+  return differences(grid, rows);
+}
+
+/** Whether edits go as whole rows, in one step, rather than one by one. */
+export const sendsAsBlocks = (edits: Edit[]) => edits.length > MAX_LIVE;
+
+/** Whether a cell may become a Tie: it follows an On or a Tie of its pitch. Step 1 may not. */
+export function mayTie(grid: Grid, { pitch, step }: Place): boolean {
+  return step > 0 && rawAt(grid, { pitch, step: step - 1 }) !== REST;
+}
+
+/** A click: Rest becomes On at 100, and On or Tie becomes Rest. */
+export function click(grid: Grid, place: Place): Edits {
+  return setCell(grid, place, rawAt(grid, place) === REST ? CLICK_VELOCITY : REST);
 }
 
 /** A Shift-click: a Tie becomes Rest, and a cell that may be a Tie becomes one. */
-export function shiftClick(grid: Grid, place: Place): Edit[] {
-  const edit = (value: number) => [{ note: place.row + 1, index: place.step + 1, value }];
-  if (kindOf(grid.rows[place.row].cells[place.step]) === "tie") return edit(REST);
-  return mayTie(grid, place) ? edit(TIE) : [];
+export function shiftClick(grid: Grid, place: Place): Edits {
+  if (rawAt(grid, place) === TIE) return setCell(grid, place, REST);
+  return mayTie(grid, place) ? setCell(grid, place, TIE) : [];
 }
 
 /** An On cell's new velocity, 1–127; nothing for a Rest or a Tie. */
-export function velocity(grid: Grid, { row, step }: Place, wanted: number): Edit[] {
-  const raw = grid.rows[row].cells[step];
+export function velocity(grid: Grid, place: Place, wanted: number): Edits {
+  const raw = rawAt(grid, place);
   if (kindOf(raw) !== "on") return [];
   const value = Math.min(Math.max(Math.round(wanted), 1), 127);
-  return value === raw ? [] : [{ note: row + 1, index: step + 1, value }];
+  return value === raw ? [] : setCell(grid, place, value);
 }
 
 /** The velocity after dragging `dy` pixels from `start`: up is louder. */
@@ -151,31 +170,30 @@ export function dragged(start: number, dy: number): number {
   return Math.min(Math.max(start - Math.round(dy / PIXELS_PER_VELOCITY), 1), 127);
 }
 
-/** Where the focus goes for a key, or null for a key that does not move it. Note 16 is the top row. */
-export function moved({ row, step }: Place, key: string): Place | null {
+/** Where the focus goes for a key, or null for a key that does not move it. High notes are at the top. */
+export function moved({ pitch, step }: Place, key: string): Place | null {
   const within = (value: number, count: number) => Math.min(Math.max(value, 0), count - 1);
   switch (key) {
     case "ArrowUp":
-      return { row: within(row + 1, ROWS), step };
+      return { pitch: within(pitch + 1, PITCHES), step };
     case "ArrowDown":
-      return { row: within(row - 1, ROWS), step };
+      return { pitch: within(pitch - 1, PITCHES), step };
     case "ArrowLeft":
-      return { row, step: within(step - 1, STEPS) };
+      return { pitch, step: within(step - 1, STEPS) };
     case "ArrowRight":
-      return { row, step: within(step + 1, STEPS) };
+      return { pitch, step: within(step + 1, STEPS) };
     case "Home":
-      return { row, step: 0 };
+      return { pitch, step: 0 };
     case "End":
-      return { row, step: STEPS - 1 };
+      return { pitch, step: STEPS - 1 };
     default:
       return null;
   }
 }
 
 /** What a key does to the focused cell, or null for a key that edits nothing. */
-export function keyEdits(grid: Grid, place: Place, key: string): Edit[] | null {
-  const raw = grid.rows[place.row].cells[place.step];
-  const by = (change: number) => velocity(grid, place, raw + change);
+export function keyEdits(grid: Grid, place: Place, key: string): Edits | null {
+  const by = (change: number) => velocity(grid, place, rawAt(grid, place) + change);
   switch (key) {
     case " ":
     case "Enter":
@@ -197,12 +215,10 @@ export function keyEdits(grid: Grid, place: Place, key: string): Edit[] | null {
   }
 }
 
-/** A cell's accessible name, such as "Note 3, step 5, On, velocity 100". */
-export function cellName(grid: Grid, { row, step }: Place): string {
-  const raw = grid.rows[row].cells[step];
+/** A cell's accessible name, such as "E3, step 5, On, velocity 100". */
+export function cellName({ pitch, step }: Place, raw: number, endStep: number): string {
   const state = { rest: "Rest", tie: "Tie", on: `On, velocity ${raw}` }[kindOf(raw)];
-  const played = step < grid.endStep ? "" : ", after End Step";
-  return `Note ${row + 1}, step ${step + 1}, ${state}${played}`;
+  return `${noteName(pitch)}, step ${step + 1}, ${state}${step < endStep ? "" : ", after End Step"}`;
 }
 
 /** The grid with edits applied, as the window shows them before the backend answers. */
@@ -215,18 +231,25 @@ export function applied(grid: Grid, edits: Edit[]): Grid {
   return { rows, endStep: grid.endStep };
 }
 
-/** A queued edit and the gesture it belongs to. */
-export interface Queued {
-  edit: Edit;
+/** Edits waiting to go out, and the gesture they belong to. */
+export interface Task {
+  edits: Edit[];
   gesture: number;
 }
 
-/** The queue with one more edit: an edit of the same value already waiting is replaced, so a drag sends only its newest velocity. */
-export function enqueue(queue: Queued[], next: Queued): Queued[] {
-  const same = (item: Queued) => item.edit.note === next.edit.note && item.edit.index === next.edit.index;
-  return queue.some(same) ? queue.map((item) => (same(item) ? next : item)) : [...queue, next];
+/**
+ * The queue with one more task. A drag that goes on replaces its last velocity, so only the newest goes out. All else
+ * keeps its order: a row may hold another pitch after the task before it.
+ */
+export function enqueue(queue: Task[], next: Task): Task[] {
+  const last = queue.at(-1);
+  const goesOn =
+    last?.gesture === next.gesture &&
+    last.edits.length === 1 &&
+    next.edits.length === 1 &&
+    keyOfEdit(last.edits[0]) === keyOfEdit(next.edits[0]);
+  return [...(goesOn ? queue.slice(0, -1) : queue), next];
 }
-
 export type StartPattern = "upAndDown" | "chordStabs" | "octaveBass" | "empty";
 
 /** A tool of the window, as the backend names it. */
@@ -235,7 +258,9 @@ export type Tool =
   | { kind: "shiftLeft" }
   | { kind: "shiftRight" }
   | { kind: "start"; pattern: StartPattern }
-  | { kind: "random"; density: number; pitches: number };
+  | { kind: "random"; density: number; pitches: number }
+  /** Cell edits that lay out the rows again. */
+  | { kind: "edits"; edits: Edit[] };
 
 /** The starting patterns, in the order of their list. */
 export const START_PATTERNS: { value: StartPattern; label: string }[] = [

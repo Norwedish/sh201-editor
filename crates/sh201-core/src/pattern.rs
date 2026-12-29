@@ -244,8 +244,9 @@ impl Grid {
     /// 1 to End Step, each of their cells is On with a chance of `density`
     /// percent (10–100), at a velocity of 40–127, and an On followed by a
     /// Rest gets a Tie with a chance of one in ten. A row that takes part
-    /// keeps its Original Note, or gets one as a click would give it. The
-    /// other rows become Rest and OFF. End Step stays.
+    /// keeps its Original Note if that is above the rows' below it, and
+    /// otherwise gets the note of `first_note`. The other rows become Rest
+    /// and OFF. End Step stays.
     pub fn random(&self, density: u8, pitches: u8, rng: &mut Rng) -> Self {
         let density = u16::from(density.clamp(10, 100));
         let pitches = usize::from(pitches.clamp(1, ROWS as u8));
@@ -253,6 +254,14 @@ impl Grid {
         let mut grid = *self;
         for row in &mut grid.rows[pitches..] {
             *row = Row::BLANK;
+        }
+        let mut highest = None;
+        for row in &mut grid.rows[..pitches] {
+            if row.in_use() && highest.is_some_and(|highest| row.note <= highest) {
+                row.note = OFF;
+            } else if row.in_use() {
+                highest = Some(row.note);
+            }
         }
         for index in 0..pitches {
             if !grid.rows[index].in_use() {
@@ -507,6 +516,17 @@ mod tests {
             let notes: Vec<_> = random.rows[..5].iter().map(|row| row.note).collect();
             assert_eq!(notes, [48, 52, 55, 56, 57], "kept, then a semitone up");
         }
+    }
+
+    #[test]
+    fn a_random_pattern_gives_every_row_a_pitch_of_its_own() {
+        let mut grid = sample();
+        for (row, note) in grid.rows.iter_mut().zip([50, 50, 48, 60]) {
+            row.note = note;
+        }
+        let random = grid.random(100, 5, &mut Rng::new(1));
+        let notes: Vec<_> = random.rows[..5].iter().map(|row| row.note).collect();
+        assert_eq!(notes, [50, 51, 52, 60, 61]);
     }
 
     #[test]

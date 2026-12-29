@@ -1,13 +1,14 @@
 <script lang="ts">
   // The PATTERN window (V2, spec/SPEC-arp-seq-editor.md): the patch's
-  // arpeggio style as a grid of 16 notes × 32 steps. Each change goes to the
-  // temporary patch at once, as a knob's does. The panel shows the window
-  // and gives it its values.
-  import { onMount, tick } from "svelte";
+  // arpeggio style as a piano roll, one row per key and 32 steps. Each change
+  // goes to the temporary patch at once, as a knob's does. The panel shows
+  // the window and gives it its values.
+  import { onMount, tick, untrack } from "svelte";
   import { connectionStatus, newest, onStatus, type StatusUpdate } from "./connection";
   import type { Getter, Setter } from "./layout/types";
   import { onPatchUpdate } from "./params";
   import {
+    applied,
     cellName,
     click,
     dragged,
@@ -15,30 +16,31 @@
     gridOf,
     keyEdits,
     keyOfEdit,
-    kindOf,
     moved,
-    noteChoices,
-    noteName,
-    OFF,
     patternHistory,
     patternRedo,
     patternSet,
     patternTool,
     patternUndo,
+    PITCHES,
     randomTool,
+    rawAt,
+    rollOf,
     ROWS,
+    sendsAsBlocks,
     shiftClick,
     START_PATTERNS,
     startTool,
     STEPS,
     stepsText,
     velocity,
-    type Edit,
+    type Edits,
     type Place,
-    type Queued,
     type StartPattern,
+    type Task,
     type Tool,
   } from "./pattern";
+  import PatternRow from "./PatternRow.svelte";
   import { clearsHistory, NO_HISTORY, type HistoryView } from "./random";
   import Dialog from "./sections/Dialog.svelte";
 
@@ -60,18 +62,26 @@
     ready: boolean;
   } = $props();
 
-  /** Note 16 at the top, as in the Owner's Manual's picture. */
-  const ROWS_DOWN = Array.from({ length: ROWS }, (_, index) => ROWS - 1 - index);
+  /** The piano's keys, high notes at the top. */
+  const KEYS_DOWN = Array.from({ length: PITCHES }, (_, index) => PITCHES - 1 - index);
   const STEP_LIST = Array.from({ length: STEPS }, (_, index) => index);
   /** A drag starts once the pointer has moved this far. */
   const DRAG_START = 4;
+  /** The motif that plays the pattern's own pitches. */
+  const PHRASE = 11;
+  const MIDDLE_C = 60;
 
   let latest: StatusUpdate = $state.raw({ seq: 0, status: { state: "disconnected" } });
-  /** Only while the window is open, so that a knob dragged in the panel does not redraw 512 cells. */
-  const grid = $derived(open ? gridOf(get) : null);
+  /** Edits on their way to the synth, and those that wait for them. The window shows them already. */
+  let sending: Task | null = $state.raw(null);
+  let queue: Task[] = $state.raw([]);
+  /** Only while the window is open, so that a knob dragged in the panel does not redraw the piano roll. */
+  const known = $derived(open ? gridOf(get) : null);
+  const grid = $derived(known && applied(known, [...(sending?.edits ?? []), ...queue.flatMap((task) => task.edits)]));
+  const roll = $derived(grid ? rollOf(grid) : new Map<number, number[]>());
   let busy = $state(false);
   const usable = $derived(ready && grid !== null && !busy);
-  let focus: Place = $state({ row: 0, step: 0 });
+  let focus: Place = $state({ pitch: MIDDLE_C, step: 0 });
   let history: HistoryView = $state.raw(NO_HISTORY);
   let result = $state("");
   let start: StartPattern = $state("upAndDown");
@@ -82,39 +92,65 @@
 
   /** Each press, key or choice is a gesture; the edits of one gesture are one step for Undo. */
   let gesture = 0;
-  let queue: Queued[] = [];
   let draining: Promise<void> | null = null;
   let press: { place: Place; y: number; start: number; moved: boolean; id: number } | null = null;
 
-  /** Shows edits at once and sends them in turn; a value that changes again sends only its newest. */
-  function apply(edits: Edit[], id: number) {
+  /** Sends a task: a cell at a time, or whole rows in one step when a pitch comes or goes between others. */
+  async function send({ edits, gesture }: Task) {
+    if (sendsAsBlocks(edits)) {
+      history = await patternTool({ kind: "edits", edits });
+      show(edits.map((edit) => [keyOfEdit(edit), edit.value]));
+      return;
+    }
+    for (const edit of edits) {
+      history = await patternSet(edit, gesture);
+      show([[keyOfEdit(edit), edit.value]]);
+    }
+  }
+
+  /** Queues edits, which show at once, and sends them in turn. */
+  function apply(edits: Edits, id: number) {
+    if (edits === "full") {
+      result = `A pattern holds at most ${ROWS} different notes. Take one away first.`;
+      return;
+    }
     if (edits.length === 0) return;
-    show(edits.map((edit) => [keyOfEdit(edit), edit.value]));
-    for (const edit of edits) queue = enqueue(queue, { edit, gesture: id });
+    result = "";
+    queue = enqueue(queue, { edits, gesture: id });
     draining ??= (async () => {
       while (queue.length > 0) {
         const [next, ...rest] = queue;
+        sending = next;
         queue = rest;
         try {
-          history = await patternSet(next.edit, next.gesture);
-          result = "";
+          await send(next);
         } catch (reason) {
+          // What waits was worked out from this one, so it goes too.
+          queue = [];
           result = `That did not work: ${String(reason)}.`;
         }
+        sending = null;
       }
       draining = null;
     })();
   }
 
-  function down(event: PointerEvent, place: Place) {
-    if (!usable || !grid || event.button !== 0) return;
+  /** The cell an event is on, or null for a key of the piano or a gap. */
+  function placeOf(event: Event): Place | null {
+    const cell = (event.target as Element).closest<HTMLElement>("[data-pitch]");
+    return cell && { pitch: Number(cell.dataset.pitch), step: Number(cell.dataset.step) - 1 };
+  }
+
+  function down(event: PointerEvent) {
+    const place = placeOf(event);
+    if (!place || !usable || !grid || event.button !== 0) return;
     focus = place;
     const id = ++gesture;
     if (event.shiftKey) {
       apply(shiftClick(grid, place), id);
       return;
     }
-    press = { place, y: event.clientY, start: grid.rows[place.row].cells[place.step], moved: false, id };
+    press = { place, y: event.clientY, start: rawAt(grid, place), moved: false, id };
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   }
 
@@ -127,7 +163,7 @@
   }
 
   function up() {
-    if (press && !press.moved && grid) apply(click(grid, press.place), press.id);
+    if (press && !press.moved && usable && grid) apply(click(grid, press.place), press.id);
     press = null;
   }
 
@@ -138,7 +174,9 @@
       event.preventDefault();
       focus = next;
       await tick();
-      gridElement?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+      const cell = gridElement?.querySelector<HTMLElement>('[tabindex="0"]');
+      cell?.focus();
+      cell?.scrollIntoView({ block: "nearest" });
       return;
     }
     if (!usable) return;
@@ -148,8 +186,23 @@
     apply(edits, ++gesture);
   }
 
-  function chooseNote(row: number, value: number) {
-    apply([{ note: row + 1, index: 0, value }], ++gesture);
+  /** Scrolls to the pattern's notes, or to middle C without any, unless they are in sight as far as they fit. */
+  async function reveal() {
+    await tick();
+    const box = gridElement;
+    if (!box) return;
+    const pitches = roll.size > 0 ? [...roll.keys()] : [MIDDLE_C];
+    const [low, high] = [Math.min(...pitches), Math.max(...pitches)];
+    const row = (pitch: number) => box.querySelector<HTMLElement>(`[data-row="${pitch}"]`);
+    const height = row(low)?.offsetHeight ?? 0;
+    const top = (pitch: number) => row(pitch)?.offsetTop ?? 0;
+    // The step numbers cover the first row's height.
+    const inSight = (pitch: number) =>
+      top(pitch) >= box.scrollTop + height && top(pitch) + height <= box.scrollTop + box.clientHeight;
+    const fits = (high - low + 2) * height <= box.clientHeight;
+    if (fits ? pitches.every(inSight) : pitches.some(inSight)) return;
+    box.scrollTop = (top(high) + top(low)) / 2 - box.clientHeight / 2;
+    if (!inSight(focus.pitch)) focus = { pitch: low, step: 0 };
   }
 
   /** A tool, Undo or Redo: once the cell edits on their way are out, as one step; says if it failed. */
@@ -159,6 +212,7 @@
     try {
       while (draining) await draining;
       history = await step();
+      await reveal();
     } catch (reason) {
       result = `That did not work: ${String(reason)}.`;
       history = await patternHistory().catch(() => NO_HISTORY);
@@ -173,11 +227,14 @@
     if (Number.isInteger(value)) set("arpeggioCommon.end_step", Math.min(Math.max(value, 1), STEPS));
   }
 
-  /** How high an On cell's bar is: its velocity's share of 127. */
-  const level = (raw: number) => `${Math.round((raw / 127) * 100)}%`;
-
   $effect(() => {
-    if (open) patternHistory().then((view) => (history = view), () => (history = NO_HISTORY));
+    if (!open) return;
+    patternHistory().then((view) => (history = view), () => (history = NO_HISTORY));
+  });
+
+  // The piano roll appears: when the window opens, or the patch is read.
+  $effect(() => {
+    if (gridElement) untrack(reveal);
   });
 
   onMount(() => {
@@ -187,7 +244,10 @@
     });
     connectionStatus().then((update) => (latest = newest(latest, update)));
     const stopPatch = onPatchUpdate((update) => {
-      if (clearsHistory(update)) history = NO_HISTORY;
+      if (clearsHistory(update)) {
+        history = NO_HISTORY;
+        reveal();
+      }
     });
     return () => {
       stopStatus.then((stop) => stop());
@@ -203,10 +263,16 @@
     <p class="note">The pattern is not known until the patch has been read.</p>
   {/if}
   <p class="text">
-    Each change goes to the temporary patch at once. Click a cell to turn it on or off, drag up or down on a note to
-    change its velocity, and Shift-click after a note to hold it (Tie). With the keyboard: the arrows, Space, T, Page Up
-    and Down, and + and −. Steps after End Step are not played.
+    Each change goes to the temporary patch at once. Click next to a key of the piano to add or remove a note, drag up
+    or down on a note to change its velocity, and Shift-click after a note to hold it (Tie). With the keyboard: the
+    arrows, Space, T, Page Up and Down, and + and −. Steps after End Step are not played.
   </p>
+  {#if grid && get("arpeggioCommon.motif") !== PHRASE}
+    <p class="text" id="pattern-motif">
+      These pitches are played with the motif PHRASE, from the key you press. With the current motif the SH-201 plays the
+      keys you hold instead: the lowest row is the first key, the next row the second.
+    </p>
+  {/if}
 
   <div class="bar">
     <label class="end-step">
@@ -221,7 +287,8 @@
         onchange={(event) => setEndStep(event.currentTarget.valueAsNumber)}
       />
     </label>
-    <span class="untested">Tie and the Original Notes are not tested on the SH-201 yet.</span>
+    <span class="used-count" id="pattern-used">{roll.size} of {ROWS} notes used</span>
+    <span class="untested">Tie and the pitches are not tested on the SH-201 yet.</span>
   </div>
 
   <div class="bar tools" role="group" aria-label="Tools">
@@ -291,62 +358,35 @@
       class="grid"
       id="pattern-grid"
       role="grid"
-      aria-label="Arpeggio pattern, Note 16 at the top"
-      aria-rowcount={ROWS + 1}
+      aria-label="Arpeggio pattern, high notes at the top"
+      aria-rowcount={PITCHES + 1}
       aria-colcount={STEPS + 1}
       bind:this={gridElement}
       onkeydown={key}
+      onfocusin={(event) => (focus = placeOf(event) ?? focus)}
+      onpointerdown={down}
+      onpointermove={drag}
+      onpointerup={up}
+      onpointercancel={() => (press = null)}
     >
-      <div class="row heading" role="row">
-        <span class="head" role="columnheader">Note</span>
+      <div class="heading" role="row" aria-rowindex="1">
+        <span class="corner" role="columnheader">Key</span>
         {#each STEP_LIST as step (step)}
           <span class="step-number" class:beat={step % 4 === 0} class:unplayed={step >= grid.endStep} role="columnheader">
             {step + 1}
           </span>
         {/each}
       </div>
-      {#each ROWS_DOWN as row (row)}
-        {@const line = grid.rows[row]}
-        <div class="row" class:off={line.note === OFF} role="row">
-          <span class="head" role="rowheader">
-            <span class="number">{row + 1}</span>
-            <select
-              aria-label="Note {row + 1}, Original Note"
-              data-row={row + 1}
-              disabled={!usable}
-              value={line.note}
-              onchange={(event) => chooseNote(row, Number(event.currentTarget.value))}
-            >
-              {#each noteChoices(grid, row) as note (note)}
-                <option value={note}>{noteName(note)}</option>
-              {/each}
-            </select>
-          </span>
-          {#each STEP_LIST as step (step)}
-            {@const raw = line.cells[step]}
-            <span
-              class="cell {kindOf(raw)}"
-              class:beat={step % 4 === 0}
-              class:unplayed={step >= grid.endStep}
-              class:focused={focus.row === row && focus.step === step}
-              role="gridcell"
-              tabindex={focus.row === row && focus.step === step ? 0 : -1}
-              aria-label={cellName(grid, { row, step })}
-              data-note={row + 1}
-              data-step={step + 1}
-              onfocus={() => (focus = { row, step })}
-              onpointerdown={(event) => down(event, { row, step })}
-              onpointermove={drag}
-              onpointerup={up}
-              onpointercancel={() => (press = null)}
-            >
-              {#if kindOf(raw) === "on"}<span class="level" style:height={level(raw)}></span>{/if}
-            </span>
-          {/each}
-        </div>
+      {#each KEYS_DOWN as pitch (pitch)}
+        <PatternRow
+          {pitch}
+          cells={roll.get(pitch) ?? null}
+          endStep={grid.endStep}
+          focused={focus.pitch === pitch ? focus.step : -1}
+        />
       {/each}
     </div>
-    <output id="pattern-focused" class="text">{cellName(grid, focus)}</output>
+    <output id="pattern-focused" class="text">{cellName(focus, rawAt(grid, focus), grid.endStep)}</output>
   {/if}
   <div class="bar steps">
     <button type="button" id="pattern-undo" disabled={!ready || busy || history.undo === 0} onclick={() => run(patternUndo)}>
@@ -448,38 +488,37 @@
     width: 4em;
   }
 
-  .grid {
-    display: grid;
-    gap: 2px;
-    user-select: none;
-  }
-
-  .row {
-    display: grid;
-    grid-template-columns: 98px repeat(32, minmax(0, 1fr));
-    gap: 2px;
-    align-items: stretch;
-  }
-
-  .head {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font: 800 12px/1 var(--label);
-  }
-
-  .number {
-    width: 1.6em;
-    text-align: right;
+  .used-count {
+    font-size: 13px;
     font-variant-numeric: tabular-nums;
   }
 
-  .head select {
-    width: 66px;
-    height: 20px;
-    padding: 0 2px;
-    font-size: 11.5px;
-    line-height: 1;
+  .grid {
+    --pattern-columns: 64px repeat(32, minmax(0, 1fr));
+
+    position: relative;
+    overflow-y: scroll;
+    height: 400px;
+    border: 1px solid #3a3b3e;
+    scroll-padding-top: 20px;
+    user-select: none;
+  }
+
+  .heading {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    display: grid;
+    grid-template-columns: var(--pattern-columns);
+    gap: 2px;
+    align-items: center;
+    height: 18px;
+    background: #1d1e20;
+  }
+
+  .corner {
+    padding-left: 5px;
+    font: 800 12px/1 var(--label);
   }
 
   .step-number {
@@ -493,56 +532,7 @@
     color: #e6e6e6;
   }
 
-  .cell {
-    position: relative;
-    display: flex;
-    align-items: flex-end;
-    height: 18px;
-    border: 1px solid #3a3b3e;
-    border-radius: 2px;
-    background: #121314;
-    cursor: pointer;
-    touch-action: none;
-  }
-
-  .cell.beat {
-    border-left-color: #6a6b6e;
-  }
-
-  .off .cell {
-    background: #0b0b0c;
-  }
-
-  .cell.unplayed,
   .step-number.unplayed {
     opacity: 0.4;
-  }
-
-  .cell.focused {
-    outline: 2px solid #f5f5f5;
-    outline-offset: 0;
-  }
-
-  .cell:focus-visible {
-    outline: 2px solid #ffd34d;
-  }
-
-  .level {
-    width: 100%;
-    min-height: 3px;
-    border-radius: 1px;
-    background: var(--red);
-  }
-
-  .cell.tie::before {
-    position: absolute;
-    top: 35%;
-    right: 0;
-    left: -4px;
-    height: 30%;
-    border-radius: 0 2px 2px 0;
-    background: var(--red);
-    content: "";
-    opacity: 0.75;
   }
 </style>
