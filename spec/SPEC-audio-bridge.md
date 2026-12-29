@@ -17,7 +17,7 @@ Users: SH-201 owners on Windows 11 with the synth connected over USB. On Linux t
 
 - **Uses:** all of these: hearing the synth through the PC, recording in a DAW, recording in the editor, and PC sound through the synth.
 - **First release, 0.3.0:** both directions at once.
-- **DAW:** first through a virtual cable or mixer such as Voicemeeter. Whether an ASIO driver of our own is still worth building is decided after 0.3.0.
+- **DAW:** through a virtual cable or mixer such as Voicemeeter, and through an ASIO driver of our own. The driver is part of 0.3.0 too, and has its own spec: `spec/SPEC-daw-driver.md`.
 - **Latency:** as low as possible.
 - **PC sound to send:** a list of the PC's output devices, plus "everything except the editor".
 - **Starting:** off the first time. After that the editor remembers the choice, and starts the sound as soon as the synth is connected.
@@ -35,21 +35,21 @@ Users: SH-201 owners on Windows 11 with the synth connected over USB. On Linux t
 - **Exclusive access:** only one program at a time can open the SH-201, so MIDI and audio must share one connection.
 
 **Not known; the trial below answers these:**
-1. **HW-UNVERIFIED: short packets to the synth.** At 44.1 kHz a packet carries 44 or 45 samples (264 or 270 bytes), but WinUSB fills every packet of a transfer to 288 bytes, except the last. Transfers of one packet each should therefore work. Microsoft's documentation advises full packets, so this is not certain.
+1. **HW-UNVERIFIED: short packets to the synth.** At 44.1 kHz a packet carries 44 or 45 samples (264 or 270 bytes), but WinUSB fills every packet of a transfer to 288 bytes, except the last. Transfers of one packet each should therefore work. Drivers for the EDIROL SD-90 and the Behringer UM2 do it this way (`docs/asio-research.md`), so the risk is small, but Microsoft's documentation advises full packets.
 2. **HW-UNVERIFIED: a gap-free stream** from Windows at such short transfers, also while the PC is busy.
-3. **HW-UNVERIFIED: whether PC sound sent to the synth comes back** in the sound from the synth. If so, a recording contains it too, and the editor has to say so.
+3. **HW-UNVERIFIED: whether PC sound sent to the synth comes back** in the sound from the synth. The Owner's Manual (p. 55) says it does not, unless the patch uses EXT IN as an oscillator's wave. The editor then has to say that a recording contains it too.
 4. **HW-UNVERIFIED: MIDI next to audio** on one connection: knobs, patch reads and backups keep working while sound streams.
 
 ## The trial comes first
 
 Before anything of the editor is built, a small program on the owner's PC answers the four questions, in this order:
 1. **Receive** for ten minutes and save a WAV file; count the packets that are missing or late.
-2. **Send** a quiet test tone, −20 dBFS, for ten minutes. This plays through the synth, so it runs only with the owner's approval at that moment, with the volume turned down first.
+2. **Send** a quiet test tone, −20 dBFS, for ten minutes. This plays through the synth, so it runs only with the owner's approval at that moment, with the volume turned down first. It is repeated with less waiting to be sent, to find the smallest margin without dropouts; the driver needs that number too.
 3. **Both at once,** with MIDI reads in between.
 
 **If sending does not work** in short packets, synth → PC and recording go on, and the owner decides what 0.3.0 becomes. This spec is then revised before the plan continues.
 
-The trial also decides how MIDI and audio share the connection, which needs the owner's approval, because it touches V1's transport:
+The trial also decides how MIDI and audio share the connection, which needs the owner's approval, because it touches V1's transport. The driver for DAWs uses the same part, without the editor:
 - **A WinUSB layer of our own** for the SH-201 on Windows, for MIDI and audio, in place of `nusb`.
 - **`nusb` with isochronous transfers,** once released. An API for them was proposed in December 2026 (its pull request #263), without a date.
 - **A copy of `nusb`** in the repository with the few functions added.
@@ -162,7 +162,6 @@ As before, plus:
 
 ## Out of scope (deferred)
 
-- **An ASIO driver of our own** (`usb-audio` in the capability map), with a service that lets the editor and a DAW share the synth: decided after 0.3.0. The ASIO SDK can now be used under GPLv3 or Steinberg's own licence, so the component would have a licence of its own.
 - **The SH-201 as a sound card for all programs:** needs a kernel driver, which the project rules out. A virtual cable does it.
 - **Recording PC sound,** or synth and PC together.
 - **Patch names in the recordings' names,** cutting or editing recordings, and MP3 or FLAC.
@@ -171,7 +170,9 @@ As before, plus:
 ## Changes to the capability map (proposed)
 
 - `audio-bridge` gains recording the synth to WAV, and depends on `editor-app` too.
-- `usb-audio` moves from "V3" to "after 0.3.0, to be decided". Its name is close to the new crate `crates/usb-audio`, so the module becomes `asio-driver`.
+- `usb-audio` becomes `daw-driver`: its name is too close to the new crate `crates/usb-audio`, and "ASIO" may not be in a product's name. It loses the shared device service, because either the editor or the DAW has the synth.
+- `midi-bridge` is new: MIDI between the synth and a DAW, in the editor and in the driver.
+- The V3 build order becomes audio-bridge -> midi-bridge -> daw-driver, all in 0.3.0.
 
 ## Open questions
 
