@@ -1291,6 +1291,17 @@ What the trial taught:
 ### Task 46: The converter that follows two clocks
 **Description:** `crates/audio-bridge` (new): the buffer between two clocks, the converter that follows their difference, and the buffer that grows after a dropout. `rubato` and a small converter of our own are compared first, for noise, latency and time.
 
+Compared on 2026-12-31, from 44.1 to 48 kHz at 100 ppm off, in blocks of 44 frames, on the owner's PC in WSL. Level and noise are in dB against the sine:
+
+| Converter | Noise, 1 to 15 kHz | Level at 18 kHz | Level at 20 kHz | Delay | Time per second of sound |
+|---|---|---|---|---|---|
+| `rubato` 5.2, 64 points, cubic | -139 | -10.9 | -44.8 | 0.7 ms | 2.1 ms |
+| `rubato` 5.2, 128 points, cubic | -137 | 0.0 | -10.3 | 1.4 ms | 2.4 ms |
+| Our own, 64 points, linear | -105 | 0.0 | 0.0 | 0.75 ms | 2.5 ms |
+| Our own, 128 points, linear | -111 | 0.0 | 0.0 | 1.5 ms | 4.3 ms |
+
+`rubato` chose its own cutoff here, which can be set higher. Without its FFT part it brings seven packages, itself included, all under MIT, Apache-2.0 or 0BSD.
+
 **Acceptance criteria:**
 - [ ] The simulated clocks of the spec: up to 200 ppm off for a simulated hour, without an empty or overfull buffer, and a sine that stays within the noise limit set here.
 
