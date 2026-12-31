@@ -504,3 +504,13 @@ Both ways at once, with 2 ms waiting to be sent, and reading the temporary patch
 - **To the synth:** 600,007 packets, and the stream never ran dry. **One packet was reported as failed.** Its cause and its moment were not recorded. It would be a gap of at most 1 ms.
 - **MIDI:** 120 of 120 readings the same.
 - **The margin:** 2 ms holds, with one failed packet in ten minutes. Whether a larger margin prevents that is not known, because the longer run was done with 2 ms only.
+
+### MIDI over the WinUSB layer of our own (Task 44)
+
+MIDI now goes over the same open SH-201 as the sound, without `nusb`. Tested with `usb_check` on Windows; "with sound" means that the synth's sound was received and as much silence was sent meanwhile:
+
+- **Opening** takes 30 ms, the discard of old MIDI included.
+- **Backup:** 32 of 32 patches complete in 17.1 s, and the same with and without sound.
+- **Restore:** the same 32 patches written back twice, once with sound, in 38.5 s each. Read back afterwards, 32 of 32 were identical both times.
+- **Sound meanwhile:** 72,729 packets over three runs, none bad, and the stream to the synth never ran dry.
+- **HW-UNVERIFIED:** unplugging the synth while this layer is in use.
