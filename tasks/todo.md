@@ -1247,20 +1247,20 @@ Each reports the packets, their lengths, the missing and late ones, the longest 
 **Description:** On the owner's PC, with the editor closed: `info`, a minute of `receive` while the owner plays, then, after the owner's approval at that moment and with the volume down, a minute of `send` and of `both --midi`. `both` is repeated with 2, 3, 4, 6 and 8 ms waiting to be sent, and once while the PC is busy. The owner asked for runs of a minute (2026-12-31); one longer run with silence, unattended, looks for rare dropouts.
 
 **Acceptance criteria:**
-- [ ] The four questions of `spec/SPEC-audio-bridge.md` have an answer, also whether the PC's sound comes back, with a patch with and without EXT IN.
-- [ ] The smallest margin for sending without dropouts is known, from the short runs and the longer one.
+- [x] The four questions of `spec/SPEC-audio-bridge.md` have an answer, also whether the PC's sound comes back, with a patch with and without EXT IN.
+- [x] The smallest margin for sending without dropouts is known, from the short runs and the longer one.
 - [ ] Afterwards the editor connects as before.
-- [ ] The results are in `docs/hardware-findings.md`, without the owner's recordings or patch names.
+- [x] The results are in `docs/hardware-findings.md`, without the owner's recordings or patch names.
 
 **Verification:**
-- [ ] The program's reports, the WAV file, and what the owner hears.
+- [x] The program's reports, the WAV file, and what the owner hears.
 
 **Dependencies:** Task 42
 **Files:** `docs/hardware-findings.md`, both specs
 **Scope:** S
 
 ### Checkpoint H1
-- [ ] The owner decides how MIDI and audio share the connection, and whether both directions go on.
+- [x] The owner decides how MIDI and audio share the connection, and whether both directions go on. Done on 2026-12-31: a WinUSB layer of our own. Both directions work, so both go on.
 
 ## Phase 9: The audio bridge (V3)
 

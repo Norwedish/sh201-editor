@@ -228,11 +228,11 @@ The editor carries the SH-201's sound to the PC and back, and records it. A DAW 
 ### Task list (details in `tasks/todo.md`)
 
 #### Phase 8: The trial
-- [ ] Task 42: The trial program: the sound over WinUSB
+- [x] Task 42: The trial program: the sound over WinUSB
 - [ ] Task 43: The trial on the SH-201, with the owner
 
 #### Checkpoint H1
-- [ ] The four questions of the spec are answered. The owner decides how MIDI and audio share the connection, and whether both directions go on.
+- [x] The four questions of the spec are answered. The owner decides how MIDI and audio share the connection, and whether both directions go on.
 
 #### Phase 9: The audio bridge
 - [ ] Task 44: One connection for MIDI and audio
@@ -313,5 +313,5 @@ The owner's Debian WSL distro is never used. All WSL 2 distros share one kernel 
 
 - Code signing for the user-mode installer: decided on 2026-12-19 (`docs/design/code-signing.md`). The releases stay unsigned, with checksums and build attestations. SignPath Foundation stays the first option if users ask for signing.
 - Frontend framework: decided in Task 18.
-- USB crate: decided in Task 15. The owner chose `nusb` on 2026-12-14. Isochronous transfers for V3 are decided at Checkpoint H1.
+- USB crate: decided in Task 15. The owner chose `nusb` on 2026-12-14. For V3 a WinUSB layer of our own takes its place (the owner's choice, 2026-12-31).
 - WinUSB installation method: decided in Task 14 and approved by the owner on 2026-12-13. Windows' own WinUSB driver is selected by a small helper (`docs/design/winusb-setup.md`).

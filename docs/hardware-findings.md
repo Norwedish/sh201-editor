@@ -486,7 +486,7 @@ Six runs of a minute with the tone, sending as many frames as arrived, and readi
 - **Silence** from the synth is at about -80 dBFS.
 - **Reading a patch** takes 0.53 s during sound, as it does without.
 - **MIDI on a busy PC:** the trial reads one MIDI packet at a time. On a thread of normal priority it then lost packets, and in two more runs without sending only 4 of 24 readings were the same. With the "Pro Audio" priority, 24 of 24 were. So whatever reads MIDI next to the sound needs that priority, or several reads waiting, as V1's transport has. That transport has not been tried on a busy PC.
-- **"Busy":** once, selecting alternate setting 1 of interface 0 failed with Windows error 170 while another thread was starting to read MIDI. The trial now asks again for up to half a second. In the runs after that it was not needed, so asking again has not been seen to help yet.
+- **"Busy":** once, selecting alternate setting 1 of interface 0 failed with Windows error 170 while another thread was starting to read MIDI. The trial now asks again for up to half a second. It helped in the longer run below: the second try worked, after 4 ms.
 
 ### With EXT IN as an oscillator's wave
 
@@ -495,3 +495,12 @@ A run of a minute with the tone, 4 ms waiting, OSC 1 on EXT IN, and the owner ho
 - **The PC's sound comes back,** as the Owner's Manual says: 440 Hz at -32 dBFS in the synth's sound, against -129 dBFS without EXT IN. So a recording then holds the PC's sound too, and a DAW that plays its own input back would make a loop.
 - **No gaps:** no bad packets either way, and the stream to the synth never ran dry.
 - **MIDI:** 12 complete readings, one of them different from the first. The owner had moved a control near the end, which explains it.
+
+### Step 4: ten minutes with silence
+
+Both ways at once, with 2 ms waiting to be sent, and reading the temporary patch every 5 seconds:
+
+- **From the synth:** 600,005 packets, none bad or read late; the longest wait was 1.7 ms.
+- **To the synth:** 600,007 packets, and the stream never ran dry. **One packet was reported as failed.** Its cause and its moment were not recorded. It would be a gap of at most 1 ms.
+- **MIDI:** 120 of 120 readings the same.
+- **The margin:** 2 ms holds, with one failed packet in ten minutes. Whether a larger margin prevents that is not known, because the longer run was done with 2 ms only.
