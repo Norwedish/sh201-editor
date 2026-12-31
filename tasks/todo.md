@@ -1312,8 +1312,8 @@ Compared on 2026-12-31, from 44.1 to 48 kHz at 100 ppm off, in blocks of 44 fram
 **Description:** The list of devices, Windows' default device and its changes, the shortest period, and the sound from the synth to the device.
 
 **Acceptance criteria:**
-- [ ] With simulated devices: choosing, a missing device, a new default device, and a device that goes away.
-- [ ] On the owner's PC: the synth is heard, and the latency is measured.
+- [x] With simulated devices: choosing, a missing device, a new default device, and a device that goes away.
+- [x] On the owner's PC: the synth is heard, and the latency is measured: 10.6 ms up to and including the device's buffer.
 
 **Dependencies:** Task 46, the owner's choice of the library
 **Scope:** M

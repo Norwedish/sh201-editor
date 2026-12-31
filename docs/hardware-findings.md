@@ -521,3 +521,12 @@ Tested with `usb_check --sound`, which receives the synth's sound and sends sile
 
 - **While reading the 32 patches** (17 s): every packet good both ways, none lost, never ran dry, and 32 of 32 patches identical.
 - **Unplugging:** the first transfers that fail end with Windows error 31, not with one of the codes for a device that is gone. So after a failed MIDI transfer the editor looks whether Windows still lists the SH-201. In the second try, MIDI reported Disconnected, and the sound ended by itself with the same reason, after 3 bad packets from the synth and 8 to it.
+
+### The synth through the PC (Task 47)
+
+A minute with `listen play`, to Windows' default device, a virtual mixer, while the owner played:
+
+- **Nothing went wrong:** 60,000 packets from the synth, none bad, no dropout, and never too much waiting.
+- **Latency: 10.6 ms** from the USB port up to and including the sound device's buffer, with 3 ms spare. It is calculated from what waited in the buffers. What the virtual mixer and the sound card add after that is not in it.
+- **The owner heard** a clean sound, and felt no delay between key and sound.
+- **HW-UNVERIFIED:** the latency on a real sound card, without a virtual mixer.

@@ -122,7 +122,7 @@ The synth's own sound must not go back to the synth:
 ## Dependencies and unsafe code
 
 Each needs the owner's approval, in the plan, after its licence and upkeep are checked:
-- **WASAPI:** the `wasapi` or `cpal` crate. For "everything except the editor", neither offers what is needed in what was read on 2026-12-29, so that part may call Windows through the `windows` crate, which the build already contains.
+- **WASAPI:** the `wasapi` crate, 0.29. The owner chose it on 2026-12-31 over `cpal`: it offers the shortest periods and "everything except the editor", so neither needs unsafe code of our own.
 - **Converting sample rates:** `rubato` 5.2, without its FFT part. The owner chose it on 2026-12-31, after the comparison in Task 46.
 - **Unsafe code:** WinUSB's isochronous functions, and perhaps process loopback, need it. The rule stays: one `sys` module per crate that needs it, one operation per unsafe block, with the reason why it is sound. Until now only `crates/win-pnp` had one.
 
