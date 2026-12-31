@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 sh201-core = { path = "../sh201-core" }
+usb-audio = { path = "../usb-audio" }
 
 [lints]
 workspace = true

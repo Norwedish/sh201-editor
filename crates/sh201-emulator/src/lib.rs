@@ -9,8 +9,12 @@
 //! - a DT1 is stored, whether it covers a whole block or one parameter;
 //! - CC 2 and CC 4 set the audio filter of EXT IN, which has no address.
 //!
+//! [`sound`] is its sound over USB: a test tone.
+//!
 //! No SH-201 block is larger than 256 bytes, so every block fits in one DT1
 //! and the packet split of the MIDI Implementation never applies.
+
+pub mod sound;
 
 use std::time::Duration;
 

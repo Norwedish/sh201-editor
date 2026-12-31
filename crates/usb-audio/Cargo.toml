@@ -25,6 +25,7 @@ windows-sys = { version = "0.61.2", features = [
 # For the trial's `--midi`: V1's transport over the trial's own connection.
 midi-transport = { path = "../midi-transport" }
 sh201-core = { path = "../sh201-core" }
+sh201-emulator = { path = "../sh201-emulator" }
 usb-transport = { path = "../usb-transport" }
 
 [[example]]

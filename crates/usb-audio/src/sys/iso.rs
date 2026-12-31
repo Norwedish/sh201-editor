@@ -19,6 +19,7 @@ use super::succeeded;
 use super::transfers::{Ended, Transfers};
 use crate::error::AudioError;
 use crate::format::{FRAME_BYTES, MAX_PACKET, packet_range};
+use crate::stream::Received;
 
 const OUT_INTERFACE: u8 = 0;
 const OUT_ENDPOINT: u8 = 0x01;
@@ -73,19 +74,6 @@ impl Drop for Packets {
         // uses it any more, and it is unregistered only here.
         unsafe { WinUsb_UnregisterIsochBuffer(self.registered) };
     }
-}
-
-/// What came with one packet from the synth.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Received {
-    /// Whether the packet arrived well. If not, nothing was added.
-    pub good: bool,
-    /// How many later packets were already waiting: how many milliseconds
-    /// late this one is read.
-    pub waiting: usize,
-    /// Whether the stream had run dry and was started again, so packets were
-    /// lost.
-    pub restarted: bool,
 }
 
 /// The sound from the synth. Interface 1 must be on alternate setting 1.

@@ -1249,7 +1249,7 @@ Each reports the packets, their lengths, the missing and late ones, the longest 
 **Acceptance criteria:**
 - [x] The four questions of `spec/SPEC-audio-bridge.md` have an answer, also whether the PC's sound comes back, with a patch with and without EXT IN.
 - [x] The smallest margin for sending without dropouts is known, from the short runs and the longer one.
-- [ ] Afterwards the editor connects as before.
+- [x] Afterwards the editor connects as before.
 - [x] The results are in `docs/hardware-findings.md`, without the owner's recordings or patch names.
 
 **Verification:**
@@ -1283,7 +1283,7 @@ What the trial taught:
 **Description:** The trial's streams become a part the editor and the driver can use: start, stop, counters, and carrying on after a dropout. The emulator gives a test tone with a clock that can run fast or slow.
 
 **Acceptance criteria:**
-- [ ] With a simulated device: missing packets become silence of the same length, a late thread is caught up, and unplugging ends the stream with an error.
+- [x] With a simulated device: missing packets become silence of the same length, a late thread is caught up, and unplugging ends the stream with an error.
 
 **Dependencies:** Task 44
 **Scope:** M

@@ -14,6 +14,8 @@ pub enum AudioError {
     Busy,
     /// The SH-201 is gone, for example because it was unplugged.
     Disconnected,
+    /// The synth sends no sound any more, though it is not gone.
+    Stalled,
     /// The packet is empty, too long, or not a whole number of frames.
     BadPacket(usize),
     /// A Windows call failed, with its error code.
@@ -37,6 +39,7 @@ impl fmt::Display for AudioError {
             Self::NotFound => write!(f, "no SH-201 with the WinUSB driver is plugged in"),
             Self::Busy => write!(f, "another program has the SH-201 open"),
             Self::Disconnected => write!(f, "the SH-201 is gone"),
+            Self::Stalled => write!(f, "no sound arrives from the SH-201 any more"),
             Self::BadPacket(bytes) => write!(f, "{bytes} bytes do not make a packet"),
             Self::Windows { call, code } => write!(f, "{call} failed with Windows error {code}"),
         }

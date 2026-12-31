@@ -2723,6 +2723,7 @@ name = "sh201-emulator"
 version = "0.2.0"
 dependencies = [
  "sh201-core",
+ "usb-audio",
 ]
 
 [[package]]
@@ -3571,6 +3572,7 @@ version = "0.2.0"
 dependencies = [
  "midi-transport",
  "sh201-core",
+ "sh201-emulator",
  "usb-transport",
  "windows-sys 0.61.2",
 ]
