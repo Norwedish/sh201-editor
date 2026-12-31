@@ -22,8 +22,10 @@ sh201-emulator = { path = "../crates/sh201-emulator" }
 tauri = { version = "2.13.1", features = [] }
 tauri-plugin-dialog = "2.9"
 usb-setup = { path = "../crates/usb-setup" }
-usb-transport = { path = "../crates/usb-transport" }
 win-pnp = { path = "../crates/win-pnp" }
+
+[target.'cfg(windows)'.dependencies]
+usb-transport = { path = "../crates/usb-transport" }
 
 [lints]
 workspace = true

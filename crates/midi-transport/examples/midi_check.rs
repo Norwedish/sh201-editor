@@ -5,7 +5,7 @@
 //!
 //! ```text
 //! midi_check ports
-//! midi_check backup      [--port NAME] [--compare DIR]
+//! midi_check backup      [--port NAME] [--compare DIR] [--to NEW-DIR]
 //! midi_check monitor     [--port NAME] [--seconds N]
 //! midi_check check-files --from DIR
 //! midi_check restore     --from DIR [--port NAME] [--gap-ms N]
@@ -47,7 +47,7 @@ use sh201_core::patch::Patch;
 use sh201_core::sysex::{DataRequest, DataSet, DeviceId, Message, parse};
 
 const USAGE: &str = "usage: midi_check ports | backup | monitor | check-files | restore | \
-                     temporary | burst [--port NAME] [--compare DIR] [--seconds N] [--from DIR] \
+                     temporary | burst [--port NAME] [--compare DIR] [--to DIR] [--seconds N] [--from DIR] \
                      [--gap-ms N] [--gaps-ms LIST]";
 const UPPER: PatchBlock = PatchBlock::Tone(Tone::Upper);
 /// The five knobs of the editor's live-editing slice (Task 20).
@@ -74,6 +74,7 @@ fn run() -> CheckResult {
     let command = args.next().ok_or(USAGE)?;
     let mut port = "SH-201".to_string();
     let mut compare = None;
+    let mut to = None;
     let mut seconds = 60;
     let mut from = None;
     let mut gap = RESTORE_GAP;
@@ -83,6 +84,7 @@ fn run() -> CheckResult {
         match flag.as_str() {
             "--port" => port = value,
             "--compare" => compare = Some(PathBuf::from(value)),
+            "--to" => to = Some(PathBuf::from(value)),
             "--seconds" => seconds = value.parse()?,
             "--from" => from = Some(PathBuf::from(value)),
             "--gap-ms" => gap = Duration::from_millis(value.parse()?),
@@ -94,7 +96,7 @@ fn run() -> CheckResult {
     }
     match command.as_str() {
         "ports" => ports(),
-        "backup" => backup(&mut open(&port)?, compare),
+        "backup" => backup(&mut open(&port)?, compare, to),
         "monitor" => monitor(&mut open(&port)?, seconds),
         "check-files" => check_files(&from.ok_or("check-files needs --from DIR")?),
         "restore" => {

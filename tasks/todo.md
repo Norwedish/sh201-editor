@@ -1272,7 +1272,7 @@ What the trial taught:
 - Selecting an alternate setting can fail with "busy" (Windows error 170) while MIDI is in use, so it is asked again.
 
 **Acceptance criteria:**
-- [ ] V1's transport tests pass unchanged.
+- [x] V1's transport tests pass unchanged.
 - [ ] On the synth, a backup and a restore give identical data, with and without sound.
 
 **Dependencies:** Checkpoint H1

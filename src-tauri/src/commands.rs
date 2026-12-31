@@ -20,6 +20,7 @@ use sh201_core::patch::Patch;
 use sh201_core::pattern::Grid;
 use sh201_core::random::{self, Rng};
 use tauri::{AppHandle, Emitter, Manager, State};
+#[cfg(windows)]
 use usb_transport::UsbMidiTransport;
 use win_pnp::{DeviceNode, Driver};
 
@@ -1339,18 +1340,31 @@ impl Connection {
 
     fn open(&self, target: &Target) -> Result<Box<dyn MidiTransport + Send>, SessionError> {
         Ok(match target {
-            Target::Usb => Box::new(UsbMidiTransport::open().map_err(|error| match error {
-                TransportError::PortNotFound(_) => usb_not_found(),
-                error => SessionError::Transport(error),
-            })?),
+            Target::Usb => open_usb()?,
             Target::Midi(port) => Box::new(MidirTransport::open(port, port)?),
             Target::Emulator => Box::new(self.emulator.connect()),
         })
     }
 }
 
-/// Why nusb found no SH-201. nusb lists only an SH-201 that runs WinUSB,
-/// but Windows' PnP API also shows one without a driver or with another one.
+/// The SH-201 over WinUSB.
+#[cfg(windows)]
+fn open_usb() -> Result<Box<dyn MidiTransport + Send>, SessionError> {
+    match UsbMidiTransport::open() {
+        Ok(transport) => Ok(Box::new(transport)),
+        Err(TransportError::PortNotFound(_)) => Err(usb_not_found()),
+        Err(error) => Err(SessionError::Transport(error)),
+    }
+}
+
+/// Elsewhere the SH-201 is a MIDI port of the system.
+#[cfg(not(windows))]
+fn open_usb() -> Result<Box<dyn MidiTransport + Send>, SessionError> {
+    Err(usb_not_found())
+}
+
+/// Why no SH-201 was found. Only one that runs WinUSB can be opened, but
+/// Windows' PnP API also shows one without a driver or with another one.
 #[cfg(windows)]
 fn usb_not_found() -> SessionError {
     win_pnp::present_sh201_nodes().map_or(SessionError::UsbNotFound, |nodes| diagnose(&nodes))

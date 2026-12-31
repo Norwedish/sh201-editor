@@ -15,7 +15,7 @@ use sh201_core::map::{PATCH_SPAN, PatchSlot};
 use sh201_core::sysex::{DataRequest, DeviceId, Message, parse};
 use usb_audio::format::{FRAME_BYTES, Pace, SAMPLE_BYTES, SAMPLE_RATE};
 use usb_audio::{AudioError, Device, IsoIn, IsoOut, ProAudio, stop_on_ctrl_c, stop_requested};
-use usb_transport::{UsbError, UsbMidiPipe, UsbMidiTransport};
+use usb_transport::UsbMidiTransport;
 
 use crate::TrialResult;
 use crate::options::{Command, Options};
@@ -33,11 +33,6 @@ const REPORT_EVERY: Duration = Duration::from_secs(10);
 const PATCH_EVERY: Duration = Duration::from_secs(5);
 /// A patch has been read when nothing new arrives for this long.
 const PATCH_IDLE: Duration = Duration::from_millis(500);
-/// ERROR_BUSY: WinUSB gives it now and then for a new alternate setting while
-/// another thread uses the MIDI endpoints (seen on 2026-12-31).
-const BUSY: u32 = 170;
-/// How often a busy WinUSB is asked again, a millisecond apart.
-const BUSY_TRIES: u32 = 500;
 /// The blocks of a patch, each answered with one message.
 const PATCH_BLOCKS: usize = 22;
 
@@ -69,33 +64,13 @@ fn info(device: &Device) -> TrialResult {
     Ok(())
 }
 
-/// Selects an alternate setting, and asks again while WinUSB is busy.
-fn select(device: &Device, interface: u8, setting: u8) -> Result<(), AudioError> {
-    let asked = Instant::now();
-    for tries in 1.. {
-        match device.set_alternate(interface, setting) {
-            Err(AudioError::Windows { code: BUSY, .. }) if tries < BUSY_TRIES => {
-                thread::sleep(Duration::from_millis(1));
-            }
-            result => {
-                if tries > 1 {
-                    let waited = millis(asked.elapsed());
-                    println!("interface {interface} to {setting}: {tries} tries, {waited:.0} ms");
-                }
-                return result;
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Sets the sound's interfaces back to silence, however the trial ends.
 struct Quiet(Arc<Device>);
 
 impl Drop for Quiet {
     fn drop(&mut self) {
         for interface in [TO_SYNTH, FROM_SYNTH] {
-            match select(&self.0, interface, 0) {
+            match self.0.set_alternate(interface, 0) {
                 Ok(()) | Err(AudioError::Disconnected) => {}
                 Err(error) => eprintln!("interface {interface} was not set back: {error}"),
             }
@@ -110,10 +85,10 @@ fn stream(device: &Arc<Device>, options: &Options) -> TrialResult {
     let _quiet = Quiet(Arc::clone(device));
     // One after the other: both at once can fail with "busy".
     if sends {
-        select(device, TO_SYNTH, 1)?;
+        device.set_alternate(TO_SYNTH, 1)?;
     }
     if receives {
-        select(device, FROM_SYNTH, 1)?;
+        device.set_alternate(FROM_SYNTH, 1)?;
     }
     let (recorder, writer) = match &options.wav {
         Some(path) if receives => {
@@ -339,6 +314,9 @@ impl Output {
             self.stream.failed(),
             self.ran_dry
         );
+        if let Some(error) = self.stream.last_failure() {
+            println!("  the last bad one: {error}");
+        }
         if self.fewest != usize::MAX {
             println!("  fewest packets waiting: {}", self.fewest);
         }
@@ -375,34 +353,10 @@ fn start_helpers(
     helpers
 }
 
-struct MidiPipe(Arc<Device>);
-
-impl UsbMidiPipe for MidiPipe {
-    fn write(&mut self, data: &[u8]) -> Result<(), UsbError> {
-        self.0.write_midi(data).map_err(usb_error)
-    }
-
-    fn read(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, UsbError> {
-        let mut buffer = [0; 32];
-        let read = self.0.read_midi(&mut buffer, timeout).map_err(usb_error)?;
-        Ok(read.map(|bytes| buffer[..bytes].to_vec()))
-    }
-}
-
-fn usb_error(error: AudioError) -> UsbError {
-    match error {
-        AudioError::Disconnected => UsbError::Disconnected,
-        error => UsbError::Other(error.to_string()),
-    }
-}
-
 /// Reads the temporary patch again and again, and compares each reading with
 /// the first. It prints no patch data.
 fn read_patches(device: Arc<Device>, over: &AtomicBool) -> TrialResult {
-    // This reads one packet at a time, unlike V1's transport, which keeps eight
-    // reads waiting. At normal priority a busy PC then loses packets.
-    let _priority = ProAudio::start()?;
-    let mut transport = UsbMidiTransport::new(MidiPipe(device))?;
+    let mut transport = UsbMidiTransport::over(device)?;
     let request =
         DataRequest::new(DeviceId::DEFAULT, PatchSlot::Temporary.base(), PATCH_SPAN)?.to_bytes();
     let mut first: Option<Vec<Vec<u8>>> = None;

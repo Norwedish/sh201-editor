@@ -6,6 +6,8 @@
 //! - [`format`]: the sizes, the samples, and how many frames a packet holds.
 //! - [`Device`], [`IsoIn`] and [`IsoOut`] (Windows): the open SH-201 and its
 //!   two streams, with one transfer per packet.
+//! - [`MidiIn`] (Windows): MIDI from the same open device, for
+//!   `usb-transport`, because the SH-201 can be open only once.
 //!
 //! Unsafe code is only in the `sys` module, because WinUSB has no safe
 //! binding for isochronous transfers (the owner's decision of 2026-12-29).
@@ -22,5 +24,7 @@ pub use error::AudioError;
 pub use sys::device::{Device, PipeInfo};
 #[cfg(windows)]
 pub use sys::iso::{IsoIn, IsoOut, Received};
+#[cfg(windows)]
+pub use sys::midi::MidiIn;
 #[cfg(windows)]
 pub use sys::thread::{ProAudio, stop_on_ctrl_c, stop_requested};

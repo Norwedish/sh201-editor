@@ -3,6 +3,7 @@
 
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr;
+use std::thread;
 use std::time::Duration;
 
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
@@ -12,11 +13,10 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
 use windows_sys::Win32::Devices::Usb::{
     GUID_DEVINTERFACE_USB_DEVICE, PIPE_TRANSFER_TIMEOUT, WINUSB_INTERFACE_HANDLE,
     WINUSB_PIPE_INFORMATION_EX, WinUsb_Free, WinUsb_GetAssociatedInterface, WinUsb_Initialize,
-    WinUsb_QueryPipeEx, WinUsb_ReadPipe, WinUsb_SetCurrentAlternateSetting, WinUsb_SetPipePolicy,
-    WinUsb_WritePipe,
+    WinUsb_QueryPipeEx, WinUsb_SetCurrentAlternateSetting, WinUsb_SetPipePolicy, WinUsb_WritePipe,
 };
 use windows_sys::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_NO_MORE_ITEMS, ERROR_SEM_TIMEOUT, GENERIC_READ, GENERIC_WRITE,
+    ERROR_ACCESS_DENIED, ERROR_BUSY, ERROR_NO_MORE_ITEMS, GENERIC_READ, GENERIC_WRITE,
     INVALID_HANDLE_VALUE,
 };
 use windows_sys::Win32::Storage::FileSystem::{
@@ -32,9 +32,15 @@ const SH201_IN_PATH: &str = "vid_0582&pid_00ad";
 /// size and reading it.
 const LIST_ATTEMPTS: usize = 3;
 const INTERFACES: usize = 3;
-const MIDI_INTERFACE: u8 = 2;
+pub(super) const MIDI_INTERFACE: u8 = 2;
 const MIDI_OUT: u8 = 0x03;
-const MIDI_IN: u8 = 0x84;
+pub(super) const MIDI_IN: u8 = 0x84;
+/// How long a MIDI write may take, in milliseconds.
+const WRITE_TIMEOUT: u32 = 1000;
+/// How often a busy WinUSB is asked again for an alternate setting, a
+/// millisecond apart. It is busy now and then while another thread uses the
+/// MIDI endpoints; in the audio trial the second try worked, after 4 ms.
+const BUSY_TRIES: u32 = 500;
 
 /// What WinUSB tells about one endpoint of an alternate setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +94,18 @@ impl Device {
             let opened = unsafe { WinUsb_GetAssociatedInterface(first, index, interface) };
             succeeded(opened, "WinUsb_GetAssociatedInterface")?;
         }
+        // SAFETY: the handle is open as long as `device` is, and the value is
+        // a u32, as this policy asks, which outlives the call.
+        let set = unsafe {
+            WinUsb_SetPipePolicy(
+                device.interface(MIDI_INTERFACE),
+                MIDI_OUT,
+                PIPE_TRANSFER_TIMEOUT,
+                size_of::<u32>() as u32,
+                ptr::from_ref(&WRITE_TIMEOUT).cast(),
+            )
+        };
+        succeeded(set, "WinUsb_SetPipePolicy")?;
         Ok(device)
     }
 
@@ -98,9 +116,19 @@ impl Device {
     /// Selects an alternate setting. Setting 1 starts the sound of
     /// interfaces 0 and 1, and 0 stops it.
     pub fn set_alternate(&self, interface: u8, setting: u8) -> Result<(), AudioError> {
-        // SAFETY: the handle is open as long as `self` is.
-        let set = unsafe { WinUsb_SetCurrentAlternateSetting(self.interface(interface), setting) };
-        succeeded(set, "WinUsb_SetCurrentAlternateSetting")
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            // SAFETY: the handle is open as long as `self` is.
+            let set =
+                unsafe { WinUsb_SetCurrentAlternateSetting(self.interface(interface), setting) };
+            match succeeded(set, "WinUsb_SetCurrentAlternateSetting") {
+                Err(AudioError::Windows {
+                    code: ERROR_BUSY, ..
+                }) if tries < BUSY_TRIES => thread::sleep(Duration::from_millis(1)),
+                result => return result,
+            }
+        }
     }
 
     /// The endpoints of an alternate setting, without selecting it.
@@ -146,52 +174,6 @@ impl Device {
             )
         };
         succeeded(done, "WinUsb_WritePipe")
-    }
-
-    /// Reads one transfer of USB-MIDI packets into `buffer`, and returns its
-    /// length, or `None` when nothing arrives within `timeout`.
-    pub fn read_midi(
-        &self,
-        buffer: &mut [u8],
-        timeout: Duration,
-    ) -> Result<Option<usize>, AudioError> {
-        // To WinUSB, 0 means waiting for ever.
-        let milliseconds = u32::try_from(timeout.as_millis())
-            .unwrap_or(u32::MAX)
-            .max(1);
-        // SAFETY: the handle is open as long as `self` is, and the value is a
-        // u32, as this policy asks, which outlives the call.
-        let set = unsafe {
-            WinUsb_SetPipePolicy(
-                self.interface(MIDI_INTERFACE),
-                MIDI_IN,
-                PIPE_TRANSFER_TIMEOUT,
-                size_of::<u32>() as u32,
-                ptr::from_ref(&milliseconds).cast(),
-            )
-        };
-        succeeded(set, "WinUsb_SetPipePolicy")?;
-        let mut read = 0;
-        // SAFETY: the handle is open as long as `self` is. Without an
-        // OVERLAPPED the call returns only when the transfer is over, so
-        // `buffer` and `read` outlive it, and nobody else has `buffer`.
-        let done = unsafe {
-            WinUsb_ReadPipe(
-                self.interface(MIDI_INTERFACE),
-                MIDI_IN,
-                buffer.as_mut_ptr(),
-                length(buffer),
-                &mut read,
-                ptr::null(),
-            )
-        };
-        if done != 0 {
-            return Ok(Some(read as usize));
-        }
-        match last_error() {
-            ERROR_SEM_TIMEOUT => Ok(None),
-            code => Err(AudioError::from_code("WinUsb_ReadPipe", code)),
-        }
     }
 }
 

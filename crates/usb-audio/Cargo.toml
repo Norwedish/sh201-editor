@@ -8,8 +8,8 @@ repository.workspace = true
 publish = false
 
 [target.'cfg(windows)'.dependencies]
-# Approved by the owner on 2026-12-29 (Task 42). The version nusb and win-pnp
-# already use, so the build gains no second copy.
+# Approved by the owner on 2026-12-29 (Task 42). The version win-pnp already
+# uses, so the build gains no second copy.
 windows-sys = { version = "0.61.2", features = [
     "Win32_Devices_DeviceAndDriverInstallation",
     "Win32_Devices_Usb",

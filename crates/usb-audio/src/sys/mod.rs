@@ -4,7 +4,9 @@
 
 pub mod device;
 pub mod iso;
+pub mod midi;
 pub mod thread;
+mod transfers;
 
 use windows_sys::Win32::Foundation::GetLastError;
 use windows_sys::core::BOOL;

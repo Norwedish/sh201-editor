@@ -41,7 +41,7 @@ The SH-201's USB port carries both audio and MIDI. Roland's last driver (for Win
 The approach:
 
 - **Linux:** the kernel's generic Roland support handles both MIDI and audio, without a driver or any setup. Confirmed on hardware.
-- **Windows 11, MIDI:** the editor talks to the SH-201 over USB itself, through Microsoft's own WinUSB driver and the `nusb` library. There is no kernel driver of our own, and Secure Boot and Memory Integrity stay on. The editor sets this up once for every USB port; see the [Windows guide](docs/setup-windows.md). DIN MIDI through any USB-MIDI interface also works.
+- **Windows 11, MIDI:** the editor talks to the SH-201 over USB itself, through Microsoft's own WinUSB driver. There is no kernel driver of our own, and Secure Boot and Memory Integrity stay on. The editor sets this up once for every USB port; see the [Windows guide](docs/setup-windows.md). DIN MIDI through any USB-MIDI interface also works.
 - **Windows 11, audio (V3):** first an audio bridge in the editor, so you hear the synth through the PC's sound card and can play PC audio through the synth. With it comes a user-mode ASIO driver, and MIDI, for DAWs. A system-wide kernel audio driver is not planned, because it would need Microsoft certification and a paid EV certificate.
 
 See [`spec/SPEC.md`](spec/SPEC.md).
@@ -57,13 +57,13 @@ See [`spec/SPEC.md`](spec/SPEC.md).
 
 ## Stack
 
-Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN MIDI, `nusb` over WinUSB for USB on Windows, and a [Tauri](https://tauri.app/) v2 app with a TypeScript and Svelte 5 front end. A software emulator of the SH-201 allows testing without hardware.
+Rust core (SysEx codec, parameter table, patch model), `midir` for ALSA and DIN MIDI, Microsoft's WinUSB for USB on Windows, and a [Tauri](https://tauri.app/) v2 app with a TypeScript and Svelte 5 front end. A software emulator of the SH-201 allows testing without hardware.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `crates/` | Rust crates: `sh201-core` (protocol core, parameter tables, patch model, `.syx`), `sh201-emulator` (a software SH-201 for tests), `midi-transport` (the `MidiTransport` trait, a loopback for tests and the `midir` backend), `usb-transport` (the USB-MIDI packet codec and the USB-MIDI transport over WinUSB with `nusb`), `win-pnp` (the SH-201's device nodes through Windows' PnP API, also without a driver, the WinUSB installation, and starting the setup helper through a UAC prompt; the only crate with unsafe code) and `usb-setup` (`sh201-usb-setup.exe`, the WinUSB setup helper with its undo) |
+| `crates/` | Rust crates: `sh201-core` (protocol core, parameter tables, patch model, `.syx`), `sh201-emulator` (a software SH-201 for tests), `midi-transport` (the `MidiTransport` trait, a loopback for tests and the `midir` backend), `usb-transport` (the USB-MIDI packet codec and the USB-MIDI transport over WinUSB), `usb-audio` (the open SH-201 over WinUSB, with its sound and MIDI endpoints; has unsafe code in one module), `win-pnp` (the SH-201's device nodes through Windows' PnP API, also without a driver, the WinUSB installation, and starting the setup helper through a UAC prompt; has unsafe code in one module too) and `usb-setup` (`sh201-usb-setup.exe`, the WinUSB setup helper with its undo) |
 | `src-tauri/` | The Tauri app (Rust side): the connection session, live editing, choosing and writing patches, backup and restore, the patch library, the steps and histories of the randomizer and the pattern editor, the USB setup, and the Windows installer's hooks |
 | `src/`, `index.html`, `prototype/` | The frontend (Svelte 5): the front panel with every parameter, the PATTERN window, the top bar with the connection, LIBRARY, BACKUP, RANDOM and SETTINGS, and the knob prototype of Task 18 |
 | `e2e/` | The WebdriverIO smoke test, and the script that makes the pictures of the guides |

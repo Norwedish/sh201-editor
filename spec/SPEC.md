@@ -20,7 +20,7 @@ Details are in `docs/legacy-software-analysis.md`.
 
 ### Decisions
 1. **Linux:** no driver. The app uses ALSA MIDI through `midir`, and audio works natively through ALSA/PipeWire. The deliverable is documentation. Session 2 showed that no udev rule is needed.
-2. **Windows MIDI (V1):** a userspace USB transport. Microsoft's own WinUSB driver is bound to the SH-201 once per USB port, and the app then talks USB-MIDI to it through `nusb`. How it is bound and undone: `docs/design/winusb-setup.md`. This works with Secure Boot and Memory Integrity on. DIN MIDI through any USB-MIDI interface remains a fallback, through `midir`.
+2. **Windows MIDI (V1):** a userspace USB transport. Microsoft's own WinUSB driver is bound to the SH-201 once per USB port, and the app then talks USB-MIDI to it. How it is bound and undone: `docs/design/winusb-setup.md`. This works with Secure Boot and Memory Integrity on. DIN MIDI through any USB-MIDI interface remains a fallback, through `midir`.
 3. **Windows audio (V3):** everything runs in user mode over WinUSB isochronous transfers.
    - **First, an audio bridge inside the editor:** the synth's sound goes to the PC's sound card, and PC audio goes to the synth's outputs.
    - **Then, a user-mode ASIO driver for DAWs,** in the same release. Either the editor or the DAW has the synth.
@@ -35,7 +35,7 @@ All git-facing material is written in English: code, comments, docs, specs, comm
 2. **USB layout:** confirmed in session 1 (`docs/hardware-findings.md`). The device runs at USB 1.1 full speed.
    - Interfaces 0 and 1 are audio streaming: 24-bit stereo at 44.1 kHz, isochronous OUT `0x01` (adaptive) and IN `0x82` (asynchronous).
    - Interface 2 is MIDI, with Roland's `F1 02` descriptor (1 input, 1 output port), bulk OUT `0x03` and IN `0x84`.
-3. **MIDI path:** on Linux, ALSA through `midir`. On Windows, `nusb` over WinUSB, or `midir` for DIN interfaces. Not Web MIDI.
+3. **MIDI path:** on Linux, ALSA through `midir`. On Windows, WinUSB, or `midir` for DIN interfaces. Not Web MIDI.
 4. **Clean-room sources:** the only protocol sources are Roland's public MIDI Implementation PDF and the public USB-MIDI and USB Audio specifications. We take no code or data from:
    - Roland's driver or editor, including the editor's XML definition file;
    - KnobKraft Orm (AGPL);
@@ -46,7 +46,7 @@ All git-facing material is written in English: code, comments, docs, specs, comm
 
 ## Tech Stack
 - Rust (stable), Tauri 2.13.x, `midir` 0.11.x (ALSA; WinMM for DIN interfaces). Own SysEx codec.
-- USB on Windows: `nusb` 0.2 over Microsoft's WinUSB, chosen by the owner on 2026-12-14 after the Task 15 spike. Isochronous transfers for the V3 audio work are still open (Open Question 7).
+- USB on Windows: a small layer of our own over Microsoft's WinUSB, in `crates/usb-audio`, for MIDI and sound. The owner chose it on 2026-12-31, after the audio trial; V1 and V2 used `nusb` 0.2 (Open Question 7).
 - Frontend: TypeScript + Svelte 5 + Vite, with SVG knobs. Chosen by the owner on 2026-12-14 after the Task 18 prototype (see Open Question 9).
 - Tests: `cargo test`, Vitest, and WebdriverIO (`tauri-driver`, alpha) for smoke tests.
 - CI: GitHub Actions (windows-latest, ubuntu-latest).
@@ -67,9 +67,9 @@ Hardware tools: pwsh tools/hw-discovery.ps1   |  bash tools/hw-discovery.sh
 crates/sh201-core/        SysEx codec, parameter table, patch model
 crates/sh201-emulator/    virtual SH-201 for tests
 crates/midi-transport/    MidiTransport trait + midir implementation
-crates/usb-transport/     userspace USB-MIDI over WinUSB with nusb (Windows)
+crates/usb-transport/     userspace USB-MIDI over WinUSB (Windows)
 crates/win-pnp/           the SH-201's device nodes through Windows' PnP API
-crates/usb-audio/         the SH-201's sound over WinUSB (Windows, V3)
+crates/usb-audio/         the open SH-201 over WinUSB, and its sound (Windows, V3)
 crates/usb-setup/         sh201-usb-setup.exe: the WinUSB setup helper and its undo
 src-tauri/                Tauri backend (commands)
 src/                      frontend (panel UI)

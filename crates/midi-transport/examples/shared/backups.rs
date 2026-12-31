@@ -29,7 +29,7 @@ pub const PATCH_PAUSE: Duration = Duration::from_millis(250);
 pub fn load_backup(folder: &Path) -> CheckResult<Vec<(UserPatch, Patch)>> {
     UserPatch::all()
         .map(|patch| {
-            let file = folder.join(format!("user-{:02}.syx", patch.number()));
+            let file = folder.join(file_name(patch));
             let bytes =
                 std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))?;
             let data = Patch::from_syx(PatchSlot::User(patch), &bytes)
@@ -37,6 +37,10 @@ pub fn load_backup(folder: &Path) -> CheckResult<Vec<(UserPatch, Patch)>> {
             Ok((patch, data))
         })
         .collect()
+}
+
+fn file_name(patch: UserPatch) -> String {
+    format!("user-{:02}.syx", patch.number())
 }
 
 /// Checks a backup folder without the synth, for `check-files`.
@@ -77,8 +81,17 @@ pub fn restore(transport: &mut impl MidiTransport, folder: &Path, gap: Duration)
 }
 
 /// Reads all 32 user patches, one RQ1 each, and counts how many are complete
-/// and how many match the reference backup.
-pub fn backup(transport: &mut impl MidiTransport, compare: Option<PathBuf>) -> CheckResult {
+/// and how many match the reference backup. `to` is a new folder to keep the
+/// complete ones in.
+pub fn backup(
+    transport: &mut impl MidiTransport,
+    compare: Option<PathBuf>,
+    to: Option<PathBuf>,
+) -> CheckResult {
+    if let Some(folder) = &to {
+        // Fails when it exists, so no earlier backup is overwritten.
+        std::fs::create_dir(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+    }
     let start = Instant::now();
     let mut complete = 0;
     let mut identical = 0;
@@ -99,9 +112,12 @@ pub fn backup(transport: &mut impl MidiTransport, compare: Option<PathBuf>) -> C
         }
         if Patch::from_messages(slot, &sets).is_ok() {
             complete += 1;
+            if let Some(folder) = &to {
+                std::fs::write(folder.join(file_name(patch)), &raw)?;
+            }
         }
         if let Some(folder) = &compare {
-            let file = folder.join(format!("user-{:02}.syx", patch.number()));
+            let file = folder.join(file_name(patch));
             if std::fs::read(file).is_ok_and(|expected| expected == raw) {
                 identical += 1;
             }

@@ -48,16 +48,15 @@ impl Pace {
     }
 }
 
-/// Where a received packet lies in the buffer. WinUSB counts a packet's
-/// offset from the start of its transfer, not of the buffer, so `slot` is
-/// where that transfer's own `MAX_PACKET` bytes start. `None` if the packet
-/// would lie outside them, or does not hold whole frames.
-pub fn packet_range(slot: usize, offset: u32, length: u32) -> Option<Range<usize>> {
-    let offset = usize::try_from(offset).ok()?;
+/// Where a received packet lies within its transfer's `MAX_PACKET` bytes.
+/// WinUSB counts the offset from the start of the transfer, not of the whole
+/// registered memory. `None` if the packet would lie outside the transfer, or
+/// does not hold whole frames.
+pub fn packet_range(offset: u32, length: u32) -> Option<Range<usize>> {
+    let start = usize::try_from(offset).ok()?;
     let length = usize::try_from(length).ok()?;
-    let end = offset.checked_add(length)?;
-    let fits = end <= MAX_PACKET && length.is_multiple_of(FRAME_BYTES);
-    fits.then(|| slot + offset..slot + end)
+    let end = start.checked_add(length)?;
+    (end <= MAX_PACKET && length.is_multiple_of(FRAME_BYTES)).then_some(start..end)
 }
 
 #[cfg(test)]
@@ -101,20 +100,17 @@ mod tests {
     }
 
     #[test]
-    fn a_packets_offset_counts_from_its_own_transfer() {
-        assert_eq!(packet_range(0, 0, 264), Some(0..264));
-        assert_eq!(
-            packet_range(3 * MAX_PACKET, 0, 270),
-            Some(3 * MAX_PACKET..3 * MAX_PACKET + 270)
-        );
-        assert_eq!(packet_range(MAX_PACKET, 0, 0), Some(288..288));
+    fn a_packet_lies_where_its_transfer_says() {
+        assert_eq!(packet_range(0, 264), Some(0..264));
+        assert_eq!(packet_range(18, 270), Some(18..288));
+        assert_eq!(packet_range(0, 0), Some(0..0));
     }
 
     #[test]
     fn a_packet_outside_its_transfer_is_refused() {
-        assert_eq!(packet_range(0, 288, 6), None);
-        assert_eq!(packet_range(0, 24, 270), None);
-        assert_eq!(packet_range(0, u32::MAX, u32::MAX), None);
-        assert_eq!(packet_range(0, 0, 265), None);
+        assert_eq!(packet_range(288, 6), None);
+        assert_eq!(packet_range(24, 270), None);
+        assert_eq!(packet_range(u32::MAX, u32::MAX), None);
+        assert_eq!(packet_range(0, 265), None);
     }
 }
