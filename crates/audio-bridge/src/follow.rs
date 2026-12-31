@@ -74,43 +74,52 @@ pub struct Counters {
     pub skips: u64,
 }
 
+impl Counters {
+    /// Both together.
+    pub fn and(self, other: Self) -> Self {
+        Self {
+            dropouts: self.dropouts + other.dropouts,
+            skips: self.skips + other.skips,
+        }
+    }
+}
+
+/// Converts from one sample rate to another.
+pub struct Converter {
+    inner: Async<f32>,
+    from: f64,
+    to: f64,
+}
+
+impl Converter {
+    pub fn new(from: u32, to: u32) -> Result<Self, BridgeError> {
+        if from == 0 || to == 0 {
+            return Err(BridgeError("a sample rate of zero".to_string()));
+        }
+        let (from, to) = (f64::from(from), f64::from(to));
+        let parameters = SincInterpolationParameters::new(POINTS, WindowFunction::BlackmanHarris)
+            .f_cutoff(CUTOFF)
+            .oversampling_factor(OVERSAMPLING)
+            .interpolation(SincInterpolationType::Cubic);
+        let inner = Async::new_sinc(
+            to / from,
+            1.0 + 2.0 * MOST_STRETCH,
+            &parameters,
+            MOST_AT_ONCE,
+            2,
+            FixedAsync::Output,
+        )
+        .map_err(|error| BridgeError(error.to_string()))?;
+        Ok(Self { inner, from, to })
+    }
+}
+
 /// The two ends of a bridge between two clocks: one thread writes frames at
 /// `from` Hz, another takes them at `to` Hz.
 pub fn bridge(from: u32, to: u32, settings: Settings) -> Result<(Writer, Follower), BridgeError> {
-    if from == 0 || to == 0 {
-        return Err(BridgeError("a sample rate of zero".to_string()));
-    }
-    let parameters = SincInterpolationParameters::new(POINTS, WindowFunction::BlackmanHarris)
-        .f_cutoff(CUTOFF)
-        .oversampling_factor(OVERSAMPLING)
-        .interpolation(SincInterpolationType::Cubic);
-    let converter = Async::new_sinc(
-        f64::from(to) / f64::from(from),
-        1.0 + 2.0 * MOST_STRETCH,
-        &parameters,
-        MOST_AT_ONCE,
-        2,
-        FixedAsync::Output,
-    )
-    .map_err(|error| BridgeError(error.to_string()))?;
+    let converter = Converter::new(from, to)?;
     let (writer, reader) = ring(RING_FRAMES);
-    let follower = Follower {
-        reader,
-        input: vec![[0.0; 2]; converter.input_frames_max()],
-        converter,
-        from: f64::from(from),
-        to: f64::from(to),
-        spare: settings.spare.min(settings.most),
-        most: settings.most,
-        playing: false,
-        largest_write: 0,
-        off: 0.0,
-        clock_difference: 0.0,
-        waiting: 0.0,
-        faded_in: 0,
-        counters: Counters::default(),
-    };
-    Ok((writer, follower))
+    Ok((writer, Follower::new(reader, converter, settings)))
 }
 
 /// The side that takes the sound, at its own pace.
@@ -138,6 +147,31 @@ pub struct Follower {
 }
 
 impl Follower {
+    pub fn new(reader: Reader, converter: Converter, settings: Settings) -> Self {
+        let Converter { inner, from, to } = converter;
+        Self {
+            reader,
+            input: vec![[0.0; 2]; inner.input_frames_max()],
+            converter: inner,
+            from,
+            to,
+            spare: settings.spare.min(settings.most),
+            most: settings.most,
+            playing: false,
+            largest_write: 0,
+            off: 0.0,
+            clock_difference: 0.0,
+            waiting: 0.0,
+            faded_in: 0,
+            counters: Counters::default(),
+        }
+    }
+
+    /// The frames that nobody took yet, for another follower.
+    pub fn into_reader(self) -> Reader {
+        self.reader
+    }
+
     /// Fills `out` with the next frames, or silence when there are none.
     /// `now` counts from the same moment as that of [`Writer::write`].
     pub fn fill(&mut self, out: &mut [Frame], now: Duration) {
