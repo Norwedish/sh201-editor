@@ -6,11 +6,13 @@
 //! - [`devices`]: the PC's sound devices, behind traits.
 //! - [`player`]: the synth's sound to one of them.
 //! - `windows` (Windows): the real devices, through WASAPI.
+//! - [`recorder`]: the synth's sound to WAV files.
 //! - [`samples`]: the SH-201's 24-bit samples to the converter's and back.
 
 pub mod devices;
 pub mod follow;
 pub mod player;
+pub mod recorder;
 pub mod ring;
 pub mod samples;
 #[cfg(windows)]

@@ -1322,7 +1322,7 @@ Compared on 2026-12-31, from 44.1 to 48 kHz at 100 ppm off, in blocks of 44 fram
 **Description:** The recording as the spec describes it, on a thread of its own.
 
 **Acceptance criteria:**
-- [ ] A recording of the emulator reads back sample for sample; a file cut off at any moment is playable; past 4 GB it goes on in a next file without a gap; a full disk ends it with a message.
+- [x] A recording of the emulator reads back sample for sample; a file cut off at any moment is playable; past 4 GB it goes on in a next file without a gap; a full disk ends it with a message.
 
 **Dependencies:** Task 45
 **Scope:** S

@@ -239,7 +239,7 @@ The editor carries the SH-201's sound to the PC and back, and records it. A DAW 
 - [x] Task 45: The streams, and sound from the emulator
 - [x] Task 46: The converter that follows two clocks
 - [x] Task 47: The PC's sound devices, and synth to PC
-- [ ] Task 48: Recording to WAV
+- [x] Task 48: Recording to WAV
 - [ ] Task 49: Mock-ups of the AUDIO section
 - [ ] Task 50: The AUDIO section: TO PC and REC
 
