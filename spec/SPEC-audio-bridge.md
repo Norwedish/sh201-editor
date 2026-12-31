@@ -43,9 +43,10 @@ Users: SH-201 owners on Windows 11 with the synth connected over USB. On Linux t
 ## The trial comes first
 
 Before anything of the editor is built, a small program on the owner's PC answers the four questions, in this order:
-1. **Receive** for ten minutes and save a WAV file; count the packets that are missing or late.
-2. **Send** a quiet test tone, −20 dBFS, for ten minutes. This plays through the synth, so it runs only with the owner's approval at that moment, with the volume turned down first. It is repeated with less waiting to be sent, to find the smallest margin without dropouts; the driver needs that number too.
+1. **Receive** for a minute and save a WAV file; count the packets that are missing or late.
+2. **Send** a quiet test tone, −20 dBFS, for a minute. This plays through the synth, so it runs only with the owner's approval at that moment, with the volume turned down first. It is repeated with less waiting to be sent, to find the smallest margin without dropouts; the driver needs that number too.
 3. **Both at once,** with MIDI reads in between.
+4. **A longer run** of ten minutes or more with silence, for which nobody has to play or listen: a minute is too short to find a rare dropout. The owner chose the short runs on 2026-12-31.
 
 **If sending does not work** in short packets, synth → PC and recording go on, and the owner decides what 0.3.0 becomes. This spec is then revised before the plan continues.
 

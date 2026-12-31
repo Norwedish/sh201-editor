@@ -450,3 +450,17 @@ The owner accepted these without trying them on the hardware. Their `HW-UNVERIFI
 - **The motif:** with UP (L), the SH-201 plays the held keys instead of the pattern's pitches.
 
 **Not tried:** rows whose Original Notes do not rise, which the editor never writes; and Listen itself, whose 22 blocks are now all of a kind that the SH-201 has taken in its temporary patch.
+
+## 2026-12-31: The audio trial over WinUSB on Windows (Task 43)
+
+With `trial` from `crates/usb-audio`, on the owner's PC with the editor closed. One transfer per packet, 16 waiting to be received.
+
+### Step 1: receiving
+
+- **Endpoints:** WinUSB reports 288 bytes per millisecond for both `0x01` and `0x82`, isochronous, as the descriptors say.
+- **Without a gap:** three runs of 10, 45 and 3 seconds while the owner played. Not one packet was bad or missing, and none was read late. The run of 45 seconds was meant to take ten minutes; it was stopped early at the owner's request.
+- **Packets:** only 264 and 270 bytes, about nine to one, as 44.1 kHz asks.
+- **The longest wait** between two packets was 1.4 ms (the runs of 10 and 3 seconds).
+- **The clock:** 44 102 Hz by the PC's clock, 51 to 52 ppm fast. The converter has to follow that.
+- **The level:** peaks up to -16 dBFS in these runs.
+- **Alternate setting 1** of the MIDI interface has the interrupt endpoint, as Linux showed.
