@@ -4,7 +4,7 @@
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_Get_Device_Interface_List_SizeW,
@@ -41,6 +41,10 @@ const WRITE_TIMEOUT: u32 = 1000;
 /// millisecond apart. It is busy now and then while another thread uses the
 /// MIDI endpoints; in the audio trial the second try worked, after 4 ms.
 const BUSY_TRIES: u32 = 500;
+/// How long Windows may take to notice that the SH-201 was unplugged, after
+/// the first call that failed because of it.
+const NOTICED_WITHIN: Duration = Duration::from_secs(1);
+const NOTICE_POLL: Duration = Duration::from_millis(20);
 
 /// What WinUSB tells about one endpoint of an alternate setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +62,8 @@ pub struct PipeInfo {
 pub struct Device {
     /// WinUSB's handle for each interface, by its number.
     interfaces: [WINUSB_INTERFACE_HANDLE; INTERFACES],
+    /// The path it was opened with, which exists while it is plugged in.
+    path: String,
     /// Closed after the interfaces, as fields are dropped after `drop`.
     _file: OwnedHandle,
 }
@@ -86,6 +92,7 @@ impl Device {
         // From here on, dropping the device frees the interfaces it has.
         let mut device = Self {
             interfaces: [first, ptr::null_mut(), ptr::null_mut()],
+            path,
             _file: file,
         };
         for (index, interface) in (0u8..).zip(&mut device.interfaces[1..]) {
@@ -107,6 +114,23 @@ impl Device {
         };
         succeeded(set, "WinUsb_SetPipePolicy")?;
         Ok(device)
+    }
+
+    /// The first transfers that fail after unplugging end with error 31, which
+    /// a device that is still there can give too. So this looks whether it is,
+    /// and gives `Disconnected` if not.
+    pub(super) fn explain(&self, error: AudioError) -> AudioError {
+        if !matches!(error, AudioError::Windows { .. }) {
+            return error;
+        }
+        let deadline = Instant::now() + NOTICED_WITHIN;
+        loop {
+            match device_paths() {
+                Ok(paths) if !paths.contains(&self.path) => return AudioError::Disconnected,
+                _ if Instant::now() >= deadline => return error,
+                _ => thread::sleep(NOTICE_POLL),
+            }
+        }
     }
 
     pub(super) fn interface(&self, number: u8) -> WINUSB_INTERFACE_HANDLE {
@@ -173,7 +197,7 @@ impl Device {
                 ptr::null(),
             )
         };
-        succeeded(done, "WinUsb_WritePipe")
+        succeeded(done, "WinUsb_WritePipe").map_err(|error| self.explain(error))
     }
 }
 

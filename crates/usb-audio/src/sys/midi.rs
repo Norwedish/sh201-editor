@@ -20,6 +20,7 @@ const READS: usize = 8;
 /// The USB-MIDI packets from the synth. Only one of these should read at a
 /// time, as two would each get a part of the packets.
 pub struct MidiIn {
+    device: Arc<Device>,
     transfers: Transfers,
     next: usize,
 }
@@ -27,7 +28,11 @@ pub struct MidiIn {
 impl MidiIn {
     pub fn start(device: &Arc<Device>) -> Result<Self, AudioError> {
         let transfers = Transfers::new(device, MIDI_INTERFACE, MIDI_IN, READS, PACKET)?;
-        let mut input = Self { transfers, next: 0 };
+        let mut input = Self {
+            device: Arc::clone(device),
+            transfers,
+            next: 0,
+        };
         for slot in 0..READS {
             input.submit(slot)?;
         }
@@ -48,7 +53,7 @@ impl MidiIn {
         }
         let read = match self.transfers.finish(slot)? {
             Ended::Well(bytes) => Ok(self.take(slot, bytes)),
-            Ended::Badly(error) => Err(error),
+            Ended::Badly(error) => Err(self.device.explain(error)),
         };
         self.submit(slot)?;
         self.next = (slot + 1) % READS;

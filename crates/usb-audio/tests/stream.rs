@@ -85,7 +85,7 @@ fn an_undisturbed_stream_passes_every_frame_both_ways() {
 fn a_bad_packet_becomes_silence_of_the_same_length() {
     let mut stream = Stream::new(EmulatedSound::simulated(0), MARGIN);
     let mut heard = steps(&mut stream, BEFORE);
-    stream.pipe_mut().spoil_next();
+    stream.pipe_mut().spoil(1);
     heard.extend(steps(&mut stream, 50));
     assert!((44..=45).contains(&silent_part(&heard)));
     let counters = stream.counters();
@@ -146,6 +146,18 @@ fn a_stream_that_was_away_too_long_ends() {
     stream.pipe_mut().pass(Duration::from_secs(60));
     let error = (0..100).find_map(|_| stream.step(&mut |_: &[u8], _: &mut [u8]| {}).err());
     assert_eq!(error, Some(AudioError::Stalled));
+}
+
+#[test]
+fn a_stream_of_only_bad_packets_ends() {
+    let mut stream = Stream::new(EmulatedSound::simulated(0), MARGIN);
+    steps(&mut stream, BEFORE);
+    stream.pipe_mut().spoil(100);
+    steps(&mut stream, 200);
+    stream.pipe_mut().spoil(1000);
+    steps(&mut stream, 100);
+    let ended = stream.step(&mut |_: &[u8], _: &mut [u8]| {});
+    assert_eq!(ended, Err(AudioError::Stalled));
 }
 
 #[test]

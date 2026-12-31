@@ -20,6 +20,9 @@ const SILENT_LINE: Duration = Duration::from_millis(500);
 /// The most packets in a row that become silence. Longer than these ten
 /// seconds, such as after the PC slept, the stream ends instead.
 const MOST_LOST: u64 = 10_000;
+/// The most bad packets in a row. More of them mean that the synth is going
+/// away: such packets can come much faster than one per millisecond.
+const MOST_BAD: u32 = 100;
 
 /// What came with one packet from the synth.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +86,7 @@ pub struct Stream<P> {
     counters: Counters,
     from_synth: Vec<u8>,
     to_synth: Vec<u8>,
+    bad_in_a_row: u32,
     /// How long the silence for each missing packet is.
     pace: Pace,
     /// When a packet was last read as it arrived, and the packets since then.
@@ -103,6 +107,7 @@ impl<P: SoundPipe> Stream<P> {
             counters: Counters::default(),
             from_synth: Vec::with_capacity(MAX_PACKET),
             to_synth: Vec::with_capacity(MAX_PACKET),
+            bad_in_a_row: 0,
             pace: Pace::default(),
             in_time: None,
             old: None,
@@ -151,8 +156,14 @@ impl<P: SoundPipe> Stream<P> {
         if caught_up {
             self.in_time = Some((now, 0));
         }
-        if !packet.good {
+        if packet.good {
+            self.bad_in_a_row = 0;
+        } else {
             self.counters.bad += 1;
+            self.bad_in_a_row += 1;
+            if self.bad_in_a_row > MOST_BAD {
+                return Err(AudioError::Stalled);
+            }
         }
         if self.from_synth.is_empty() {
             let frames = self.pace.next_frames();

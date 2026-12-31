@@ -513,4 +513,11 @@ MIDI now goes over the same open SH-201 as the sound, without `nusb`. Tested wit
 - **Backup:** 32 of 32 patches complete in 17.1 s, and the same with and without sound.
 - **Restore:** the same 32 patches written back twice, once with sound, in 38.5 s each. Read back afterwards, 32 of 32 were identical both times.
 - **Sound meanwhile:** 72,729 packets over three runs, none bad, and the stream to the synth never ran dry.
-- **The editor** (the owner's check): it connects, edits live in both directions, and reports it when the cable is pulled out. With the cable back in, **Connect** works again. Unplugging while the sound runs is still to be tried (HW-UNVERIFIED).
+- **The editor** (the owner's check): it connects, edits live in both directions, and reports it when the cable is pulled out. With the cable back in, **Connect** works again. Unplugging while the sound runs: see below.
+
+### The streams of Task 45
+
+Tested with `usb_check --sound`, which receives the synth's sound and sends silence with 4 ms waiting:
+
+- **While reading the 32 patches** (17 s): every packet good both ways, none lost, never ran dry, and 32 of 32 patches identical.
+- **Unplugging:** the first transfers that fail end with Windows error 31, not with one of the codes for a device that is gone. So after a failed MIDI transfer the editor looks whether Windows still lists the SH-201. In the second try, MIDI reported Disconnected, and the sound ended by itself with the same reason, after 3 bad packets from the synth and 8 to it.

@@ -49,7 +49,8 @@ pub struct EmulatedSound {
     incoming: VecDeque<u64>,
     /// The packets on their way to the synth, the oldest first.
     outgoing: VecDeque<u64>,
-    spoiled: bool,
+    /// How many of the next packets arrive badly.
+    spoiled: u32,
     unplugged: bool,
     played: Option<Vec<u8>>,
 }
@@ -71,7 +72,7 @@ impl EmulatedSound {
             ppm,
             incoming: (0..IN_SLOTS).collect(),
             outgoing: VecDeque::new(),
-            spoiled: false,
+            spoiled: 0,
             unplugged: false,
             played: None,
         }
@@ -85,9 +86,9 @@ impl EmulatedSound {
         }
     }
 
-    /// The next packet arrives badly.
-    pub fn spoil_next(&mut self) {
-        self.spoiled = true;
+    /// The next packets arrive badly.
+    pub fn spoil(&mut self, packets: u32) {
+        self.spoiled = packets;
     }
 
     /// From now on every call fails, as without the cable.
@@ -164,7 +165,8 @@ impl SoundPipe for EmulatedSound {
         } else {
             last + 1
         });
-        let good = !std::mem::take(&mut self.spoiled);
+        let good = self.spoiled == 0;
+        self.spoiled = self.spoiled.saturating_sub(1);
         if good {
             for frame in self.frames_before(packet)..self.frames_before(packet + 1) {
                 sound.extend_from_slice(&tone_frame(frame));

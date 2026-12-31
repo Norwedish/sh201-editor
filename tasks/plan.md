@@ -236,7 +236,7 @@ The editor carries the SH-201's sound to the PC and back, and records it. A DAW 
 
 #### Phase 9: The audio bridge
 - [x] Task 44: One connection for MIDI and audio
-- [ ] Task 45: The streams, and sound from the emulator
+- [x] Task 45: The streams, and sound from the emulator
 - [ ] Task 46: The converter that follows two clocks
 - [ ] Task 47: The PC's sound devices, and synth to PC
 - [ ] Task 48: Recording to WAV

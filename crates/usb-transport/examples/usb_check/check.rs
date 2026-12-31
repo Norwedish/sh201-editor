@@ -7,6 +7,7 @@ mod backups;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use backups::{CheckResult, RESTORE_GAP, backup, check_files, hex, monitor, restore};
@@ -17,6 +18,8 @@ use usb_transport::UsbMidiTransport;
 
 /// Milliseconds of silence waiting to be sent to the synth.
 const SOUND_MARGIN: usize = 4;
+/// How long the sound may take to notice that the synth is gone.
+const SOUND_ENDS: Duration = Duration::from_secs(3);
 const USAGE: &str = "usage: usb_check identity | backup | monitor | check-files | restore \
                      [--compare DIR] [--to DIR] [--seconds N] [--from DIR] [--gap-ms N] [--sound]";
 
@@ -76,8 +79,17 @@ fn run() -> CheckResult {
         _ => Err(USAGE.into()),
     };
     if let Some(sound) = sound {
+        // Without the synth, the sound ends by itself, and tells why.
+        let unplugged = command == "monitor";
+        let waiting = Instant::now();
+        while unplugged && sound.is_running() && waiting.elapsed() < SOUND_ENDS {
+            thread::sleep(Duration::from_millis(10));
+        }
         println!("sound meanwhile: {:?}", sound.counters());
-        sound.stop()?;
+        println!("  ended by itself: {}", !sound.is_running());
+        if let Err(error) = sound.stop() {
+            println!("  because: {error}");
+        }
     }
     result
 }
