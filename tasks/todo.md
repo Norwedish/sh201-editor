@@ -1274,7 +1274,7 @@ What the trial taught:
 **Acceptance criteria:**
 - [x] V1's transport tests pass unchanged.
 - [x] On the synth, a backup and a restore give identical data, with and without sound.
-- [ ] The owner's check of the editor: it connects, edits live, and reports it when the cable is pulled out.
+- [x] The owner's check of the editor: it connects, edits live, and reports it when the cable is pulled out.
 
 **Dependencies:** Checkpoint H1
 **Scope:** M

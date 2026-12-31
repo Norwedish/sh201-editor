@@ -513,4 +513,4 @@ MIDI now goes over the same open SH-201 as the sound, without `nusb`. Tested wit
 - **Backup:** 32 of 32 patches complete in 17.1 s, and the same with and without sound.
 - **Restore:** the same 32 patches written back twice, once with sound, in 38.5 s each. Read back afterwards, 32 of 32 were identical both times.
 - **Sound meanwhile:** 72,729 packets over three runs, none bad, and the stream to the synth never ran dry.
-- **HW-UNVERIFIED:** unplugging the synth while this layer is in use.
+- **The editor** (the owner's check): it connects, edits live in both directions, and reports it when the cable is pulled out. With the cable back in, **Connect** works again. Unplugging while the sound runs is still to be tried (HW-UNVERIFIED).
