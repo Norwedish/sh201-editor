@@ -106,6 +106,19 @@ The owner's choices of 2026-12-16, for Task 23. The approved mockup has no desig
   - **Pace:** the pause between messages (40 ms at first) and between patches (250 ms) can be changed in the window, from 1 to 1000 ms and 1 to 5000 ms.
   - **Stopping:** a restore stops at the first slot that does not read back as written, and says which one.
 
+## Sound and recording
+
+The owner's choice of 2026-12-31, from three mock-ups (Task 49). `spec/SPEC-audio-bridge.md` says what the controls do.
+
+- **The AUDIO area:** between PATCH and PATCH SETTINGS, with three sections: TO PC, TO SYNTH and, in maroon, RECORD.
+  - **TO PC and TO SYNTH:** a larger black button for on and off, a dropdown for the device, a LEVEL knob, and a stereo meter of red lights from -60 to 0 dB.
+  - **RECORD:** the REC button, the elapsed time in a red display, and a button that opens the folder.
+  - **Status:** one line at the right of the area's title.
+- **The strip:** the same controls on one line under the top bar.
+  - It shows only while the AUDIO area is out of view, so there is always exactly one of the two.
+  - It lies over the page, so nothing on the panel moves when it appears.
+- **Without sound:** where the AUDIO area is absent, as on Linux, the strip is too.
+
 ## The owner's decisions
 
 On 2026-12-14 and 2026-12-15, while reviewing the mockups:

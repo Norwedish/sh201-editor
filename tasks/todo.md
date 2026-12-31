@@ -1331,7 +1331,7 @@ Compared on 2026-12-31, from 44.1 to 48 kHz at 100 ppm off, in blocks of 44 fram
 **Description:** Two or three places and shapes for the section, in the panel's style, as pictures.
 
 **Acceptance criteria:**
-- [ ] The owner chooses one, and `docs/design/panel.md` describes it.
+- [x] The owner chooses one, and `docs/design/panel.md` describes it: an area under PATCH, and a strip under the top bar while that area is out of view.
 
 **Dependencies:** none
 **Scope:** S

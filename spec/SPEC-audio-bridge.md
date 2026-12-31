@@ -65,7 +65,7 @@ A section on the panel with:
 - **REC:** a button that lights while it records, the elapsed time, and a way to open the folder of the recordings.
 - **Status:** one line, such as "Playing, 12 ms", "Off", or what went wrong and what to do.
 
-**Where on the panel** it goes is chosen by the owner from mock-ups, before it is built.
+**Where on the panel:** an area between PATCH and PATCH SETTINGS. While it is out of view, a strip under the top bar shows the same controls (`docs/design/panel.md`). The owner chose this from mock-ups on 2026-12-31.
 
 **When it shows:** on Windows with a USB connection. With a MIDI interface it is disabled and says why. On Linux it is absent.
 
@@ -179,4 +179,4 @@ As before, plus:
 
 1. The four questions under "What is known, and what is not".
 2. How MIDI and audio share the connection: answered on 2026-12-31. A WinUSB layer of our own.
-3. The place of the AUDIO section: chosen by the owner from mock-ups.
+3. The place of the AUDIO section: answered on 2026-12-31. An area under PATCH, and a strip while that is out of view.
