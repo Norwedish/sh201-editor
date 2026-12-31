@@ -122,14 +122,17 @@ describe("The front panel's tones against the emulator", () => {
 
   it("enlarges the whole page to fill a wide window", async () => {
     await browser.setWindowSize(2400, 1100);
-    await browser.waitUntil(async () => (await fit()).zoom > 1, {
-      timeout: 5000,
-      timeoutMsg: "the page was not enlarged",
-    });
-    const wide = await fit();
-    // The row stays on one line and reaches the area's right edge.
-    expect(wide.lines).toBe(1);
-    expect(wide.gap).toBeLessThan(3);
+    // The row stays on one line and reaches the area's right edge. The page
+    // may have been enlarged for the window's first size, so that alone does
+    // not tell that it was fitted to this one.
+    let wide;
+    await browser.waitUntil(
+      async () => {
+        wide = await fit();
+        return wide.zoom > 1 && wide.lines === 1 && wide.gap < 3;
+      },
+      { timeout: 5000, timeoutMsg: "the page was not fitted to the window" },
+    );
     await browser.saveScreenshot("e2e/screenshots/front-panel-wide.png");
   });
 

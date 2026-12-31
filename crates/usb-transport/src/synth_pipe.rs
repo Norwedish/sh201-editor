@@ -29,7 +29,13 @@ impl SynthPipe {
 impl UsbMidiTransport<SynthPipe> {
     /// Opens the first SH-201 found, for MIDI only.
     pub fn open() -> Result<Self, TransportError> {
-        Self::over(Arc::new(Device::open().map_err(open_error)?))
+        Self::open_shared().map(|(transport, _)| transport)
+    }
+
+    /// The same, with the open device, for its sound.
+    pub fn open_shared() -> Result<(Self, Arc<Device>), TransportError> {
+        let device = Arc::new(Device::open().map_err(open_error)?);
+        Ok((Self::over(Arc::clone(&device))?, device))
     }
 
     /// MIDI over an SH-201 that is already open.

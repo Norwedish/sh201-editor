@@ -8,6 +8,8 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use audio_bridge::Frame;
+use audio_bridge::devices::{DeviceError, DeviceInfo, Sink, Sinks};
 use midi_transport::{MidiTransport, TransportError};
 use sh201_core::audio_filter::AudioFilter;
 use sh201_core::map::{PatchBlock, PatchSlot, SYSTEM_COMMON, UserPatch};
@@ -231,6 +233,71 @@ impl MidiTransport for EmulatorTransport {
                 .map_or(deadline, |(due, _)| (*due).min(deadline));
             std::thread::sleep((wake - now).min(POLL));
         }
+    }
+}
+
+/// Sound devices for the emulator, which play nothing, so that trying the
+/// editor makes no noise.
+pub struct EmulatedSinks;
+
+impl EmulatedSinks {
+    pub fn devices() -> Vec<DeviceInfo> {
+        ["Emulated speakers", "Emulated headphones"]
+            .map(|name| DeviceInfo {
+                id: name.to_string(),
+                name: name.to_string(),
+            })
+            .into()
+    }
+}
+
+impl Sinks for EmulatedSinks {
+    type Sink = EmulatedSink;
+
+    fn list(&self) -> Result<Vec<DeviceInfo>, DeviceError> {
+        Ok(Self::devices())
+    }
+
+    fn default_id(&self) -> Result<Option<String>, DeviceError> {
+        Ok(Self::devices().into_iter().next().map(|device| device.id))
+    }
+
+    fn changed(&self) -> bool {
+        false
+    }
+
+    fn open(&self, _id: &str) -> Result<EmulatedSink, DeviceError> {
+        Ok(EmulatedSink {
+            next: Instant::now(),
+        })
+    }
+}
+
+/// Takes sound at the pace of a real device, and drops it.
+pub struct EmulatedSink {
+    next: Instant,
+}
+
+impl EmulatedSink {
+    const RATE: u32 = 48_000;
+    const PERIOD: Duration = Duration::from_millis(5);
+    const FRAMES: usize = 240;
+}
+
+impl Sink for EmulatedSink {
+    fn rate(&self) -> u32 {
+        Self::RATE
+    }
+
+    fn latency(&self) -> Duration {
+        Self::PERIOD
+    }
+
+    fn next(&mut self, fill: &mut dyn FnMut(&mut [Frame])) -> Result<(), DeviceError> {
+        std::thread::sleep(self.next.saturating_duration_since(Instant::now()));
+        self.next += Self::PERIOD;
+        fill(&mut [[0.0; 2]; Self::FRAMES]);
+        Ok(())
     }
 }
 

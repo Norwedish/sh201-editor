@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import { audio, startAudio } from "./lib/audioState.svelte";
+  import AudioStrip from "./lib/sections/AudioStrip.svelte";
   import Backup from "./lib/Backup.svelte";
   import Connection from "./lib/Connection.svelte";
   import Library from "./lib/Library.svelte";
@@ -6,9 +9,31 @@
   import Random from "./lib/Random.svelte";
   import Settings from "./lib/Settings.svelte";
   import ZoomControl from "./lib/ZoomControl.svelte";
+  import { zoom } from "./lib/zoomState.svelte";
+
+  /** The strip's height, with some room under it. */
+  const STRIP = 62;
+
+  const hasAudio = $derived(audio.update.support !== "absent");
+  let barHeight = $state(0);
+
+  // A link to an area must not lead under the top bar and the strip.
+  $effect(() => {
+    document.documentElement.style.setProperty("--covered", `${barHeight + (hasAudio ? STRIP : 8)}px`);
+  });
+
+  /** Uncovers a control that the keyboard reached under the top bar or the strip. */
+  function uncover({ target }: FocusEvent & { target: EventTarget | null }) {
+    if (!(target instanceof Element) || !target.matches(":focus-visible")) return;
+    const covered = (barHeight + (hasAudio ? STRIP : 8)) * zoom.applied;
+    const { top } = target.getBoundingClientRect();
+    if (top < covered) window.scrollBy(0, top - covered);
+  }
+
+  onMount(startAudio);
 </script>
 
-<header class="topbar">
+<header class="topbar" bind:offsetHeight={barHeight}>
   <h1>SH-201 <span>Editor</span></h1>
   <Connection />
   <div class="end">
@@ -19,14 +44,16 @@
     <ZoomControl />
     <nav class="jump" aria-label="Go to">
       <a href="#patch">Patch</a>
+      {#if hasAudio}<a href="#audio">Audio</a>{/if}
       <a href="#settings">Patch settings</a>
       <a href="#upper">Upper</a>
       <a href="#lower">Lower</a>
       <a href="#system">System</a>
     </nav>
   </div>
+  <AudioStrip />
 </header>
-<main>
+<main onfocusin={uncover}>
   <Panel />
 </main>
 {#if import.meta.env.DEV}

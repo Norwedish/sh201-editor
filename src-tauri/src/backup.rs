@@ -50,6 +50,15 @@ pub fn list(folder: &Path) -> Vec<BackupFile> {
     files
 }
 
+/// Whether a file name is not empty and leads nowhere else.
+pub fn is_plain_name(name: &str) -> bool {
+    !name.trim().is_empty()
+        && !name.contains("..")
+        && name
+            .chars()
+            .all(|character| character.is_alphanumeric() || " -_.()".contains(character))
+}
+
 /// Saves patches as `<name>.syx` in `folder`, which it creates. It never
 /// overwrites a file, and refuses a name that is empty or leads elsewhere.
 pub fn save(
@@ -57,12 +66,7 @@ pub fn save(
     name: &str,
     patches: &BTreeMap<UserPatch, Patch>,
 ) -> Result<PathBuf, String> {
-    let plain = !name.trim().is_empty()
-        && !name.contains("..")
-        && name
-            .chars()
-            .all(|character| character.is_alphanumeric() || " -_.()".contains(character));
-    if !plain {
+    if !is_plain_name(name) {
         return Err(format!("{name:?} is not a plain file name"));
     }
     std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;

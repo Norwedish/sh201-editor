@@ -179,6 +179,7 @@ const editor = spawn(executable, [], {
     SH201_EMULATOR: "1",
     SH201_BACKUPS_DIR: path.join(folder, "backups"),
     SH201_LIBRARY_DIR: path.join(folder, "library"),
+    SH201_RECORDINGS_DIR: path.join(folder, "recordings"),
     WEBVIEW2_USER_DATA_FOLDER: settings,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
   },

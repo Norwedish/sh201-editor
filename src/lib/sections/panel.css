@@ -1,5 +1,13 @@
 /* The panel's areas, sections and labels (docs/design/panel.md). */
 
+/* A link to an area stops below the top bar and the strip, which cover this
+   much of the page (App.svelte). Only the areas have it: with it on the
+   controls, or as scroll-padding on the page, WebKit scrolls them only
+   halfway into view. */
+.area {
+  scroll-margin-top: var(--covered);
+}
+
 .area {
   margin-bottom: 16px;
   padding: 10px 12px 2px;
@@ -7,7 +15,6 @@
   border-bottom: 4px solid var(--maroon);
   border-radius: 6px;
   background: #131415;
-  scroll-margin-top: 64px;
 }
 
 .area-head {

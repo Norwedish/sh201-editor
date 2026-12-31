@@ -6,13 +6,19 @@
     name,
     value,
     disabled = false,
+    wide = false,
+    onlook = undefined,
     onchange,
   }: {
-    info: ParamInfo;
+    info: Pick<ParamInfo, "min" | "max" | "labels">;
     /** The accessible name. */
     name: string;
     value: number;
     disabled?: boolean;
+    /** For long names, which it cuts off. */
+    wide?: boolean;
+    /** Someone may be about to open the list: time to bring it up to date. */
+    onlook?: () => void;
     onchange: (value: number) => void;
   } = $props();
 
@@ -21,9 +27,12 @@
 
 <select
   class="lcd-select"
+  class:wide
   aria-label={name}
   {disabled}
   value={String(value)}
+  onpointerenter={onlook}
+  onfocus={onlook}
   onchange={(event) => onchange(Number(event.currentTarget.value))}
 >
   {#each options as option (option.value)}
@@ -42,6 +51,11 @@
     color: var(--lcd-ink);
     font: 700 11px/1 Consolas, "DejaVu Sans Mono", monospace;
     cursor: pointer;
+  }
+
+  .wide {
+    width: 228px;
+    text-overflow: ellipsis;
   }
 
   .lcd-select:disabled {

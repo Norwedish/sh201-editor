@@ -12,7 +12,7 @@
     ends = undefined,
     onchange,
   }: {
-    info: ParamInfo;
+    info: Pick<ParamInfo, "min" | "max" | "labels">;
     /** The accessible name. */
     name: string;
     value: number;

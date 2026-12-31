@@ -2784,6 +2784,7 @@ version = "0.2.0"
 name = "sh201-editor"
 version = "0.2.0"
 dependencies = [
+ "audio-bridge",
  "midi-transport",
  "serde",
  "serde_json",
@@ -2792,6 +2793,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "usb-audio",
  "usb-setup",
  "usb-transport",
  "win-pnp",

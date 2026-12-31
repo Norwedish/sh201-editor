@@ -1,6 +1,7 @@
 //! The SH-201 editor app: the connection to the synth (Task 19), and the
 //! commands the knob prototype's benchmark uses (Task 18).
 
+mod audio;
 mod backup;
 mod commands;
 mod emulator;
@@ -12,7 +13,7 @@ mod pattern;
 mod session;
 mod setup;
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
 
 /// Whether the app was started for an automatic benchmark run, with the
 /// environment variable `SH201_BENCH=auto`.
@@ -82,6 +83,13 @@ pub fn run() {
             commands::pattern_undo,
             commands::pattern_redo,
             commands::pattern_history,
+            commands::audio_status,
+            commands::audio_devices,
+            commands::audio_output,
+            commands::audio_level,
+            commands::audio_record,
+            commands::audio_stop_recording,
+            commands::open_recordings_folder,
             commands::param_info,
             commands::block_info,
             commands::patch_values,
@@ -108,6 +116,7 @@ pub fn run() {
     // app runs, so no command can come before the connection exists.
     let statuses = app.handle().clone();
     let patches = app.handle().clone();
+    let sound = app.handle().clone();
     // Emitting fails only while the app shuts down.
     app.manage(commands::Connection::new(
         move |update| {
@@ -116,6 +125,14 @@ pub fn run() {
         move |update| {
             let _ignored = patches.emit(commands::PATCH_EVENT, update);
         },
+        move |update| {
+            let _ignored = sound.emit(audio::AUDIO_EVENT, update);
+        },
     ));
-    app.run(|_, _| {});
+    app.run(|app, event| {
+        if let RunEvent::Exit = event {
+            // Ends the sound and any recording neatly.
+            app.state::<commands::Connection>().audio().detach();
+        }
+    });
 }

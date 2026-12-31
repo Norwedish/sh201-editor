@@ -117,6 +117,8 @@ The owner's choice of 2026-12-31, from three mock-ups (Task 49). `spec/SPEC-audi
 - **The strip:** the same controls on one line under the top bar.
   - It shows only while the AUDIO area is out of view, so there is always exactly one of the two.
   - It lies over the page, so nothing on the panel moves when it appears.
+- **The meter of TO PC,** labelled SYNTH, shows what the synth sends, before LEVEL, because a recording gets the same.
+- **The keyboard:** a control that gets the focus under the top bar or the strip is scrolled into view.
 - **Without sound:** where the AUDIO area is absent, as on Linux, the strip is too.
 
 ## The owner's decisions

@@ -1340,9 +1340,9 @@ Compared on 2026-12-31, from 44.1 to 48 kHz at 100 ppm off, in blocks of 44 fram
 **Description:** The backend's commands, settings and meters, and the section with TO PC, REC and the status.
 
 **Acceptance criteria:**
-- [ ] The smoke test with the emulator: on, the meter moves, record, stop, and a file is there.
-- [ ] The choice is remembered, and the sound starts with the connection. The keyboard reaches everything, with accessible names.
-- [ ] Backup, restore, RANDOM and PATTERN pass their tests during sound.
+- [x] The smoke test with the emulator: on, the meter moves, record, stop, and a file is there.
+- [x] The choice is remembered, and the sound starts with the connection. The keyboard reaches everything, with accessible names.
+- [x] Backup, restore, RANDOM and PATTERN pass their tests during sound.
 
 **Dependencies:** Tasks 47, 48 and 49
 **Scope:** M

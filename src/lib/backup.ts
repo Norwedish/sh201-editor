@@ -42,9 +42,12 @@ export const onTransferStep = (handler: (step: TransferStep) => void): Promise<U
 
 const two = (value: number) => String(value).padStart(2, "0");
 
-/** The name of a backup made at `date`, local time: its date and time sort the newest first. */
-export function backupName(date: Date): string {
+/** A local date and time for a file name, which sorts by time. */
+export function timestamp(date: Date): string {
   const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
   const time = `${two(date.getHours())}-${two(date.getMinutes())}-${two(date.getSeconds())}`;
-  return `SH-201 backup ${day} ${time}`;
+  return `${day} ${time}`;
 }
+
+/** The name of a backup made at `date`, local time. */
+export const backupName = (date: Date) => `SH-201 backup ${timestamp(date)}`;

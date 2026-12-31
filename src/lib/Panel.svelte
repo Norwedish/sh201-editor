@@ -3,7 +3,9 @@
   import Defs from "./controls/Defs.svelte";
   import { clamp } from "./controls/drag";
   import Area from "./sections/Area.svelte";
+  import AudioArea from "./sections/AudioArea.svelte";
   import { fitToWindow } from "./sections/fit";
+  import { audio } from "./audioState.svelte";
   import { zoom } from "./zoomState.svelte";
   import "./sections/panel.css";
   import { connectionStatus, newest, onStatus, type StatusUpdate } from "./connection";
@@ -39,6 +41,10 @@
   let values: Map<string, number> = $state.raw(new Map());
   let latest: StatusUpdate = $state.raw({ seq: 0, status: { state: "disconnected" } });
   let unreadable = $state(false);
+
+  const hasAudio = $derived(audio.update.support !== "absent");
+  /** Another one whenever the panel gets other controls, so that it is fitted again. */
+  const contents = $derived({ infos, hasAudio });
 
   const connected = $derived(latest.status.state === "connected");
   /** The controls work once the temporary patch has been read. */
@@ -131,10 +137,11 @@
 {/if}
 <div
   class="panel"
-  use:fitToWindow={{ contents: infos, setting: zoom.setting, onzoom: (applied) => (zoom.applied = applied) }}
+  use:fitToWindow={{ contents, setting: zoom.setting, onzoom: (applied) => (zoom.applied = applied) }}
 >
   {#each AREAS as area (area.id)}
     <Area {area} {infos} {get} {set} {ready} />
+    {#if area.id === "patch" && hasAudio}<AudioArea />{/if}
   {/each}
 </div>
 <Pattern open={patternWindow.open} onclose={() => (patternWindow.open = false)} {get} {set} {show} {ready} />

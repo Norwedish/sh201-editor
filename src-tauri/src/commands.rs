@@ -12,6 +12,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, SystemTime};
 
+use audio_bridge::sound::Synth;
 use midi_transport::{MidiTransport, MidirTransport, TransportError};
 use serde::{Deserialize, Serialize};
 use sh201_core::map::{PatchSlot, PatternNote, UserPatch};
@@ -26,6 +27,7 @@ use win_pnp::{DeviceNode, Driver};
 
 use sh201_core::program::{Group, PatchNumber};
 
+use crate::audio::{self, Audio, AudioUpdate, DeviceView};
 use crate::backup;
 use crate::emulator::EmulatorHandle;
 use crate::history::{History, HistoryView};
@@ -565,14 +567,24 @@ pub struct Connection {
     /// take turns.
     stepping: Mutex<()>,
     emulator: EmulatorHandle,
+    audio: Arc<Audio>,
+}
+
+/// An open way to the synth.
+struct Opened {
+    transport: Box<dyn MidiTransport + Send>,
+    /// Its sound, where the editor carries it.
+    synth: Option<Synth>,
 }
 
 impl Connection {
     /// `publish_status` gets every status change, `publish_patch` every
-    /// update of the temporary patch.
+    /// update of the temporary patch, and `publish_audio` every update of
+    /// the sound.
     pub fn new(
         publish_status: impl Fn(&StatusUpdate) + Send + Sync + 'static,
         publish_patch: impl Fn(&PatchUpdate) + Send + Sync + 'static,
+        publish_audio: impl Fn(&AudioUpdate) + Send + Sync + 'static,
     ) -> Self {
         Self {
             session: Mutex::new(None),
@@ -592,7 +604,13 @@ impl Connection {
             }),
             stepping: Mutex::new(()),
             emulator: EmulatorHandle::default(),
+            audio: Arc::new(Audio::new(publish_audio)),
         }
+    }
+
+    /// The synth's sound, which comes and goes with the connection.
+    pub fn audio(&self) -> &Audio {
+        &self.audio
     }
 
     /// The ways to reach an SH-201 right now: USB on Windows, the MIDI ports
@@ -628,6 +646,8 @@ impl Connection {
     /// the identity. When nothing answers, that takes two seconds.
     pub fn connect(&self, id: &str) -> StatusUpdate {
         let mut session = lock(&self.session);
+        // The sound first: it shares the open device with the session.
+        self.audio.detach();
         if let Some(previous) = session.take() {
             previous.session.stop();
         }
@@ -641,31 +661,45 @@ impl Connection {
         self.patch.clear();
         let board = Arc::clone(&self.board);
         let patch = Arc::clone(&self.patch);
-        let started = self.open(&target).and_then(|transport| {
-            Session::start(
-                transport,
-                target.label(),
-                Timing::default(),
-                move |event| match event {
-                    SessionEvent::Status(status) => {
-                        board.set(status);
+        let audio = Arc::clone(&self.audio);
+        let started = self.open(&target).and_then(|Opened { transport, synth }| {
+            let session =
+                Session::start(transport, target.label(), Timing::default(), move |event| {
+                    match event {
+                        SessionEvent::Status(status) => {
+                            // MIDI ended by itself, so the synth is gone. The
+                            // sound lets go of it before anyone connects again.
+                            if matches!(status, Status::Failed { .. }) {
+                                audio.detach();
+                            }
+                            board.set(status);
+                        }
+                        SessionEvent::Patch(values) => {
+                            patch.publish(PatchUpdate::Loaded { values })
+                        }
+                        SessionEvent::PatchInfo(info) => {
+                            patch.publish(PatchUpdate::Info(PatchInfoView::of(info)));
+                        }
+                        SessionEvent::PatchUnreadable => patch.publish(PatchUpdate::Unreadable),
+                        SessionEvent::Changed(values) => {
+                            patch.publish(PatchUpdate::Changed { values });
+                        }
+                        SessionEvent::Stepped(values) => {
+                            patch.publish(PatchUpdate::Stepped { values });
+                        }
                     }
-                    SessionEvent::Patch(values) => patch.publish(PatchUpdate::Loaded { values }),
-                    SessionEvent::PatchInfo(info) => {
-                        patch.publish(PatchUpdate::Info(PatchInfoView::of(info)));
-                    }
-                    SessionEvent::PatchUnreadable => patch.publish(PatchUpdate::Unreadable),
-                    SessionEvent::Changed(values) => {
-                        patch.publish(PatchUpdate::Changed { values });
-                    }
-                    SessionEvent::Stepped(values) => {
-                        patch.publish(PatchUpdate::Stepped { values });
-                    }
-                },
-            )
+                })?;
+            Ok((session, synth))
         });
         match started {
-            Ok(started) => {
+            Ok((started, synth)) => {
+                if let Some(synth) = synth {
+                    self.audio.attach(synth, target == Target::Emulator);
+                    // It may have been unplugged just before that.
+                    if matches!(self.board.latest().status, Status::Failed { .. }) {
+                        self.audio.detach();
+                    }
+                }
                 *session = Some(Running {
                     target,
                     session: started,
@@ -679,6 +713,7 @@ impl Connection {
     /// Ends the session, if any.
     pub fn disconnect(&self) -> StatusUpdate {
         let mut session = lock(&self.session);
+        self.audio.detach();
         if let Some(previous) = session.take() {
             previous.session.stop();
         }
@@ -700,6 +735,7 @@ impl Connection {
         let mut session = lock(&self.session);
         match session.take_if(|running| running.target == *target) {
             Some(previous) => {
+                self.audio.detach();
                 previous.session.stop();
                 self.patch.forget_steps();
                 self.patch.forget_morph();
@@ -1338,20 +1374,29 @@ impl Connection {
         Ok(())
     }
 
-    fn open(&self, target: &Target) -> Result<Box<dyn MidiTransport + Send>, SessionError> {
+    fn open(&self, target: &Target) -> Result<Opened, SessionError> {
         Ok(match target {
             Target::Usb => open_usb()?,
-            Target::Midi(port) => Box::new(MidirTransport::open(port, port)?),
-            Target::Emulator => Box::new(self.emulator.connect()),
+            Target::Midi(port) => Opened {
+                transport: Box::new(MidirTransport::open(port, port)?),
+                synth: None,
+            },
+            Target::Emulator => Opened {
+                transport: Box::new(self.emulator.connect()),
+                synth: Some(audio::emulated_synth()),
+            },
         })
     }
 }
 
 /// The SH-201 over WinUSB.
 #[cfg(windows)]
-fn open_usb() -> Result<Box<dyn MidiTransport + Send>, SessionError> {
-    match UsbMidiTransport::open() {
-        Ok(transport) => Ok(Box::new(transport)),
+fn open_usb() -> Result<Opened, SessionError> {
+    match UsbMidiTransport::open_shared() {
+        Ok((transport, device)) => Ok(Opened {
+            transport: Box::new(transport),
+            synth: Some(audio::usb_synth(device)),
+        }),
         Err(TransportError::PortNotFound(_)) => Err(usb_not_found()),
         Err(error) => Err(SessionError::Transport(error)),
     }
@@ -1359,7 +1404,7 @@ fn open_usb() -> Result<Box<dyn MidiTransport + Send>, SessionError> {
 
 /// Elsewhere the SH-201 is a MIDI port of the system.
 #[cfg(not(windows))]
-fn open_usb() -> Result<Box<dyn MidiTransport + Send>, SessionError> {
+fn open_usb() -> Result<Opened, SessionError> {
     Err(usb_not_found())
 }
 
@@ -1914,6 +1959,73 @@ pub fn pattern_history(connection: State<'_, Connection>) -> HistoryView {
     connection.pattern_history()
 }
 
+/// What the sound does now; its changes go out as events.
+#[tauri::command]
+pub async fn audio_status(app: AppHandle) -> Result<AudioUpdate, String> {
+    blocking(app, |connection| connection.audio().update()).await
+}
+
+/// The devices that the synth can play on.
+#[tauri::command]
+pub async fn audio_devices(app: AppHandle) -> Result<Vec<DeviceView>, String> {
+    blocking(app, |connection| connection.audio().devices()).await?
+}
+
+/// Turns the synth's sound to the PC on or off. Without a device, it follows
+/// Windows' default one.
+#[tauri::command]
+pub async fn audio_output(
+    app: AppHandle,
+    on: bool,
+    device: Option<DeviceView>,
+    spare_ms: u64,
+) -> Result<(), String> {
+    blocking(app, move |connection| {
+        connection.audio().set_output(on, device, spare_ms);
+    })
+    .await
+}
+
+/// The volume on the PC, in dB. Called for every step of a drag.
+#[tauri::command]
+pub fn audio_level(connection: State<'_, Connection>, db: f32) {
+    connection.audio().set_level(db);
+}
+
+/// Records the synth to `<name>.wav` in the folder of recordings.
+#[tauri::command]
+pub async fn audio_record(app: AppHandle, name: String) -> Result<(), String> {
+    let folder = recordings_folder(&app)?;
+    blocking(app, move |connection| {
+        connection.audio().record(&folder, &name)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn audio_stop_recording(app: AppHandle) -> Result<(), String> {
+    blocking(app, |connection| connection.audio().stop_recording()).await
+}
+
+/// Opens the folder of recordings in the file manager, creating it if need
+/// be.
+#[tauri::command]
+pub fn open_recordings_folder(app: AppHandle) -> Result<(), String> {
+    open_folder(&recordings_folder(&app)?)
+}
+
+/// The editor's folder of recordings, in the user's music, or the folder
+/// that `SH201_RECORDINGS_DIR` names, as the smoke test does.
+fn recordings_folder(app: &AppHandle) -> Result<PathBuf, String> {
+    if let Some(folder) = std::env::var_os("SH201_RECORDINGS_DIR") {
+        return Ok(folder.into());
+    }
+    app.path()
+        .audio_dir()
+        .map(|music| music.join("SH-201 Editor"))
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 pub fn param_info(params: Vec<ParamKey>) -> Vec<ParamInfo> {
     Connection::param_info(&params)
@@ -1988,6 +2100,7 @@ mod tests {
                 let _ignored = sender.send(update.clone());
             },
             |_| {},
+            |_| {},
         );
         (connection, published)
     }
@@ -2000,6 +2113,7 @@ mod tests {
             move |update| {
                 let _ignored = sender.send(update.clone());
             },
+            |_| {},
         );
         (connection, patches)
     }
@@ -2972,6 +3086,64 @@ mod tests {
                 value: 33,
             })
         });
+    }
+
+    fn plays(connection: &Connection) -> bool {
+        let playback = connection.audio().update().playback;
+        matches!(playback, audio::Playback::Playing { .. })
+    }
+
+    #[test]
+    fn the_sound_starts_with_the_connection_and_ends_with_it() {
+        let (connection, _published) = connection();
+        connection.audio().set_output(true, None, 5);
+        assert!(!plays(&connection));
+        connection.connect(EMULATOR);
+        wait_until(|| plays(&connection));
+        // A cable that is pulled, noticed by the session.
+        connection.unplug_emulator();
+        wait_until(|| matches!(connection.status().status, Status::Failed { .. }));
+        assert_eq!(
+            connection.audio().update().playback,
+            audio::Playback::Off,
+            "the sound has let go before the status says so"
+        );
+        connection.connect(EMULATOR);
+        wait_until(|| plays(&connection));
+        connection.disconnect();
+        assert!(!plays(&connection));
+        assert_ne!(connection.audio().update().support, audio::Support::Ready);
+    }
+
+    #[test]
+    fn patches_go_both_ways_while_there_is_sound() {
+        let (connection, patches) = live_connection();
+        let connection =
+            connection.with_emulator(EmulatorHandle::with_reply_gap(Duration::from_millis(1)));
+        connection.audio().set_output(true, None, 5);
+        connection.connect(EMULATOR);
+        settle(&patches);
+        let folder = library_scratch("during-sound");
+        connection.audio().record(&folder, "take").unwrap();
+        let fast = Pace {
+            message_gap: Duration::from_millis(1),
+            patch_gap: Duration::from_millis(1),
+        };
+        let path = connection.back_up(&folder, "Backup", |_, _| {}).unwrap();
+        let slots = [UserSlot { bank: 0, number: 5 }];
+        assert_eq!(
+            connection.restore(Path::new(&path), &slots, fast, |_, _| {}),
+            Ok(())
+        );
+        connection.random_patch(&no_locks(), 1).unwrap();
+        connection.random_undo().unwrap();
+        connection.pattern_tool(up_and_down(), 1).unwrap();
+        assert!(plays(&connection));
+        connection.audio().stop_recording();
+        let recording = connection.audio().update().recording.unwrap();
+        assert_eq!((recording.running, recording.problem), (false, None));
+        assert!(recording.seconds > 0.1);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     /// The statuses published since the last call.
