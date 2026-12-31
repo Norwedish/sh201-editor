@@ -1265,7 +1265,11 @@ Each reports the packets, their lengths, the missing and late ones, the longest 
 ## Phase 9: The audio bridge (V3)
 
 ### Task 44: One connection for MIDI and audio
-**Description:** V1's USB transport and the sound use one open SH-201, in the way chosen at Checkpoint H1.
+**Description:** V1's USB transport and the sound use one open SH-201, through the WinUSB layer of the trial (the owner's choice, 2026-12-31). `NusbPipe` is the only part of V1 that uses `nusb`; a pipe over the new layer takes its place, and `nusb` goes once nothing uses it.
+
+What the trial taught:
+- MIDI needs several reads waiting, or a thread with a high priority: with one read at normal priority, a busy PC lost packets.
+- Selecting an alternate setting can fail with "busy" (Windows error 170) while MIDI is in use, so it is asked again.
 
 **Acceptance criteria:**
 - [ ] V1's transport tests pass unchanged.

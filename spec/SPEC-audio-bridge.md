@@ -51,7 +51,7 @@ Before anything of the editor is built, a small program on the owner's PC answer
 **If sending does not work** in short packets, synth → PC and recording go on, and the owner decides what 0.3.0 becomes. This spec is then revised before the plan continues.
 
 The trial also decides how MIDI and audio share the connection, which needs the owner's approval, because it touches V1's transport. The driver for DAWs uses the same part, without the editor:
-- **A WinUSB layer of our own** for the SH-201 on Windows, for MIDI and audio, in place of `nusb`.
+- **A WinUSB layer of our own** for the SH-201 on Windows, for MIDI and audio, in place of `nusb`. The owner chose this on 2026-12-31, after the trial.
 - **`nusb` with isochronous transfers,** once released. An API for them was proposed in December 2026 (its pull request #263), without a date.
 - **A copy of `nusb`** in the repository with the few functions added.
 
@@ -178,5 +178,5 @@ As before, plus:
 ## Open questions
 
 1. The four questions under "What is known, and what is not".
-2. How MIDI and audio share the connection: decided by the owner after the trial.
+2. How MIDI and audio share the connection: answered on 2026-12-31. A WinUSB layer of our own.
 3. The place of the AUDIO section: chosen by the owner from mock-ups.
