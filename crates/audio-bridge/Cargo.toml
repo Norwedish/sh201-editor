@@ -1,0 +1,17 @@
+[package]
+name = "audio-bridge"
+description = "Carries the SH-201's sound to the PC's sound devices and back: the buffer between two clocks and the converter that follows their difference."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# Converts between sample rates. The owner chose it on 2026-12-31, after the
+# comparison in Task 46. Without its FFT part, which only suits fixed rates.
+rubato = { version = "5.2.0", default-features = false }
+usb-audio = { path = "../usb-audio" }
+
+[lints]
+workspace = true

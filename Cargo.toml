@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/audio-bridge",
     "crates/midi-transport",
     "crates/sh201-core",
     "crates/sh201-emulator",
@@ -28,3 +29,10 @@ unwrap_used = "deny"
 # unsafe block holds one operation and says why it is sound.
 undocumented_unsafe_blocks = "deny"
 multiple_unsafe_ops_per_block = "deny"
+
+# Converting sound is far too slow without this, and an hour of it is a test.
+[profile.dev.package.audio-bridge]
+opt-level = 3
+
+[profile.dev.package.rubato]
+opt-level = 3
