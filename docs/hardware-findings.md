@@ -464,3 +464,26 @@ With `trial` from `crates/usb-audio`, on the owner's PC with the editor closed. 
 - **The clock:** 44 102 Hz by the PC's clock, 51 to 52 ppm fast. The converter has to follow that.
 - **The level:** peaks up to -16 dBFS in these runs.
 - **Alternate setting 1** of the MIDI interface has the interrupt endpoint, as Linux showed.
+
+### Step 2: sending
+
+- **Short packets reach the synth.** A tone of 440 Hz at -20 dBFS for a minute, in packets of 264 and 270 bytes with 4 waiting: all 60,000 were sent on time, and the owner heard an even, clean tone.
+
+### Step 3: both at once, with MIDI
+
+Six runs of a minute with the tone, sending as many frames as arrived, and reading the temporary patch every 5 seconds over the same connection:
+
+| Waiting to be sent | Bad packets, both ways | Ran dry | Fewest waiting | Patch readings the same |
+|---|---|---|---|---|
+| 8 ms | 0 | 0 | 7 | 12 of 12 |
+| 6 ms | 0 | 0 | 5 | 12 of 12 |
+| 4 ms | 0 | 0 | 3 | 12 of 12 |
+| 3 ms | 0 | 0 | 2 | 12 of 12 |
+| 2 ms | 0 | 0 | 1 | 12 of 12 |
+| 4 ms, every processor busy | 0 | 0 | 2 | 10 of 12, 2 incomplete |
+
+- **The PC's sound does not come back** in the synth's sound with the patch of that moment: 440 Hz was at -129 dBFS while the synth was silent. With EXT IN as an oscillator's wave it is still to be tried.
+- **Silence** from the synth is at about -80 dBFS.
+- **Reading a patch** takes 0.53 s during sound, as it does without.
+- **MIDI on a busy PC:** the trial reads one MIDI packet at a time. On a thread of normal priority it then lost packets, and in two more runs without sending only 4 of 24 readings were the same. With the "Pro Audio" priority, 24 of 24 were. So whatever reads MIDI next to the sound needs that priority, or several reads waiting, as V1's transport has. That transport has not been tried on a busy PC.
+- **"Busy":** once, selecting alternate setting 1 of interface 0 failed with Windows error 170 while another thread was starting to read MIDI. The trial now asks again for up to half a second. In the runs after that it was not needed, so asking again has not been seen to help yet.
