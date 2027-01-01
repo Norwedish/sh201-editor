@@ -42,7 +42,7 @@ mod windows {
     use audio_bridge::devices::{Source, Sources};
     use audio_bridge::player::{Choice, Player, Setup};
     use audio_bridge::samples::frames_from_bytes;
-    use audio_bridge::windows::{WindowsDevices, list_sinks};
+    use audio_bridge::windows::{WindowsDevices, list_devices};
     use audio_bridge::{Writer, ring};
     use sh201_emulator::sound::EmulatedSound;
     use usb_audio::{Device, Running, SynthSound, stop_on_ctrl_c, stop_requested};
@@ -56,7 +56,7 @@ mod windows {
             "usage: listen list | play|hear [--device N] [--seconds N] [--spare MS] [--emulator]";
         let mut args = std::env::args().skip(1);
         let command = args.next().ok_or(USAGE)?;
-        let devices = list_sinks()?;
+        let (devices, _) = list_devices()?;
         if command == "list" {
             for (number, device) in devices.iter().enumerate() {
                 println!("{number}: {}", device.name);

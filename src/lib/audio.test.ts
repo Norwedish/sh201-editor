@@ -6,14 +6,18 @@ import {
   deviceOptions,
   elapsed,
   fallen,
+  inputLine,
   meterLights,
   parseSettings,
   recordingLine,
   recordingName,
+  shortStatus,
   statusLine,
   toDb,
   type Playback,
   type Recording,
+  type Sending,
+  type WaySettings,
 } from "./audio";
 
 const SPEAKERS = { id: "1", name: "Speakers" };
@@ -30,40 +34,68 @@ describe("LEVEL", () => {
 
 describe("parseSettings", () => {
   it("is off on Windows' default device the first time", () => {
-    expect(parseSettings(null)).toEqual({ on: false, device: null, level: 0, spareMs: 3 });
+    expect(parseSettings(null).toPc).toEqual({ on: false, device: null, level: 0, spareMs: 3 });
+    expect(parseSettings(null).toSynth).toEqual({ on: false, device: null, level: -12, spareMs: 3 });
   });
 
   it("brings back what was stored", () => {
-    const settings = { on: true, device: CABLE, level: -12, spareMs: 5 };
+    const settings = {
+      toPc: { on: true, device: CABLE, level: -12, spareMs: 5 },
+      toSynth: { on: true, device: SPEAKERS, level: 0, spareMs: 9 },
+    };
     expect(parseSettings(JSON.stringify(settings))).toEqual(settings);
   });
 
   it("replaces only what does not fit", () => {
     expect(parseSettings("nonsense")).toEqual(FIRST_SETTINGS);
     expect(parseSettings("null")).toEqual(FIRST_SETTINGS);
-    expect(parseSettings('{"on":true,"device":{"id":1},"level":7,"spareMs":900}')).toEqual({
+    expect(parseSettings('{"toSynth":{"on":true,"device":{"id":1},"level":7,"spareMs":900}}')).toEqual({
       ...FIRST_SETTINGS,
-      on: true,
+      toSynth: { ...FIRST_SETTINGS.toSynth, on: true },
     });
   });
 });
 
 describe("deviceOptions", () => {
-  it("starts with Windows' default device, and sorts the others", () => {
-    expect(deviceOptions([SPEAKERS, CABLE], CABLE).map((option) => option.label)).toEqual([
-      "Windows' default device",
-      "Cable",
-      "Speakers",
-    ]);
+  const list = (...devices: (typeof CABLE)[]) => ({ devices, defaultId: SPEAKERS.id });
+  const settings = (toPc: Partial<WaySettings>, toSynth: Partial<WaySettings> = {}) => ({
+    toPc: { ...FIRST_SETTINGS.toPc, ...toPc },
+    toSynth: { ...FIRST_SETTINGS.toSynth, ...toSynth },
+  });
+
+  it("starts with the choice without a device, and sorts the others", () => {
+    const labels = (way: "toPc" | "toSynth") =>
+      deviceOptions(way, list(SPEAKERS, CABLE), settings({ device: CABLE })).map((option) => option.label);
+    expect(labels("toPc")).toEqual(["Windows' default device", "Cable", "Speakers"]);
+    expect(labels("toSynth")).toEqual(["Everything except the editor", "Cable", "Speakers"]);
   });
 
   it("keeps a chosen device that is not there, and says so", () => {
-    expect(deviceOptions([SPEAKERS], CABLE).at(-1)).toEqual({ device: CABLE, label: "Cable (not there)" });
+    const options = deviceOptions("toPc", list(SPEAKERS), settings({ device: CABLE }));
+    expect(options.at(-1)).toEqual({ device: CABLE, label: "Cable (not there)", refused: false });
   });
 
   it("numbers devices with the same name", () => {
-    const labels = deviceOptions([SPEAKERS, { ...SPEAKERS, id: "3" }], null).map((option) => option.label);
-    expect(labels.slice(1)).toEqual(["Speakers", "Speakers (2)"]);
+    const options = deviceOptions("toPc", list(SPEAKERS, { ...SPEAKERS, id: "3" }), settings({}));
+    expect(options.slice(1).map((option) => option.label)).toEqual(["Speakers", "Speakers (2)"]);
+  });
+
+  it("refuses what would bring the synth's sound back to it, and says why", () => {
+    const refused = (...args: Parameters<typeof settings>) =>
+      (["toPc", "toSynth"] as const).map((way) =>
+        deviceOptions(way, list(SPEAKERS, CABLE), settings(...args))
+          .filter((option) => option.refused)
+          .map((option) => option.label),
+      );
+    expect(refused({}, {})).toEqual([[], []]);
+    expect(refused({ on: true })).toEqual([[], ["Speakers (the synth plays here)"]]);
+    expect(refused({ on: true, device: CABLE })).toEqual([[], ["Cable (the synth plays here)"]]);
+    expect(refused({}, { on: true })).toEqual([[], []]);
+    expect(refused({}, { on: true, device: SPEAKERS })).toEqual([
+      ["Windows' default device (TO SYNTH takes its sound)", "Speakers (TO SYNTH takes its sound)"],
+      [],
+    ]);
+    expect(refused({}, { on: true, device: CABLE })).toEqual([["Cable (TO SYNTH takes its sound)"], []]);
   });
 });
 
@@ -85,6 +117,51 @@ describe("statusLine", () => {
       problem: true,
     });
     expect(line({ state: "failed", device: null, reason: "gone" }).text).toContain("The sound over USB");
+  });
+});
+
+describe("the sound to the synth", () => {
+  const update = (sending: Sending, playback: Playback = { state: "off" }) => ({
+    ...NO_AUDIO,
+    support: "ready" as const,
+    latencyMs: 11,
+    playback,
+    input: { ...NO_AUDIO.input, sending, latencyMs: 9.4 },
+  });
+  const on = (device: string): Playback => ({ state: "playing", device });
+
+  it("has its latency in the status, next to that of the sound to the PC", () => {
+    expect(statusLine(update({ state: "sending" })).text).toBe("To the synth, 9 ms");
+    expect(statusLine(update({ state: "sending" }, on("Speakers"))).text).toBe("Playing, 11 ms. To the synth, 9 ms");
+    expect(statusLine(update({ state: "blocked", device: "Speakers" })).text).toBe("Off");
+  });
+
+  it("has only the latencies on the strip", () => {
+    expect(shortStatus(update({ state: "sending" }, on("Speakers")))).toBe("11 / 9 ms");
+    expect(shortStatus(update({ state: "sending" }))).toBe("9 ms");
+    expect(shortStatus(update({ state: "off" }, on("Speakers")))).toBe("11 ms");
+    expect(shortStatus(update({ state: "off" }))).toBe("Off");
+  });
+
+  it("says what is wrong, and what to do", () => {
+    expect(inputLine(update({ state: "off" }), null)).toBeNull();
+    expect(inputLine(update({ state: "blocked", device: "Speakers" }), SPEAKERS)?.text).toContain("plays on Speakers");
+    expect(inputLine(update({ state: "missing", device: "Cable" }), CABLE)?.text).toContain("Cable is not there");
+    expect(inputLine(update({ state: "failed", reason: "in use" }), null)).toEqual({
+      text: "The PC's sound cannot be taken: in use. Trying again",
+      problem: true,
+    });
+  });
+
+  it("warns of a loop that it cannot see, through a virtual device", () => {
+    const warns = (device: string, source: typeof CABLE | null) =>
+      inputLine(update({ state: "sending" }, on(device)), source) !== null;
+    expect(warns("Speakers", null)).toBe(false);
+    expect(warns("CABLE Input (VB-Audio Virtual Cable)", null)).toBe(true);
+    expect(warns("Voicemeeter Input", SPEAKERS)).toBe(true);
+    // A virtual device only holds what programs play on it.
+    expect(warns("Voicemeeter Input", { id: "4", name: "Voicemeeter AUX Input" })).toBe(false);
+    expect(inputLine(update({ state: "sending" }), null)).toBeNull();
   });
 });
 

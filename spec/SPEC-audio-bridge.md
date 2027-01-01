@@ -87,7 +87,7 @@ A section on the panel with:
 The synth's own sound must not go back to the synth:
 - The device that TO PC plays on cannot be chosen as the source of TO SYNTH, and the other way round. The list shows why.
 - When Windows' default device changes into the source, TO SYNTH stops and says so.
-- **A virtual mixer can still make a loop** that the editor cannot see: it plays the synth's sound again as a sound of its own, which "everything except the editor" then takes along. The editor warns when that source is chosen while TO PC plays on a virtual device it recognises, and the guide explains it.
+- **A virtual mixer can still make a loop** that the editor cannot see: it plays the synth's sound again as a sound of its own, which "everything except the editor" then takes along. The editor warns when that source, or a sound card, is chosen while TO PC plays on a virtual device it recognises, and the guide explains it. It recognises them by name, and does not warn when the source is a virtual device too, as that holds only what programs play on it.
 
 ### Latency
 

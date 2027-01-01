@@ -1,6 +1,7 @@
-// Smoke test of the AUDIO area and its strip (Task 50), against the
-// emulator, whose test tone goes to emulated devices that play nothing: the
-// sound goes on, the meter moves, and a recording leaves a file.
+// Smoke test of the AUDIO area and its strip (Tasks 50 and 51), against the
+// emulator. Its test tone goes to emulated devices that play nothing, and
+// gets their tone: the sound goes on both ways, the meters move, and a
+// recording leaves a file.
 
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -10,8 +11,11 @@ function waitFor(check, message, timeout = 10000) {
 }
 
 const text = (selector) => browser.execute((selector) => document.querySelector(selector)?.textContent.trim() ?? null, selector);
-const loudness = (root) =>
-  browser.execute((root) => Number(document.querySelector(`${root} [role="meter"]`)?.getAttribute("aria-valuenow")), root);
+const loudness = (root, name = "Sound from the synth") =>
+  browser.execute(
+    (selector) => Number(document.querySelector(selector)?.getAttribute("aria-valuenow")),
+    `${root} [aria-label="${name}"]`,
+  );
 const recordings = () => readdirSync(process.env.SH201_RECORDINGS_DIR);
 
 async function connect() {
@@ -53,7 +57,28 @@ describe("The AUDIO area against the emulator", () => {
     await list.selectByVisibleText("Emulated headphones");
     await waitFor(async () => /^Playing/.test(await text("#audio-status")), "it never played there");
     const stored = await browser.execute(() => JSON.parse(localStorage.getItem("sh201-editor.audio")));
-    expect(stored).toMatchObject({ on: true, device: { name: "Emulated headphones" }, level: 0 });
+    expect(stored.toPc).toMatchObject({ on: true, device: { name: "Emulated headphones" }, level: 0 });
+  });
+
+  it("sends the PC's sound to the synth, but not that of the device the synth plays on", async () => {
+    await (await $('#audio [aria-label="Sound to the synth"]')).click();
+    await waitFor(async () => /^Playing, \d+ ms. To the synth, \d+ ms$/.test(await text("#audio-status")), "it never sent");
+    await waitFor(async () => Math.abs((await loudness("#audio", "Sound from the PC")) + 14) <= 1, "its meter never moved");
+    const refused = (list) =>
+      browser.execute(
+        (selector) => [...document.querySelectorAll(selector)].map((option) => option.textContent),
+        `#audio [aria-label="${list}"] option:disabled`,
+      );
+    expect(await refused("Sound from")).toEqual(["Emulated headphones (the synth plays here)"]);
+    await (await $('#audio [aria-label="Sound from"]')).selectByVisibleText("Emulated speakers");
+    await waitFor(async () => (await refused("Play on")).length === 2, "the synth may play on its source");
+    // Chosen while TO PC was off, and then turned on.
+    await (await $('#audio [aria-label="Sound to the PC"]')).click();
+    await (await $('#audio [aria-label="Sound from"]')).selectByVisibleText("Emulated headphones");
+    await (await $('#audio [aria-label="Sound to the PC"]')).click();
+    await waitFor(async () => (await text("#to-synth-status")).startsWith("The synth plays on Emulated headphones"), "it went on");
+    await (await $('#audio [aria-label="Sound from"]')).selectByVisibleText("Everything except the editor");
+    await waitFor(async () => (await text("#to-synth-status")) === "", "the problem stayed");
     await browser.saveScreenshot("e2e/screenshots/audio-area.png");
   });
 
@@ -101,7 +126,7 @@ describe("The AUDIO area against the emulator", () => {
     expect(top).toBeGreaterThanOrEqual(covered);
     // Both control the same sound.
     await (await $('#audio-strip [aria-label="Sound to the PC"]')).click();
-    await waitFor(async () => (await text("#audio-status")) === "Off", "the strip did not turn it off");
+    await waitFor(async () => /^To the synth/.test(await text("#audio-status")), "the strip did not turn it off");
     await (await $('#audio-strip [aria-label="Sound to the PC"]')).click();
     await browser.execute(() => document.querySelector('.jump a[href="#audio"]').click());
     await waitFor(async () => !(await strip()), "the strip never went");
@@ -114,6 +139,6 @@ describe("The AUDIO area against the emulator", () => {
     await waitFor(async () => (await text("#connection-status .headline")) === "The connection was lost", "nothing noticed");
     await waitFor(() => recordings().length === 2, "the recording is gone");
     await connect();
-    await waitFor(async () => /^Playing/.test(await text("#audio-status")), "it did not start again");
+    await waitFor(async () => /^Playing, .*To the synth/.test(await text("#audio-status")), "it did not start again");
   });
 });

@@ -7,6 +7,7 @@
     value,
     disabled = false,
     wide = false,
+    refused = [],
     onlook = undefined,
     onchange,
   }: {
@@ -17,12 +18,14 @@
     disabled?: boolean;
     /** For long names, which it cuts off. */
     wide?: boolean;
+    /** Which of the labels cannot be chosen now. */
+    refused?: boolean[];
     /** Someone may be about to open the list: time to bring it up to date. */
     onlook?: () => void;
     onchange: (value: number) => void;
   } = $props();
 
-  const options = $derived(info.labels.map((label, index) => ({ value: info.min + index, label })));
+  const options = $derived(info.labels.map((label, index) => ({ value: info.min + index, label, refused: refused[index] })));
 </script>
 
 <select
@@ -36,7 +39,7 @@
   onchange={(event) => onchange(Number(event.currentTarget.value))}
 >
   {#each options as option (option.value)}
-    <option value={String(option.value)}>{option.label}</option>
+    <option value={String(option.value)} disabled={option.refused}>{option.label}</option>
   {/each}
 </select>
 
@@ -54,7 +57,8 @@
   }
 
   .wide {
-    width: 228px;
+    width: 100%;
+    max-width: 228px;
     text-overflow: ellipsis;
   }
 

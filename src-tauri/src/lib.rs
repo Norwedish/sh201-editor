@@ -87,6 +87,8 @@ pub fn run() {
             commands::audio_devices,
             commands::audio_output,
             commands::audio_level,
+            commands::audio_input,
+            commands::audio_input_level,
             commands::audio_record,
             commands::audio_stop_recording,
             commands::open_recordings_folder,

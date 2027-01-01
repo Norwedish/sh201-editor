@@ -64,10 +64,20 @@ impl WindowsDevices {
     }
 }
 
-/// The devices that play, for a list to choose from.
-pub fn list_sinks() -> Result<Vec<DeviceInfo>, DeviceError> {
+/// The devices that play, for a list to choose from, and the id of Windows'
+/// default one.
+pub fn list_devices() -> Result<(Vec<DeviceInfo>, Option<String>), DeviceError> {
     start_com()?;
-    list(&DeviceEnumerator::new().map_err(device_error)?)
+    let enumerator = DeviceEnumerator::new().map_err(device_error)?;
+    Ok((list(&enumerator)?, default_id(&enumerator)?))
+}
+
+fn default_id(enumerator: &DeviceEnumerator) -> Result<Option<String>, DeviceError> {
+    match enumerator.get_default_device(Direction::Render) {
+        Ok(device) => device.get_id().map(Some).map_err(device_error),
+        Err(WasapiError::Windows(error)) if error.code().0 == NOT_FOUND => Ok(None),
+        Err(error) => Err(device_error(error)),
+    }
 }
 
 /// Windows keeps this per thread, and asking again does no harm.
@@ -103,11 +113,7 @@ impl Devices for WindowsDevices {
     }
 
     fn default_id(&self) -> Result<Option<String>, DeviceError> {
-        match self.enumerator.get_default_device(Direction::Render) {
-            Ok(device) => device.get_id().map(Some).map_err(device_error),
-            Err(WasapiError::Windows(error)) if error.code().0 == NOT_FOUND => Ok(None),
-            Err(error) => Err(device_error(error)),
-        }
+        default_id(&self.enumerator)
     }
 
     fn changed(&self) -> bool {
@@ -402,7 +408,7 @@ mod tests {
     #[test]
     fn listing_the_devices_does_not_fail_without_any() {
         // A build machine may have none, or no sound service at all.
-        if let Ok(devices) = list_sinks() {
+        if let Ok((devices, _)) = list_devices() {
             assert!(devices.iter().all(|device| !device.id.is_empty()));
         }
     }

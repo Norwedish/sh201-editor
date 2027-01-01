@@ -1,5 +1,5 @@
-// The synth's sound on the PC, and recording it (Task 50): the backend's
-// commands and events, and what the UI says about them.
+// The synth's sound on the PC and the PC's sound to the synth, and recording
+// (Tasks 50 and 51): the backend's commands and events, and what the UI says about them.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -10,6 +10,15 @@ export interface AudioDevice {
   name: string;
 }
 
+/** The devices to choose from, and which one is Windows' default now. */
+export interface DeviceList {
+  devices: AudioDevice[];
+  defaultId: string | null;
+}
+
+/** The two ways of the sound. */
+export type Way = "toPc" | "toSynth";
+
 export type Playback =
   | { state: "off" }
   | { state: "starting" }
@@ -18,6 +27,25 @@ export type Playback =
   | { state: "noDevice" }
   /** Without a device, the sound over USB failed. */
   | { state: "failed"; device: string | null; reason: string };
+
+export type Sending =
+  | { state: "off" }
+  | { state: "starting" }
+  | { state: "sending" }
+  /** The synth plays on this device, so its own sound would come back. */
+  | { state: "blocked"; device: string }
+  | { state: "missing"; device: string }
+  | { state: "failed"; reason: string };
+
+/** The sound to the synth. */
+export interface InputUpdate {
+  on: boolean;
+  sending: Sending;
+  latencyMs: number;
+  spareMs: number;
+  dropouts: number;
+  peaks: [number, number];
+}
 
 /** A recording that runs, or the last one. */
 export interface Recording {
@@ -40,6 +68,7 @@ export interface AudioUpdate {
   dropouts: number;
   /** The loudest samples since the last update, from 0 to 1, left and right. */
   peaks: [number, number];
+  input: InputUpdate;
   recording: Recording | null;
 }
 
@@ -51,15 +80,20 @@ export const NO_AUDIO: AudioUpdate = {
   spareMs: 3,
   dropouts: 0,
   peaks: [0, 0],
+  input: { on: false, sending: { state: "off" }, latencyMs: 0, spareMs: 3, dropouts: 0, peaks: [0, 0] },
   recording: null,
 };
 
 export const audioStatus = () => invoke<AudioUpdate>("audio_status");
-export const audioDevices = () => invoke<AudioDevice[]>("audio_devices");
-/** Without a device, the sound follows Windows' default one. */
-export const audioOutput = (on: boolean, device: AudioDevice | null, spareMs: number) =>
-  invoke<void>("audio_output", { on, device, spareMs });
-export const audioLevel = (db: number) => invoke<void>("audio_level", { db });
+export const audioDevices = () => invoke<DeviceList>("audio_devices");
+/**
+ * Without a device, the synth plays on Windows' default one, and gets
+ * everything except the editor's own sound.
+ */
+export const audioWay = (way: Way, on: boolean, device: AudioDevice | null, spareMs: number) =>
+  invoke<void>(way === "toPc" ? "audio_output" : "audio_input", { on, device, spareMs });
+export const audioLevel = (way: Way, db: number) =>
+  invoke<void>(way === "toPc" ? "audio_level" : "audio_input_level", { db });
 export const audioRecord = (name: string) => invoke<void>("audio_record", { name });
 export const audioStopRecording = () => invoke<void>("audio_stop_recording");
 export const openRecordingsFolder = () => invoke<void>("open_recordings_folder");
@@ -77,26 +111,41 @@ export const LEVEL = {
   labels: Array.from({ length: 1 - MIN_DB }, (_, index) => (index === 0 ? "OFF" : `${MIN_DB + index} dB`)),
 };
 
-/** What the editor remembers. A recording is not among it. */
-export interface AudioSettings {
+/** What the editor remembers of one way. */
+export interface WaySettings {
   on: boolean;
-  /** Null for Windows' default device. */
+  /** Null for Windows' default device, or for everything except the editor. */
   device: AudioDevice | null;
   level: number;
   /** How much sound waited at last, so that nothing dropped out. */
   spareMs: number;
 }
 
-export const FIRST_SETTINGS: AudioSettings = { on: false, device: null, level: 0, spareMs: NO_AUDIO.spareMs };
+/** What the editor remembers. A recording is not among it. */
+export type AudioSettings = Record<Way, WaySettings>;
+
+export const FIRST_SETTINGS: AudioSettings = {
+  toPc: { on: false, device: null, level: 0, spareMs: NO_AUDIO.spareMs },
+  // The PC's sound is often much louder than the synth's.
+  toSynth: { on: false, device: null, level: -12, spareMs: NO_AUDIO.input.spareMs },
+};
 
 /** Stored settings, with the first ones for whatever does not fit. */
 export function parseSettings(stored: string | null): AudioSettings {
-  let found: Partial<Record<keyof AudioSettings, unknown>>;
+  let found: Partial<Record<Way, unknown>>;
   try {
     found = Object(JSON.parse(stored ?? "{}"));
   } catch {
     found = {};
   }
+  return {
+    toPc: parseWay(found.toPc, FIRST_SETTINGS.toPc),
+    toSynth: parseWay(found.toSynth, FIRST_SETTINGS.toSynth),
+  };
+}
+
+function parseWay(stored: unknown, first: WaySettings): WaySettings {
+  const found = Object(stored) as Partial<Record<keyof WaySettings, unknown>>;
   const { on, level, spareMs } = found;
   const device = Object(found.device) as Partial<Record<keyof AudioDevice, unknown>>;
   const whole = (value: unknown, min: number, max: number): value is number =>
@@ -105,33 +154,49 @@ export function parseSettings(stored: string | null): AudioSettings {
     on: on === true,
     device:
       typeof device.id === "string" && typeof device.name === "string" ? { id: device.id, name: device.name } : null,
-    level: whole(level, LEVEL.min, LEVEL.max) ? level : FIRST_SETTINGS.level,
-    spareMs: whole(spareMs, 0, 50) ? spareMs : FIRST_SETTINGS.spareMs,
+    level: whole(level, LEVEL.min, LEVEL.max) ? level : first.level,
+    spareMs: whole(spareMs, 0, 50) ? spareMs : first.spareMs,
   };
 }
 
-export const DEFAULT_DEVICE = "Windows' default device";
+/** What a list starts with, for no device. */
+export const WITHOUT_DEVICE: Record<Way, string> = {
+  toPc: "Windows' default device",
+  toSynth: "Everything except the editor",
+};
 
 /** An entry of the list of devices. */
 export interface DeviceOption {
   device: AudioDevice | null;
   label: string;
+  /** The synth's own sound would go back to it. */
+  refused: boolean;
 }
 
 /**
- * The list of devices: Windows' default one first, and a chosen device that
- * is not there last. Devices with the same name get a number.
+ * The list of devices of one way: the choice without a device first, and a
+ * chosen device that is not there last. Devices with the same name get a
+ * number. What the other way uses cannot be chosen, and the list says why.
  */
-export function deviceOptions(devices: AudioDevice[], chosen: AudioDevice | null): DeviceOption[] {
-  const options: DeviceOption[] = [{ device: null, label: DEFAULT_DEVICE }];
+export function deviceOptions(way: Way, { devices, defaultId }: DeviceList, settings: AudioSettings): DeviceOption[] {
+  const chosen = settings[way].device;
+  const { toPc, toSynth } = settings;
+  // The device that must not be chosen here too.
+  const taken = way === "toPc" ? toSynth.on && toSynth.device?.id : toPc.on && (toPc.device?.id ?? defaultId);
+  const why = way === "toPc" ? "TO SYNTH takes its sound" : "the synth plays here";
+  const option = (device: AudioDevice | null, label: string, id: string | null): DeviceOption => {
+    const refused = Boolean(taken) && id === taken;
+    return { device, label: refused ? `${label} (${why})` : label, refused };
+  };
+  const options = [option(null, WITHOUT_DEVICE[way], way === "toPc" ? defaultId : null)];
   const seen = new Map<string, number>();
   for (const device of [...devices].sort((a, b) => a.name.localeCompare(b.name))) {
     const count = (seen.get(device.name) ?? 0) + 1;
     seen.set(device.name, count);
-    options.push({ device, label: count === 1 ? device.name : `${device.name} (${count})` });
+    options.push(option(device, count === 1 ? device.name : `${device.name} (${count})`, device.id));
   }
   if (chosen && !devices.some((device) => device.id === chosen.id)) {
-    options.push({ device: chosen, label: `${chosen.name} (not there)` });
+    options.push({ device: chosen, label: `${chosen.name} (not there)`, refused: false });
   }
   return options;
 }
@@ -142,19 +207,21 @@ export interface Line {
   problem: boolean;
 }
 
-/** What the sound to the PC does, in one line. */
+/** What the sound does, in one line. What is wrong with TO SYNTH is in `inputLine`. */
 export function statusLine(update: AudioUpdate): Line {
   if (update.support !== "ready") {
     return { text: "Connect the SH-201 over USB for sound", problem: false };
   }
-  const { playback } = update;
+  const { playback, input } = update;
+  const ms = (latency: number) => `${Math.round(latency)} ms`;
+  const toSynth = input.sending.state === "sending" ? `To the synth, ${ms(input.latencyMs)}` : "";
   switch (playback.state) {
     case "off":
-      return { text: "Off", problem: false };
+      return { text: toSynth || "Off", problem: false };
     case "starting":
       return { text: "Starting", problem: false };
     case "playing":
-      return { text: `Playing, ${Math.round(update.latencyMs)} ms`, problem: false };
+      return { text: [`Playing, ${ms(update.latencyMs)}`, toSynth].filter(Boolean).join(". "), problem: false };
     case "missing":
       return { text: `${playback.device} is not there: connect it, or choose another device`, problem: true };
     case "noDevice":
@@ -164,6 +231,45 @@ export function statusLine(update: AudioUpdate): Line {
         text: `${playback.device ?? "The sound over USB"} does not work: ${playback.reason}. Trying again`,
         problem: true,
       };
+  }
+}
+
+/** The latencies alone, for the strip: to the PC, to the synth or both. */
+export function shortStatus(update: AudioUpdate): string {
+  const ways = [
+    update.playback.state === "playing" && update.latencyMs,
+    update.input.sending.state === "sending" && update.input.latencyMs,
+  ].filter((latency) => latency !== false);
+  return ways.length > 0 ? `${ways.map(Math.round).join(" / ")} ms` : statusLine(update).text;
+}
+
+/** Devices that are a program, which may play what they get again. */
+const VIRTUAL = /virtual|voicemeeter|vb-audio|\bcable\b|sonar|wave link/i;
+
+/** What is wrong with the sound to the synth, or may go wrong; null when all is well. */
+export function inputLine({ playback, input }: AudioUpdate, source: AudioDevice | null): Line | null {
+  const { sending } = input;
+  switch (sending.state) {
+    case "blocked":
+      return {
+        text: `The synth plays on ${sending.device}, so its own sound would come back. Choose another source`,
+        problem: true,
+      };
+    case "missing":
+      return { text: `${sending.device} is not there: connect it, or choose another source`, problem: true };
+    case "failed":
+      return { text: `The PC's sound cannot be taken: ${sending.reason}. Trying again`, problem: true };
+    case "sending":
+      // What a program gets does not hold what another one plays.
+      if (playback.state === "playing" && VIRTUAL.test(playback.device) && !(source && VIRTUAL.test(source.name))) {
+        return {
+          text: `If ${playback.device} plays the synth on through the PC, that comes back to the synth`,
+          problem: false,
+        };
+      }
+      return null;
+    default:
+      return null;
   }
 }
 

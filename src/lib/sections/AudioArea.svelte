@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The AUDIO area (docs/design/panel.md): the synth's sound on the PC, and
-  // recording it. While it is out of view, AudioStrip takes its place.
+  // The AUDIO area (docs/design/panel.md): the synth's sound on the PC, the
+  // PC's sound to the synth, and recording. While it is out of view, AudioStrip takes its place.
   import { recordingLine, statusLine } from "../audio";
   import { audio } from "../audioState.svelte";
   import AudioControls from "./AudioControls.svelte";
@@ -8,7 +8,7 @@
 
   const status = $derived(statusLine(audio.update));
   const recorded = $derived(audio.error ? { text: audio.error, problem: true } : recordingLine(audio.update.recording));
-  const active = $derived(audio.update.playback.state === "playing");
+  const active = $derived(audio.update.playback.state === "playing" || audio.update.input.sending.state === "sending");
 
   /** Tells whether the middle of the area is in view: not under the top bar, nor below the window. */
   function watch(area: HTMLElement) {
@@ -49,10 +49,16 @@
     </span>
   </div>
   <div class="row">
-    <section class="section">
+    <section class="section way">
       <div class="part look-black">
         <h3>To PC</h3>
-        <div class="body flow"><AudioControls /></div>
+        <div class="body flow"><AudioControls way="toPc" /></div>
+      </div>
+    </section>
+    <section class="section way">
+      <div class="part look-black">
+        <h3>To synth</h3>
+        <div class="body flow"><AudioControls way="toSynth" /></div>
       </div>
     </section>
     <section class="section">
@@ -84,6 +90,11 @@
     color: #d7d8da;
     font: 700 13px/1.2 var(--label);
     letter-spacing: 0.03em;
+  }
+
+  /* All three next to each other in the usual window. */
+  .way {
+    flex: 1 1 500px;
   }
 
   .status.problem {

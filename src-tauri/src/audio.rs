@@ -1,4 +1,4 @@
-//! The synth's sound in the editor (Task 50): it starts and stops with the
+//! The sound in the editor, to the PC and to the synth (Tasks 50 and 51): it starts and stops with the
 //! connection, and what it does goes out as the [`AUDIO_EVENT`] event.
 //! `audio_bridge::sound` does the work; this gives it a synth and devices,
 //! and looks after it.
@@ -8,19 +8,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use audio_bridge::capturer::{self, Capturer, Origin};
 use audio_bridge::devices::{DeviceError, DeviceInfo};
 use audio_bridge::player::{Choice, Player, State};
-use audio_bridge::sound::{Level, Output, Recorded, Sound, Synth, View};
+use audio_bridge::sound::{Input, InputView, Level, Output, Recorded, Sound, Synth, View};
 use serde::{Deserialize, Serialize};
 use sh201_emulator::sound::EmulatedSound;
 use usb_audio::Running;
 
 use crate::backup::is_plain_name;
-use crate::emulator::EmulatedSinks;
+use crate::emulator::EmulatedDevices;
 
 /// The event that carries each [`AudioUpdate`] to the frontend.
 pub const AUDIO_EVENT: &str = "audio-update";
-/// Milliseconds of silence waiting to be sent to the synth. Half of it was
+/// Milliseconds of sound waiting to be sent to the synth. Half of it was
 /// enough in the trial.
 const MARGIN: usize = 4;
 /// How often the meters move, and what ended by itself is noticed.
@@ -63,6 +64,73 @@ pub enum Playback {
     },
 }
 
+/// What the sound to the synth does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum ToSynth {
+    Off,
+    Starting,
+    Sending,
+    /// The synth plays on this device, so its own sound would come back.
+    Blocked {
+        device: String,
+    },
+    /// The chosen device is not there.
+    Missing {
+        device: String,
+    },
+    /// It is tried again.
+    Failed {
+        reason: String,
+    },
+}
+
+/// The sound to the synth.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputUpdate {
+    pub on: bool,
+    pub sending: ToSynth,
+    /// From the PC's mixer to the synth.
+    pub latency_ms: f64,
+    /// What to begin with the next time.
+    pub spare_ms: u64,
+    pub dropouts: u64,
+    /// The loudest samples since the last update, from 0 to 1, left and right.
+    pub peaks: [f32; 2],
+}
+
+impl InputUpdate {
+    fn of(view: InputView) -> Self {
+        let sending = match view.state {
+            None => ToSynth::Off,
+            Some(capturer::State::Starting) => ToSynth::Starting,
+            Some(capturer::State::Sending) => ToSynth::Sending,
+            Some(capturer::State::Blocked(device)) => ToSynth::Blocked { device },
+            Some(capturer::State::Missing(device)) => ToSynth::Missing { device },
+            Some(capturer::State::Failed(reason)) => ToSynth::Failed { reason },
+        };
+        let latency_ms = if view.latency.is_zero() {
+            0.0
+        } else {
+            // The packets that wait before it.
+            tenths_of_ms(view.latency) + MARGIN as f64
+        };
+        Self {
+            on: view.on,
+            sending,
+            latency_ms,
+            spare_ms: view.spare.as_millis() as u64,
+            dropouts: view.dropouts,
+            peaks: view.peaks,
+        }
+    }
+}
+
+fn tenths_of_ms(time: Duration) -> f64 {
+    (time.as_secs_f64() * 10_000.0).round() / 10.0
+}
+
 /// A recording that runs, or the last one.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,6 +157,7 @@ pub struct AudioUpdate {
     pub dropouts: u64,
     /// The loudest samples since the last update, from 0 to 1, left and right.
     pub peaks: [f32; 2],
+    pub input: InputUpdate,
     pub recording: Option<RecordingView>,
 }
 
@@ -122,10 +191,11 @@ impl AudioUpdate {
             support,
             on: view.on,
             playback,
-            latency_ms: (view.latency.as_secs_f64() * 10_000.0).round() / 10.0,
+            latency_ms: tenths_of_ms(view.latency),
             spare_ms: view.spare.as_millis() as u64,
             dropouts: view.dropouts,
             peaks: view.peaks,
+            input: InputUpdate::of(view.input),
             recording: view.recorded.map(RecordingView::of),
         }
     }
@@ -156,6 +226,27 @@ pub struct DeviceView {
     pub name: String,
 }
 
+impl From<DeviceInfo> for DeviceView {
+    fn from(DeviceInfo { id, name }: DeviceInfo) -> Self {
+        Self { id, name }
+    }
+}
+
+impl From<DeviceView> for DeviceInfo {
+    fn from(DeviceView { id, name }: DeviceView) -> Self {
+        Self { id, name }
+    }
+}
+
+/// The devices to choose from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceList {
+    pub devices: Vec<DeviceView>,
+    /// Which one is Windows' default device now.
+    pub default_id: Option<String>,
+}
+
 struct Shared {
     sound: Mutex<Sound>,
     /// Whether the synth is the emulator, which gets emulated devices.
@@ -169,17 +260,18 @@ impl Shared {
     }
 }
 
-/// The synth's sound, and the thread that looks after it.
+/// The sound, and the thread that looks after it.
 pub struct Audio {
     shared: Arc<Shared>,
     level: Level,
+    input_level: Level,
 }
 
 impl Audio {
     /// `publish` gets every change, and the meters while there is sound.
     pub fn new(publish: impl Fn(&AudioUpdate) + Send + Sync + 'static) -> Self {
         let sound = Sound::default();
-        let level = sound.level();
+        let (level, input_level) = (sound.level(), sound.input_level());
         let shared = Arc::new(Shared {
             sound: Mutex::new(sound),
             emulated: AtomicBool::new(false),
@@ -198,7 +290,11 @@ impl Audio {
                 std::thread::sleep(LOOK_EVERY);
             }
         });
-        Self { shared, level }
+        Self {
+            shared,
+            level,
+            input_level,
+        }
     }
 
     /// The SH-201 behind `synth` is connected.
@@ -217,37 +313,45 @@ impl Audio {
         AudioUpdate::of(self.shared.sound().view())
     }
 
-    /// The devices that the sound can play on.
-    pub fn devices(&self) -> Result<Vec<DeviceView>, String> {
-        let devices = if self.shared.emulated.load(Ordering::Relaxed) {
-            EmulatedSinks::devices()
+    /// The devices that the sound can play on, or be taken from.
+    pub fn devices(&self) -> Result<DeviceList, String> {
+        let (devices, default_id) = if self.shared.emulated.load(Ordering::Relaxed) {
+            let devices = EmulatedDevices::devices();
+            let default_id = devices.first().map(|device| device.id.clone());
+            (devices, default_id)
         } else {
             system_devices().map_err(|error| error.to_string())?
         };
-        Ok(devices
-            .into_iter()
-            .map(|DeviceInfo { id, name }| DeviceView { id, name })
-            .collect())
+        Ok(DeviceList {
+            devices: devices.into_iter().map(DeviceView::from).collect(),
+            default_id,
+        })
     }
 
     /// Turns the sound to the PC on or off, on `device`, or on Windows'
     /// default device without one.
     pub fn set_output(&self, on: bool, device: Option<DeviceView>, spare_ms: u64) {
-        let choice = device.map_or(Choice::Default, |DeviceView { id, name }| {
-            Choice::Device(DeviceInfo { id, name })
-        });
+        let choice = device.map_or(Choice::Default, |device| Choice::Device(device.into()));
         let spare = Duration::from_millis(spare_ms.min(MOST_SPARE_MS));
         self.shared.sound().set_output(Output { on, choice, spare });
     }
 
+    /// Turns the sound to the synth on or off: what `device` plays, or
+    /// without one everything except the editor.
+    pub fn set_input(&self, on: bool, device: Option<DeviceView>, spare_ms: u64) {
+        let origin = device.map_or(Origin::Everything, |device| Origin::Device(device.into()));
+        let spare = Duration::from_millis(spare_ms.min(MOST_SPARE_MS));
+        self.shared.sound().set_input(Input { on, origin, spare });
+    }
+
     /// The volume on the PC, in dB. It never waits, as a knob calls it.
     pub fn set_level(&self, db: f32) {
-        let level = if db > SILENT_DB {
-            10f32.powf(db.min(0.0) / 20.0)
-        } else {
-            0.0
-        };
-        self.level.set(level);
+        self.level.set(factor(db));
+    }
+
+    /// The volume to the synth, in dB. It never waits either.
+    pub fn set_input_level(&self, db: f32) {
+        self.input_level.set(factor(db));
     }
 
     /// Records the synth to `name`.wav in `folder`.
@@ -263,20 +367,28 @@ impl Audio {
     }
 }
 
+fn factor(db: f32) -> f32 {
+    if db > SILENT_DB {
+        10f32.powf(db.min(0.0) / 20.0)
+    } else {
+        0.0
+    }
+}
+
 /// Whether the frontend has to hear of an update. The same peaks again are
 /// news too, as with a steady tone: without them the meter falls.
 fn is_news(last: Option<&AudioUpdate>, update: &AudioUpdate) -> bool {
-    update.peaks != [0.0; 2] || last != Some(update)
+    update.peaks != [0.0; 2] || update.input.peaks != [0.0; 2] || last != Some(update)
 }
 
 #[cfg(windows)]
-fn system_devices() -> Result<Vec<DeviceInfo>, DeviceError> {
-    audio_bridge::windows::list_sinks()
+fn system_devices() -> Result<(Vec<DeviceInfo>, Option<String>), DeviceError> {
+    audio_bridge::windows::list_devices()
 }
 
 #[cfg(not(windows))]
-fn system_devices() -> Result<Vec<DeviceInfo>, DeviceError> {
-    Ok(Vec::new())
+fn system_devices() -> Result<(Vec<DeviceInfo>, Option<String>), DeviceError> {
+    Ok((Vec::new(), None))
 }
 
 /// The emulator's test tone, on emulated devices.
@@ -285,14 +397,15 @@ pub fn emulated_synth() -> Synth {
         stream: Box::new(|on_packet| {
             Running::start(MARGIN, || Ok(EmulatedSound::in_real_time(0)), on_packet)
         }),
-        player: Box::new(|setup, reader| Player::start(setup, reader, || Ok(EmulatedSinks))),
+        player: Box::new(|setup, reader| Player::start(setup, reader, || Ok(EmulatedDevices))),
+        capturer: Box::new(|setup| Capturer::start(setup, || Ok(EmulatedDevices))),
     }
 }
 
 /// The sound of the open SH-201, on Windows' devices.
 #[cfg(windows)]
 pub fn usb_synth(device: Arc<usb_audio::Device>) -> Synth {
-    use audio_bridge::windows::WindowsSinks;
+    use audio_bridge::windows::WindowsDevices;
     use usb_audio::SynthSound;
 
     Synth {
@@ -300,7 +413,8 @@ pub fn usb_synth(device: Arc<usb_audio::Device>) -> Synth {
             let device = Arc::clone(&device);
             Running::start(MARGIN, move || SynthSound::open(&device), on_packet)
         }),
-        player: Box::new(|setup, reader| Player::start(setup, reader, WindowsSinks::new)),
+        player: Box::new(|setup, reader| Player::start(setup, reader, WindowsDevices::new)),
+        capturer: Box::new(|setup| Capturer::start(setup, WindowsDevices::new)),
     }
 }
 
@@ -332,7 +446,7 @@ mod tests {
         let (audio, updates) = audio();
         wait_for(&updates, |update| update.support != Support::Ready);
         audio.attach(emulated_synth(), true);
-        let devices = audio.devices().unwrap();
+        let devices = audio.devices().unwrap().devices;
         audio.set_output(true, Some(devices[1].clone()), 5);
         let playback = Playback::Playing {
             device: devices[1].name.clone(),
@@ -348,6 +462,32 @@ mod tests {
         let _late = updates.try_iter().count();
         std::thread::sleep(5 * LOOK_EVERY);
         assert_eq!(updates.try_iter().count(), 0, "nothing changes any more");
+    }
+
+    #[test]
+    fn the_pcs_sound_goes_to_the_synth_but_not_from_where_it_plays() {
+        let (audio, updates) = audio();
+        audio.attach(emulated_synth(), true);
+        let list = audio.devices().unwrap();
+        let speakers = list.devices[0].clone();
+        assert_eq!(list.default_id.as_ref(), Some(&speakers.id));
+        audio.set_input(true, Some(speakers.clone()), 5);
+        wait_for(&updates, |update| {
+            let input = &update.input;
+            input.sending == ToSynth::Sending
+                && (input.peaks[0] - 0.2).abs() < 0.01
+                && input.latency_ms > MARGIN as f64
+                && update.playback == Playback::Off
+        });
+        let blocked = ToSynth::Blocked {
+            device: speakers.name,
+        };
+        audio.set_output(true, None, 5);
+        wait_for(&updates, |update| update.input.sending == blocked);
+        audio.set_input(true, None, 5);
+        wait_for(&updates, |update| update.input.sending == ToSynth::Sending);
+        audio.set_input(false, None, 5);
+        wait_for(&updates, |update| update.input.sending == ToSynth::Off);
     }
 
     #[test]
@@ -393,6 +533,16 @@ mod tests {
             spare_ms: 3,
             dropouts: 0,
             peaks: [0.0, 1.0],
+            input: InputUpdate {
+                on: true,
+                sending: ToSynth::Blocked {
+                    device: "a".to_string(),
+                },
+                latency_ms: 9.5,
+                spare_ms: 4,
+                dropouts: 1,
+                peaks: [0.5, 0.0],
+            },
             recording: Some(RecordingView {
                 running: false,
                 seconds: 1.5,
@@ -411,6 +561,14 @@ mod tests {
                 "spareMs": 3,
                 "dropouts": 0,
                 "peaks": [0.0, 1.0],
+                "input": {
+                    "on": true,
+                    "sending": { "state": "blocked", "device": "a" },
+                    "latencyMs": 9.5,
+                    "spareMs": 4,
+                    "dropouts": 1,
+                    "peaks": [0.5, 0.0],
+                },
                 "recording": {
                     "running": false,
                     "seconds": 1.5,

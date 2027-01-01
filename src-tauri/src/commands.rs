@@ -27,7 +27,7 @@ use win_pnp::{DeviceNode, Driver};
 
 use sh201_core::program::{Group, PatchNumber};
 
-use crate::audio::{self, Audio, AudioUpdate, DeviceView};
+use crate::audio::{self, Audio, AudioUpdate, DeviceList, DeviceView};
 use crate::backup;
 use crate::emulator::EmulatorHandle;
 use crate::history::{History, HistoryView};
@@ -1965,9 +1965,9 @@ pub async fn audio_status(app: AppHandle) -> Result<AudioUpdate, String> {
     blocking(app, |connection| connection.audio().update()).await
 }
 
-/// The devices that the synth can play on.
+/// The devices that the synth can play on, or get its sound from.
 #[tauri::command]
-pub async fn audio_devices(app: AppHandle) -> Result<Vec<DeviceView>, String> {
+pub async fn audio_devices(app: AppHandle) -> Result<DeviceList, String> {
     blocking(app, |connection| connection.audio().devices()).await?
 }
 
@@ -1990,6 +1990,27 @@ pub async fn audio_output(
 #[tauri::command]
 pub fn audio_level(connection: State<'_, Connection>, db: f32) {
     connection.audio().set_level(db);
+}
+
+/// Turns the PC's sound to the synth on or off: what a device plays, or
+/// without one everything except the editor.
+#[tauri::command]
+pub async fn audio_input(
+    app: AppHandle,
+    on: bool,
+    device: Option<DeviceView>,
+    spare_ms: u64,
+) -> Result<(), String> {
+    blocking(app, move |connection| {
+        connection.audio().set_input(on, device, spare_ms);
+    })
+    .await
+}
+
+/// The volume to the synth, in dB. Called for every step of a drag.
+#[tauri::command]
+pub fn audio_input_level(connection: State<'_, Connection>, db: f32) {
+    connection.audio().set_input_level(db);
 }
 
 /// Records the synth to `<name>.wav` in the folder of recordings.
@@ -3093,13 +3114,18 @@ mod tests {
         matches!(playback, audio::Playback::Playing { .. })
     }
 
+    fn sends(connection: &Connection) -> bool {
+        connection.audio().update().input.sending == audio::ToSynth::Sending
+    }
+
     #[test]
     fn the_sound_starts_with_the_connection_and_ends_with_it() {
         let (connection, _published) = connection();
         connection.audio().set_output(true, None, 5);
-        assert!(!plays(&connection));
+        connection.audio().set_input(true, None, 5);
+        assert!(!plays(&connection) && !sends(&connection));
         connection.connect(EMULATOR);
-        wait_until(|| plays(&connection));
+        wait_until(|| plays(&connection) && sends(&connection));
         // A cable that is pulled, noticed by the session.
         connection.unplug_emulator();
         wait_until(|| matches!(connection.status().status, Status::Failed { .. }));
@@ -3109,9 +3135,9 @@ mod tests {
             "the sound has let go before the status says so"
         );
         connection.connect(EMULATOR);
-        wait_until(|| plays(&connection));
+        wait_until(|| plays(&connection) && sends(&connection));
         connection.disconnect();
-        assert!(!plays(&connection));
+        assert!(!plays(&connection) && !sends(&connection));
         assert_ne!(connection.audio().update().support, audio::Support::Ready);
     }
 
@@ -3121,6 +3147,7 @@ mod tests {
         let connection =
             connection.with_emulator(EmulatorHandle::with_reply_gap(Duration::from_millis(1)));
         connection.audio().set_output(true, None, 5);
+        connection.audio().set_input(true, None, 5);
         connection.connect(EMULATOR);
         settle(&patches);
         let folder = library_scratch("during-sound");

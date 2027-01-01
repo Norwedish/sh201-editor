@@ -6,10 +6,10 @@ import {
   NO_AUDIO,
   audioDevices,
   audioLevel,
-  audioOutput,
   audioRecord,
   audioStatus,
   audioStopRecording,
+  audioWay,
   fallen,
   onAudioUpdate,
   openRecordingsFolder,
@@ -19,6 +19,8 @@ import {
   type AudioDevice,
   type AudioSettings,
   type AudioUpdate,
+  type DeviceList,
+  type Way,
 } from "./audio";
 
 const STORAGE_KEY = "sh201-editor.audio";
@@ -39,12 +41,14 @@ function save() {
   }
 }
 
+const WAYS: Way[] = ["toPc", "toSynth"];
+
 export const audio = $state<{
   update: AudioUpdate;
   settings: AudioSettings;
-  devices: AudioDevice[];
-  /** What the meter shows, in dB, left and right. */
-  meter: [number, number];
+  list: DeviceList;
+  /** What the meters show, in dB, left and right. */
+  meters: Record<Way, [number, number]>;
   /** Whether the AUDIO area is out of view, so that the strip shows. */
   outOfView: boolean;
   /** Why a command did not work, until the next one. */
@@ -52,8 +56,8 @@ export const audio = $state<{
 }>({
   update: NO_AUDIO,
   settings: load(),
-  devices: [],
-  meter: [MIN_DB, MIN_DB],
+  list: { devices: [], defaultId: null },
+  meters: { toPc: [MIN_DB, MIN_DB], toSynth: [MIN_DB, MIN_DB] },
   outOfView: false,
   error: "",
 });
@@ -68,27 +72,27 @@ async function run(command: () => Promise<void>) {
   }
 }
 
-function sendOutput() {
-  const { on, device, spareMs } = audio.settings;
-  return run(() => audioOutput(on, $state.snapshot(device), spareMs));
+function send(way: Way) {
+  const { on, device, spareMs } = audio.settings[way];
+  return run(() => audioWay(way, on, $state.snapshot(device), spareMs));
 }
 
-export function turnOn(on: boolean) {
-  audio.settings.on = on;
+export function turnOn(way: Way, on: boolean) {
+  audio.settings[way].on = on;
   save();
-  sendOutput();
+  send(way);
 }
 
-export function chooseDevice(device: AudioDevice | null) {
-  audio.settings.device = device;
+export function chooseDevice(way: Way, device: AudioDevice | null) {
+  audio.settings[way].device = device;
   save();
-  sendOutput();
+  send(way);
 }
 
-export function setLevel(level: number) {
-  audio.settings.level = level;
+export function setLevel(way: Way, level: number) {
+  audio.settings[way].level = level;
   save();
-  audioLevel(level).catch(() => {
+  audioLevel(way, level).catch(() => {
     // Only while the editor starts or closes.
   });
 }
@@ -99,7 +103,7 @@ export const showRecordings = () => run(openRecordingsFolder);
 
 export async function refreshDevices() {
   try {
-    audio.devices = await audioDevices();
+    audio.list = await audioDevices();
   } catch (error) {
     audio.error = String(error);
   }
@@ -108,38 +112,54 @@ export async function refreshDevices() {
 let frame = 0;
 let drawn = 0;
 
-/** Lets the meter fall until it is at its bottom. */
+const aboveBottom = () => WAYS.some((way) => audio.meters[way].some((db) => db > MIN_DB));
+
+/** Lets the meters fall until they are at their bottom. */
 function fall(now: number) {
-  const [left, right] = audio.meter;
   const passed = now - drawn;
   drawn = now;
-  audio.meter = [fallen(left, passed), fallen(right, passed)];
-  frame = audio.meter.some((db) => db > MIN_DB) ? requestAnimationFrame(fall) : 0;
+  for (const way of WAYS) {
+    const [left, right] = audio.meters[way];
+    audio.meters[way] = [fallen(left, passed), fallen(right, passed)];
+  }
+  frame = aboveBottom() ? requestAnimationFrame(fall) : 0;
 }
 
 function follow(update: AudioUpdate) {
   const before = audio.update;
   audio.update = update;
-  const [left, right] = update.peaks.map(toDb);
-  audio.meter = [Math.max(audio.meter[0], left), Math.max(audio.meter[1], right)];
-  if (frame === 0 && audio.meter.some((db) => db > MIN_DB)) {
+  const ways = { toPc: update, toSynth: update.input };
+  for (const way of WAYS) {
+    const [left, right] = ways[way].peaks.map(toDb);
+    const [wasLeft, wasRight] = audio.meters[way];
+    audio.meters[way] = [Math.max(wasLeft, left), Math.max(wasRight, right)];
+  }
+  if (frame === 0 && aboveBottom()) {
     drawn = performance.now();
     frame = requestAnimationFrame(fall);
   }
   // The list, once there is one, and when a device comes or goes.
-  if (update.support === "ready" && (before.support !== "ready" || before.playback.state !== update.playback.state)) {
-    refreshDevices();
-  }
-  if (update.playback.state === "playing" && update.spareMs !== audio.settings.spareMs) {
-    audio.settings.spareMs = update.spareMs;
-    save();
+  const changed =
+    before.support !== "ready" ||
+    before.playback.state !== update.playback.state ||
+    before.input.sending.state !== update.input.sending.state;
+  if (update.support === "ready" && changed) refreshDevices();
+  const runs = { toPc: update.playback.state === "playing", toSynth: update.input.sending.state === "sending" };
+  for (const way of WAYS) {
+    const { spareMs } = ways[way];
+    if (runs[way] && spareMs !== audio.settings[way].spareMs) {
+      audio.settings[way].spareMs = spareMs;
+      save();
+    }
   }
 }
 
 /** Gives the backend the remembered settings, and follows it. Returns how to stop. */
 export function startAudio(): () => void {
-  setLevel(audio.settings.level);
-  sendOutput();
+  for (const way of WAYS) {
+    setLevel(way, audio.settings[way].level);
+    send(way);
+  }
   const stop = onAudioUpdate(follow);
   audioStatus().then(follow, () => {
     // The first event brings it as well.

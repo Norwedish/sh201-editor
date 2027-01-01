@@ -2,7 +2,7 @@
   // The AUDIO area's controls on one line under the top bar, while that area
   // is out of view (the owner's choice of 2026-12-31). It lies over the page,
   // so nothing moves when it comes or goes.
-  import { recordingLine, statusLine } from "../audio";
+  import { inputLine, recordingLine, shortStatus, statusLine } from "../audio";
   import { audio } from "../audioState.svelte";
   import AudioControls from "./AudioControls.svelte";
   import RecordControls from "./RecordControls.svelte";
@@ -11,25 +11,38 @@
   const line = $derived.by(() => {
     if (audio.error) return { text: audio.error, problem: true };
     const recorded = recordingLine(audio.update.recording);
-    return recorded?.problem ? recorded : statusLine(audio.update);
+    if (recorded?.problem) return recorded;
+    const status = statusLine(audio.update);
+    const input = inputLine(audio.update, audio.settings.toSynth.device);
+    return !status.problem && input?.problem ? input : status;
   });
 </script>
 
 {#if audio.update.support !== "absent" && audio.outOfView}
-  <div class="strip look-black" id="audio-strip" role="group" aria-label="Audio">
-    <AudioControls strip />
-    <i class="gap" aria-hidden="true"></i>
-    <RecordControls strip />
-    <span class="status" class:problem={line.problem} title={line.text}>{line.text}</span>
+  <div class="place">
+    <div class="strip look-black" id="audio-strip" role="group" aria-label="Audio">
+      <AudioControls way="toPc" strip />
+      <i class="gap" aria-hidden="true"></i>
+      <AudioControls way="toSynth" strip />
+      <i class="gap" aria-hidden="true"></i>
+      <RecordControls strip />
+      <span class="status" class:problem={line.problem} title={line.text}>
+        {line.problem ? line.text : shortStatus(audio.update)}
+      </span>
+    </div>
   </div>
 {/if}
 
 <style>
-  .strip {
+  .place {
     position: absolute;
     top: 100%;
     right: 0;
     left: 0;
+    container: strip / inline-size;
+  }
+
+  .strip {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -49,7 +62,7 @@
   }
 
   .status {
-    flex: 1;
+    flex: 1 0 auto;
     min-width: 60px;
     overflow: hidden;
     font: 700 13px/1.2 var(--label);
@@ -59,6 +72,8 @@
   }
 
   .status.problem {
+    flex-basis: 210px;
+    flex-shrink: 0;
     color: #ff8a6b;
   }
 </style>

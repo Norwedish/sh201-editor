@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use audio_bridge::Frame;
-use audio_bridge::devices::{DeviceError, DeviceInfo, Sink, Sinks};
+use audio_bridge::capturer::Origin;
+use audio_bridge::devices::{DeviceError, DeviceInfo, Devices, Sink, Sinks, Source, Sources};
 use midi_transport::{MidiTransport, TransportError};
 use sh201_core::audio_filter::AudioFilter;
 use sh201_core::map::{PatchBlock, PatchSlot, SYSTEM_COMMON, UserPatch};
@@ -238,9 +239,9 @@ impl MidiTransport for EmulatorTransport {
 
 /// Sound devices for the emulator, which play nothing, so that trying the
 /// editor makes no noise.
-pub struct EmulatedSinks;
+pub struct EmulatedDevices;
 
-impl EmulatedSinks {
+impl EmulatedDevices {
     pub fn devices() -> Vec<DeviceInfo> {
         ["Emulated speakers", "Emulated headphones"]
             .map(|name| DeviceInfo {
@@ -251,9 +252,7 @@ impl EmulatedSinks {
     }
 }
 
-impl Sinks for EmulatedSinks {
-    type Sink = EmulatedSink;
-
+impl Devices for EmulatedDevices {
     fn list(&self) -> Result<Vec<DeviceInfo>, DeviceError> {
         Ok(Self::devices())
     }
@@ -265,6 +264,10 @@ impl Sinks for EmulatedSinks {
     fn changed(&self) -> bool {
         false
     }
+}
+
+impl Sinks for EmulatedDevices {
+    type Sink = EmulatedSink;
 
     fn open(&self, _id: &str) -> Result<EmulatedSink, DeviceError> {
         Ok(EmulatedSink {
@@ -297,6 +300,46 @@ impl Sink for EmulatedSink {
         std::thread::sleep(self.next.saturating_duration_since(Instant::now()));
         self.next += Self::PERIOD;
         fill(&mut [[0.0; 2]; Self::FRAMES]);
+        Ok(())
+    }
+}
+
+impl Sources for EmulatedDevices {
+    type Source = EmulatedSource;
+
+    fn open_source(&self, _origin: &Origin) -> Result<EmulatedSource, DeviceError> {
+        Ok(EmulatedSource {
+            next: Instant::now(),
+            frame: 0,
+        })
+    }
+}
+
+/// What the emulated PC plays: a tone of 440 Hz with its peak at -14 dBFS.
+pub struct EmulatedSource {
+    next: Instant,
+    frame: usize,
+}
+
+impl Source for EmulatedSource {
+    fn rate(&self) -> u32 {
+        EmulatedSink::RATE
+    }
+
+    fn latency(&self) -> Duration {
+        EmulatedSink::PERIOD / 2
+    }
+
+    fn next(&mut self, take: &mut dyn FnMut(&[Frame])) -> Result<(), DeviceError> {
+        std::thread::sleep(self.next.saturating_duration_since(Instant::now()));
+        self.next += EmulatedSink::PERIOD;
+        let rate = EmulatedSink::RATE as usize;
+        let frames: [Frame; EmulatedSink::FRAMES] = std::array::from_fn(|index| {
+            let turns = ((self.frame + index) * 440 % rate) as f32 / rate as f32;
+            [0.2 * (turns * std::f32::consts::TAU).sin(); 2]
+        });
+        self.frame = (self.frame + EmulatedSink::FRAMES) % rate;
+        take(&frames);
         Ok(())
     }
 }
