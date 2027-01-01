@@ -1795,6 +1795,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "midi-bridge"
+version = "0.2.0"
+
+[[package]]
 name = "midi-transport"
 version = "0.2.0"
 dependencies = [

@@ -42,7 +42,7 @@ While the DAW has the synth, the editor's knobs, patch reads and AUDIO section d
 
 - **The way:** a MIDI loopback, a virtual cable between two programs. Windows 11 has one built in (Windows MIDI Services); others work too. The editor or the driver uses one end, the DAW the other.
 - **Choosing it:** a MIDI port in the editor's settings, off by default. The driver uses the same choice.
-- **What passes:** notes, controllers, pitch bend, aftertouch, program changes and clock, in both directions. SysEx does not, so a DAW cannot overwrite patches by accident.
+- **What passes:** notes, controllers, pitch bend, aftertouch, program changes and clock with its start, continue and stop, in both directions. SysEx does not, so a DAW cannot overwrite patches by accident.
 - **Next to the editor:** a controller from the DAW also moves the knob on the panel, as one from the synth does.
 - **Double notes:** when the DAW sends the synth's own notes back, they sound twice. The guide explains LOCAL SWITCH and the DAW's settings; the editor does not change them by itself.
 
@@ -90,5 +90,8 @@ As in `spec/SPEC-audio-bridge.md`, plus:
 ## Open questions
 
 1. **HW-UNVERIFIED:** the smallest stable buffer size and margin on the SH-201. The trial answers it.
-2. **Unverified:** whether `midir`, which the editor already uses, sees Windows' built-in loopback, and how a user switches that on. Checked on the owner's PC before the MIDI part is planned.
+2. **Unverified:** whether `midir`, which the editor already uses, sees Windows' built-in loopback. Looked into on 2027-01-01, on Windows 11 26H2:
+   - **The loopback is part of Windows,** but a PC has none until one is made: with the MIDI service running, WinMM, which `midir` uses, offered no such port.
+   - **Making one** takes Microsoft's [MIDI Loopback Setup](https://microsoft.github.io/MIDI/tools/midiloopbacksetup), one of the Windows MIDI Services Tools. Those are a preview to download until Microsoft releases them in 2027. The pair they make by default is "Default App Loopback (A)" and "(B)": what goes into one comes out of the other. It stays after a restart, without the tool.
+   - **Older programs see it too:** Microsoft says that both kinds of loopback have MIDI 1.0 ports. Still to be tried with `midir`.
 3. The settings window: a small window of its own, or a page of the editor. Decided in the plan.

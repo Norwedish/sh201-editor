@@ -66,6 +66,7 @@ Hardware tools: pwsh tools/hw-discovery.ps1   |  bash tools/hw-discovery.sh
 ```
 crates/sh201-core/        SysEx codec, parameter table, patch model
 crates/sh201-emulator/    virtual SH-201 for tests
+crates/midi-bridge/       which MIDI passes between the synth and a DAW (V3)
 crates/midi-transport/    MidiTransport trait + midir implementation
 crates/usb-transport/     userspace USB-MIDI over WinUSB (Windows)
 crates/win-pnp/           the SH-201's device nodes through Windows' PnP API

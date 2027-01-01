@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/audio-bridge",
+    "crates/midi-bridge",
     "crates/midi-transport",
     "crates/sh201-core",
     "crates/sh201-emulator",
