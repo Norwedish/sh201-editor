@@ -1365,13 +1365,13 @@ Compared on 2026-12-31, from 44.1 to 48 kHz at 100 ppm off, in blocks of 44 fram
 **Description:** Longer use of the editor with sound in both directions, the latency, and `docs/setup-windows.md`.
 
 **Acceptance criteria:**
-- [ ] The results are in `docs/hardware-findings.md`, and the owner approves the guide.
+- [x] The results are in `docs/hardware-findings.md`, and the owner approved the guide on 2027-01-01.
 
 **Dependencies:** Task 51
 **Scope:** S
 
 ### Checkpoint H: Audio bridge complete
-- [ ] Every success criterion of `spec/SPEC-audio-bridge.md` is met.
+- [x] Every success criterion of `spec/SPEC-audio-bridge.md` is met.
 
 ## Phase 10: MIDI for the DAW (V3)
 
