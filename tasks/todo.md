@@ -1348,7 +1348,7 @@ Compared on 2026-12-31, from 44.1 to 48 kHz at 100 ppm off, in blocks of 44 fram
 **Scope:** M
 
 ### Checkpoint H2
-- [ ] The synth plays through the PC and is recorded, on the owner's synth. The owner tries it and approves the push.
+- [x] The synth plays through the PC and is recorded, on the owner's synth. The owner tried it and approved the push on 2027-01-01.
 
 ### Task 51: PC to synth, and the rules against feedback
 **Description:** The sound of a device, or of everything except the editor, to the synth, and TO SYNTH in the section.

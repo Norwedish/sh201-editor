@@ -530,3 +530,11 @@ A minute with `listen play`, to Windows' default device, a virtual mixer, while 
 - **Latency: 10.6 ms** from the USB port up to and including the sound device's buffer, with 3 ms spare. It is calculated from what waited in the buffers. What the virtual mixer and the sound card add after that is not in it.
 - **The owner heard** a clean sound, and felt no delay between key and sound.
 - **HW-UNVERIFIED:** the latency on a real sound card, without a virtual mixer.
+
+### The AUDIO area in the editor (Checkpoint H2, 2027-01-01)
+
+The owner tried the editor's AUDIO area and strip on the synth:
+
+- **The owner heard** a clean sound, and approved the area and the strip as they are.
+- **The recording** of 88.5 s is a valid 24-bit, 44.1 kHz WAV file with sound in it, its peak at about -8 dBFS.
+- **Not reported:** how the recording sounds when played back, and whether the sound starts by itself after the editor is restarted. The smoke test covers a reconnection, with the emulator. Task 52 checks both.
