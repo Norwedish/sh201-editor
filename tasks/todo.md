@@ -1351,11 +1351,12 @@ Compared on 2026-12-31, from 44.1 to 48 kHz at 100 ppm off, in blocks of 44 fram
 - [x] The synth plays through the PC and is recorded, on the owner's synth. The owner tried it and approved the push on 2027-01-01.
 
 ### Task 51: PC to synth, and the rules against feedback
-**Description:** The sound of a device, or of everything except the editor, to the synth, and TO SYNTH in the section.
+**Description:** The sound of an input device, or of everything except the editor, to the synth, and TO SYNTH in the section. At first the list held the output devices; the owner changed it on 2027-01-01.
 
 **Acceptance criteria:**
-- [ ] Every refused pair of devices in the spec is refused, also when the default device changes.
-- [ ] When nothing plays, the synth gets silence without a dropout.
+- [x] Every refused pair of devices in the spec is refused, also when the default device changes.
+- [x] When nothing plays, the synth gets silence without a dropout.
+- [x] The owner heard it on the synth, and approved the push on 2027-01-01.
 
 **Dependencies:** Checkpoint H2
 **Scope:** M

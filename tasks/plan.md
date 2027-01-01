@@ -246,7 +246,7 @@ The editor carries the SH-201's sound to the PC and back, and records it. A DAW 
 #### Checkpoint H2
 - [x] The synth plays through the PC and is recorded, on the owner's synth. The owner tried it on 2027-01-01.
 
-- [ ] Task 51: PC to synth, and the rules against feedback
+- [x] Task 51: PC to synth, and the rules against feedback
 - [ ] Task 52: The owner's check of the audio bridge, and its guide
 
 #### Checkpoint H: Audio bridge complete
