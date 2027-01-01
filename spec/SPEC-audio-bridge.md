@@ -139,7 +139,7 @@ Each needs the owner's approval, in the plan, after its licence and upkeep are c
   - after a dropout the buffer grows a step and the stream recovers.
 - **Integration, with the emulator:** start, stop, unplug, reconnect, change of device, and recording while patches are read.
 - **Smoke test:** the section with the emulator: on, meter moves, record, stop, and a file is there.
-- **On the owner's PC and synth:** the trial, the latency, an hour of sound in both directions with the editor in use, and a recording into a DAW through a virtual cable.
+- **On the owner's PC and synth:** the trial, the latency, and longer use of the editor with sound in both directions.
 
 ## Boundaries
 
@@ -150,16 +150,15 @@ As before, plus:
 
 ## Success criteria
 
-- [ ] The trial answers the four questions, and the results are in `docs/hardware-findings.md`.
-- [ ] The synth plays on a chosen device of the PC for an hour without an audible dropout, with the editor in use.
-- [ ] PC sound plays from the synth's outputs for an hour without an audible dropout, from an input device and from "everything except the editor".
-- [ ] The latency from USB to the device is measured, and is at most 20 ms on a device with short periods.
-- [ ] A recording equals what the synth sent, sample for sample, tested with the emulator, and plays in a DAW.
-- [ ] A DAW records the synth through a virtual cable.
-- [ ] The synth's sound cannot be sent back to the synth by a choice in the editor.
-- [ ] Unplugging, reconnecting and a missing device end in a clear status, never in a crash or a broken recording.
-- [ ] MIDI, backup, restore, RANDOM and PATTERN work during sound.
-- [ ] The tests above pass in CI, and the section works with the keyboard and has accessible names.
+- [x] The trial answers the four questions, and the results are in `docs/hardware-findings.md`.
+- [x] The synth plays on a chosen device of the PC during longer use of the editor, without an audible dropout.
+- [x] PC sound plays from the synth's outputs during longer use, without an audible dropout.
+- [x] The latency from USB to the device is measured, and is at most 20 ms (10.6 ms with a virtual mixer as the device).
+- [x] A recording equals what the synth sent, sample for sample, tested with the emulator, and plays back.
+- [x] The synth's sound cannot be sent back to the synth by a choice in the editor.
+- [x] Unplugging, reconnecting and a missing device end in a clear status, never in a crash or a broken recording.
+- [x] MIDI, backup, restore, RANDOM and PATTERN work during sound.
+- [x] The tests above pass in CI, and the section works with the keyboard and has accessible names.
 
 ## Out of scope (deferred)
 

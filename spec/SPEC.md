@@ -70,6 +70,7 @@ crates/midi-transport/    MidiTransport trait + midir implementation
 crates/usb-transport/     userspace USB-MIDI over WinUSB (Windows)
 crates/win-pnp/           the SH-201's device nodes through Windows' PnP API
 crates/usb-audio/         the open SH-201 over WinUSB, and its sound (Windows, V3)
+crates/audio-bridge/      the sound between the synth and the PC's devices, and recording (V3)
 crates/usb-setup/         sh201-usb-setup.exe: the WinUSB setup helper and its undo
 src-tauri/                Tauri backend (commands)
 src/                      frontend (panel UI)

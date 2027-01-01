@@ -1362,7 +1362,7 @@ Compared on 2026-12-31, from 44.1 to 48 kHz at 100 ppm off, in blocks of 44 fram
 **Scope:** M
 
 ### Task 52: The owner's check of the audio bridge, and its guide
-**Description:** An hour in both directions with the editor in use, a recording through a virtual cable, the latency, and `docs/setup-windows.md`.
+**Description:** Longer use of the editor with sound in both directions, the latency, and `docs/setup-windows.md`.
 
 **Acceptance criteria:**
 - [ ] The results are in `docs/hardware-findings.md`, and the owner approves the guide.

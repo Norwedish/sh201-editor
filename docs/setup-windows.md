@@ -102,10 +102,59 @@ The editor also reaches the SH-201 through MIDI cables, with a USB MIDI interfac
 
 The list shows a MIDI port when its input and output have the same name, as with most interfaces. When the editor says "The SH-201 has no USB driver yet", **Use a MIDI interface instead** chooses the first MIDI port in the list and names it.
 
+## Sound over USB
+
+> New in version 0.3.0.
+
+Over USB, the editor also carries the SH-201's sound, in both directions. That needs no other driver and no extra setup, but it does need the USB connection: the editor carries no sound over a MIDI interface.
+
+![The editor's AUDIO area. TO PC plays on Windows' default device, TO SYNTH sends everything except the editor, and RECORD shows a running recording.](images/windows-audio.png)
+
+The controls are in the **AUDIO** area. When you scroll it out of view, the same controls appear in a strip under the top bar. Both directions are off at first. After that the editor remembers what was on, and the sound starts when you connect.
+
+At the top right of the area is the delay of each direction. After a dropout the editor lets a little more sound wait, so that number can go up.
+
+### Hear the synth on the PC
+
+1. Turn the PC's volume down and choose **Connect**.
+2. Under **TO PC**, choose where to play under **PLAY ON**. "Windows' default device" follows the choice you make in Windows.
+3. Press **ON** and play. **LEVEL** sets the volume on the PC; the VOLUME knob on the synth does not change it.
+
+### Record the synth
+
+Press **REC** to start, and again to stop. The editor saves a WAV file, 24-bit at 44.1 kHz, in the folder **SH-201 Editor** in your Music folder; **OPEN FOLDER** opens it.
+
+A recording holds what the synth sends, whatever LEVEL says, also while TO PC is off.
+
+### Play the PC's sound on the synth
+
+1. Turn the synth's volume down.
+2. Under **TO SYNTH**, choose the sound under **SOUND FROM**:
+   - **Everything except the editor:** all that the PC plays.
+   - **An input of the PC:** a microphone, a line input, or what comes out of a virtual cable or mixer.
+3. Press **ON**. The **PC** meter shows what goes to the synth, before **LEVEL**. LEVEL starts at -12 dB, as the PC's sound is often much louder than the synth's.
+
+With **EXT IN** as an oscillator's wave, the PC's sound becomes part of the synth's sound too, and so of a recording.
+
+If the editor says that Windows' privacy settings keep programs from the inputs, open Windows' **Settings** > **Privacy & security** > **Microphone**, and turn on **Let desktop apps access your microphone**.
+
+### Record the synth in a DAW
+
+A virtual cable or mixer, such as VB-CABLE or Voicemeeter, brings the sound to a DAW:
+1. Under **TO PC**, choose the cable's playback side under **PLAY ON**, for example "CABLE Input".
+2. In the DAW, record from the cable's other side, for example "CABLE Output".
+
+### When you hear the synth twice
+
+Then the synth's sound goes back to the synth through the PC. The editor does not let you choose both ends of the same virtual cable when their names show that they belong together, and "Everything except the editor" leaves out what the editor plays itself. But it cannot see what a virtual mixer or a DAW does with the sound, so it warns when that may happen. To prevent it:
+- take the synth out of the mix that goes to the input you chose under TO SYNTH;
+- with "Everything except the editor", turn off the DAW's monitoring of the synth, or choose an input instead.
+
+With EXT IN as an oscillator's wave, such a loop can become loud. Turn **TO SYNTH** off first when that happens.
+
 ## Good to know
 
-- **Other programs:** over USB, the SH-201 is not a MIDI port, so a DAW or another MIDI program cannot use it; only the editor can. To use the SH-201 with a DAW, connect it through a MIDI interface.
-- **Audio:** the editor does not carry the SH-201's USB audio yet. Use the synth's audio outputs.
+- **Other programs:** over USB, the SH-201 is not a MIDI port, so a DAW or another MIDI program cannot use its MIDI; only the editor can. To play the SH-201 from a DAW, connect it through a MIDI interface. Its sound does reach a DAW: see [Record the synth in a DAW](#record-the-synth-in-a-daw).
 - **Choosing patches:** the synth follows a patch chosen in the editor only while its Receive Program Change and Receive Bank Select are on. The editor says so when they are off. Turn both on in the editor's SYSTEM area, under MIDI, Receive.
 - **Following the synth:** the editor follows the synth's buttons and menus only while the synth's Transmit Edit Data is on: SYSTEM, MIDI, Transmit, Edit data.
 

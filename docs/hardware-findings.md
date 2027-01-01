@@ -546,4 +546,4 @@ The owner tried the editor's AUDIO area and strip on the synth:
 - **The sources were output devices at first,** through WASAPI's loopback. With a virtual mixer nearly all of those are silent: its sound is at its inputs. So TO SYNTH now lists the input devices.
 - **Measured with an emulated synth:** about 18 to 26 ms from Windows' mixer to the packet for the synth, without the 4 ms of packets before it. Windows gives this sound 10 ms at a time.
 - **Dropouts:** none from "everything except the editor" and from most inputs in 3 to 5 s. The inputs of one virtual mixer had one to four in the first 3 s, while the waiting sound grew from 3 to at most 11 ms.
-- **Not tested yet:** an hour in both directions, and a pause in the music. Task 52 does both.
+- **Longer use:** the owner then used the editor for a longer time with TO PC and TO SYNTH both on, and heard no dropout.
