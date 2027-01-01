@@ -1379,8 +1379,8 @@ Compared on 2026-12-31, from 44.1 to 48 kHz at 100 ppm off, in blocks of 44 fram
 **Description:** First a check on the owner's PC that `midir` sees Windows' built-in loopback. Then `crates/midi-bridge` (new) with the rules for what passes.
 
 **Acceptance criteria:**
-- [ ] The check's answer is in the spec, with how a user switches the loopback on.
-- [ ] Notes, controllers, pitch bend, aftertouch, program changes and clock pass in both directions; SysEx does not.
+- [x] The check's answer is in the spec, with how a user switches the loopback on.
+- [x] Notes, controllers, pitch bend, aftertouch, program changes and clock pass in both directions; SysEx does not.
 
 **Dependencies:** none
 **Scope:** S
@@ -1389,6 +1389,7 @@ Compared on 2026-12-31, from 44.1 to 48 kHz at 100 ppm off, in blocks of 44 fram
 **Description:** The port in the settings, and passing MIDI while the editor has the synth.
 
 **Acceptance criteria:**
+- [ ] The clock passes too, which both transports leave out until now.
 - [ ] With the emulator: a note from the port reaches the synth and the other way round, a controller also moves the knob, and a backup is not disturbed.
 
 **Dependencies:** Tasks 44 and 53
@@ -1443,7 +1444,7 @@ Compared on 2026-12-31, from 44.1 to 48 kHz at 100 ppm off, in blocks of 44 fram
 **Scope:** S
 
 ### Task 60: The owner's check with two programs, and the guide
-**Description:** Adobe Audition for the sound, and a DAW with MIDI that the owner chooses first, as Audition has no MIDI. Then the part about DAWs in `docs/setup-windows.md`.
+**Description:** Adobe Audition for the sound, and a DAW with MIDI that the owner chooses first, as Audition has no MIDI. Then the part about DAWs in `docs/setup-windows.md`, with how Windows' MIDI loopback is made and kept after a restart. The owner chose REAPER for the MIDI on 2027-01-01.
 
 **Acceptance criteria:**
 - [ ] The driver's success criteria in `spec/SPEC-daw-driver.md`, with the results in `docs/hardware-findings.md`.

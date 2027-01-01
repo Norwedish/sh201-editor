@@ -253,7 +253,7 @@ The editor carries the SH-201's sound to the PC and back, and records it. A DAW 
 - [x] Every success criterion of `spec/SPEC-audio-bridge.md` is met.
 
 #### Phase 10: MIDI for the DAW
-- [ ] Task 53: What passes, and Windows' own loopback
+- [x] Task 53: What passes, and Windows' own loopback
 - [ ] Task 54: MIDI for the DAW in the editor
 
 #### Phase 11: The DAW driver

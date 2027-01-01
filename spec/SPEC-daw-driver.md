@@ -90,8 +90,11 @@ As in `spec/SPEC-audio-bridge.md`, plus:
 ## Open questions
 
 1. **HW-UNVERIFIED:** the smallest stable buffer size and margin on the SH-201. The trial answers it.
-2. **Unverified:** whether `midir`, which the editor already uses, sees Windows' built-in loopback. Looked into on 2027-01-01, on Windows 11 26H2:
+2. Whether `midir`, which the editor already uses, sees Windows' built-in loopback: answered on 2027-01-01, on the owner's PC with Windows 11 26H2. It does:
    - **The loopback is part of Windows,** but a PC has none until one is made: with the MIDI service running, WinMM, which `midir` uses, offered no such port.
    - **Making one** takes Microsoft's [MIDI Loopback Setup](https://microsoft.github.io/MIDI/tools/midiloopbacksetup), one of the Windows MIDI Services Tools. Those are a preview to download until Microsoft releases them in 2027. The pair they make by default is "Default App Loopback (A)" and "(B)": what goes into one comes out of the other. It stays after a restart, without the tool.
-   - **Older programs see it too:** Microsoft says that both kinds of loopback have MIDI 1.0 ports. Still to be tried with `midir`.
+   - **Through `midir`:** both ends are an input and an output port. Notes, controllers, pitch bend, both kinds of aftertouch, program changes, SysEx, and the clock with its start, continue and stop arrived unchanged. All but the clock messages, which were only sent from A to B, were tried in both directions. Each took less than 0.3 ms. A thousand controllers in a row arrived complete and in order. Nothing came back to the sender.
+   - **The editor uses one end and the DAW the other,** as the spec already says.
+   - **Keeping it after a restart:** made with `midi loopback create --save-to-config`, the pair was not saved, and no configuration file was found on that PC. What a user has to do for that is still to be found out for the guide.
+   - **The clock:** both of the editor's transports leave Clock out of what they receive. Task 54 has to let it pass.
 3. The settings window: a small window of its own, or a page of the editor. Decided in the plan.
