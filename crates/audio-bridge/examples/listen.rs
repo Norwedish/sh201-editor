@@ -11,9 +11,9 @@
 //! default device. With `--emulator` it plays the emulator's test tone, so it
 //! needs no synth. The synth only gets silence.
 //!
-//! `hear` takes what the PC plays, on a device or without one everywhere, and
-//! only tells how it arrives and how loud it is. It keeps nothing and needs no
-//! synth.
+//! `hear` takes an input's sound, or without `--device` everything that the PC
+//! plays, for an emulated synth, and only tells how it arrives and how loud it
+//! is. It keeps nothing.
 
 #[cfg(windows)]
 fn main() -> std::process::ExitCode {
@@ -38,10 +38,10 @@ mod windows {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use audio_bridge::capturer::Origin;
-    use audio_bridge::devices::{Source, Sources};
+    use audio_bridge::capturer::{Capturer, Origin};
     use audio_bridge::player::{Choice, Player, Setup};
     use audio_bridge::samples::frames_from_bytes;
+    use audio_bridge::sound::{Input, Sound, Synth};
     use audio_bridge::windows::{WindowsDevices, list_devices};
     use audio_bridge::{Writer, ring};
     use sh201_emulator::sound::EmulatedSound;
@@ -56,16 +56,24 @@ mod windows {
             "usage: listen list | play|hear [--device N] [--seconds N] [--spare MS] [--emulator]";
         let mut args = std::env::args().skip(1);
         let command = args.next().ok_or(USAGE)?;
-        let (devices, _) = list_devices()?;
+        let lists = list_devices()?;
         if command == "list" {
-            for (number, device) in devices.iter().enumerate() {
-                println!("{number}: {}", device.name);
+            for (title, devices) in [("play", &lists.sinks), ("hear", &lists.sources)] {
+                println!("{title}:");
+                for (number, device) in devices.iter().enumerate() {
+                    println!("{number}: {}", device.name);
+                }
             }
             return Ok(());
         }
         if command != "play" && command != "hear" {
             return Err(USAGE.into());
         }
+        let devices = if command == "hear" {
+            &lists.sources
+        } else {
+            &lists.sinks
+        };
         let (mut choice, mut seconds, mut spare) = (Choice::Default, 60, 3);
         let mut emulator = false;
         while let Some(flag) = args.next() {
@@ -123,33 +131,34 @@ mod windows {
             Choice::Default => Origin::Everything,
             Choice::Device(device) => Origin::Device(device.clone()),
         };
-        let mut source = WindowsDevices::new()?.open_source(&origin)?;
-        let start = Instant::now();
-        let (mut last, mut next_report) = (start, start + Duration::from_secs(1));
-        let (mut packets, mut frames, mut largest) = (0, 0, 0);
-        let (mut longest, mut peak) = (Duration::ZERO, 0f32);
-        while start.elapsed().as_secs() < seconds && !stop_requested() {
-            source.next(&mut |sound| {
-                packets += 1;
-                frames += sound.len();
-                largest = largest.max(sound.len());
-                longest = longest.max(last.elapsed());
-                last = Instant::now();
-                peak = sound
-                    .iter()
-                    .flatten()
-                    .fold(peak, |peak, s| peak.max(s.abs()));
-            })?;
-            if Instant::now() >= next_report {
-                next_report += Duration::from_secs(1);
-                println!(
-                    "{packets} packets, {frames} frames at {} Hz, at most {largest} at once and {:.1} ms apart, peak {:.1} dB",
-                    source.rate(),
-                    longest.as_secs_f64() * 1000.0,
-                    20.0 * peak.log10()
-                );
-                (packets, frames, largest, longest, peak) = (0, 0, 0, Duration::ZERO, 0.0);
+        let mut sound = Sound::default();
+        sound.attach(Synth {
+            stream: Box::new(|on_packet| {
+                Running::start(MARGIN, || Ok(EmulatedSound::in_real_time(0)), on_packet)
+            }),
+            player: Box::new(|setup, reader| Player::start(setup, reader, WindowsDevices::new)),
+            capturer: Box::new(|setup| Capturer::start(setup, WindowsDevices::new)),
+        });
+        sound.set_input(Input {
+            on: true,
+            origin,
+            spare: Duration::from_millis(3),
+        });
+        for _ in 0..seconds {
+            if stop_requested() {
+                break;
             }
+            thread::sleep(Duration::from_secs(1));
+            let view = sound.view().input;
+            let peak = view.peaks[0].max(view.peaks[1]);
+            println!(
+                "{:?}, latency {:.1} ms, spare {} ms, {} dropouts, peak {:.1} dB",
+                view.state,
+                view.latency.as_secs_f64() * 1000.0,
+                view.spare.as_millis(),
+                view.dropouts,
+                20.0 * peak.log10()
+            );
         }
         Ok(())
     }

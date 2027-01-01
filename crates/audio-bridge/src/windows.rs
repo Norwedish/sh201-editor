@@ -24,7 +24,7 @@ const NO_EVENT_MS: u32 = 2000;
 const NOTHING_PLAYS_MS: u32 = 20;
 /// The room for sound that was not taken yet: 100 ms, in hundreds of
 /// nanoseconds. It costs no latency.
-const LOOPBACK_BUFFER_HNS: i64 = 1_000_000;
+const SOURCE_BUFFER_HNS: i64 = 1_000_000;
 /// ERROR_NOT_FOUND as an HRESULT: there is no default device.
 const NOT_FOUND: i32 = 0x8007_0490_u32 as i32;
 
@@ -64,12 +64,24 @@ impl WindowsDevices {
     }
 }
 
-/// The devices that play, for a list to choose from, and the id of Windows'
-/// default one.
-pub fn list_devices() -> Result<(Vec<DeviceInfo>, Option<String>), DeviceError> {
+/// The devices, for lists to choose from.
+pub struct DeviceLists {
+    /// Those that play.
+    pub sinks: Vec<DeviceInfo>,
+    /// The id of the one that Windows plays on by default.
+    pub default_id: Option<String>,
+    /// Those that bring sound in.
+    pub sources: Vec<DeviceInfo>,
+}
+
+pub fn list_devices() -> Result<DeviceLists, DeviceError> {
     start_com()?;
     let enumerator = DeviceEnumerator::new().map_err(device_error)?;
-    Ok((list(&enumerator)?, default_id(&enumerator)?))
+    Ok(DeviceLists {
+        sinks: list(&enumerator, Direction::Render)?,
+        default_id: default_id(&enumerator)?,
+        sources: list(&enumerator, Direction::Capture)?,
+    })
 }
 
 fn default_id(enumerator: &DeviceEnumerator) -> Result<Option<String>, DeviceError> {
@@ -90,9 +102,12 @@ fn start_com() -> Result<(), DeviceError> {
         .map_err(|error| DeviceError::Other(error.to_string()))
 }
 
-fn list(enumerator: &DeviceEnumerator) -> Result<Vec<DeviceInfo>, DeviceError> {
+fn list(
+    enumerator: &DeviceEnumerator,
+    direction: Direction,
+) -> Result<Vec<DeviceInfo>, DeviceError> {
     let devices = enumerator
-        .get_device_collection(Direction::Render)
+        .get_device_collection(direction)
         .map_err(device_error)?;
     let count = devices.get_nbr_devices().map_err(device_error)?;
     let info = |device: Device| -> Result<DeviceInfo, WasapiError> {
@@ -109,7 +124,7 @@ fn list(enumerator: &DeviceEnumerator) -> Result<Vec<DeviceInfo>, DeviceError> {
 
 impl Devices for WindowsDevices {
     fn list(&self) -> Result<Vec<DeviceInfo>, DeviceError> {
-        list(&self.enumerator)
+        list(&self.enumerator, Direction::Render)
     }
 
     fn default_id(&self) -> Result<Option<String>, DeviceError> {
@@ -133,6 +148,10 @@ impl Sinks for WindowsDevices {
 impl Sources for WindowsDevices {
     type Source = WindowsSource;
 
+    fn list_sources(&self) -> Result<Vec<DeviceInfo>, DeviceError> {
+        list(&self.enumerator, Direction::Capture)
+    }
+
     fn open_source(&self, origin: &Origin) -> Result<WindowsSource, DeviceError> {
         let opened = match origin {
             Origin::Everything => WindowsSource::everything_else(),
@@ -145,7 +164,7 @@ impl Sources for WindowsDevices {
     }
 }
 
-/// What the PC plays, through WASAPI's loopback.
+/// An input, or what the PC plays through WASAPI's loopback.
 pub struct WindowsSource {
     client: AudioClient,
     capture: AudioCaptureClient,
@@ -172,11 +191,11 @@ impl WindowsSource {
     }
 
     fn open(mut client: AudioClient, rate: u32) -> Result<Self, WasapiError> {
-        // Windows mixes more speakers than two down.
+        // Windows makes two channels of one or more.
         let format = WaveFormat::new(32, 32, SampleType::Float, rate as usize, 2, None);
         let mode = StreamMode::EventsShared {
             autoconvert: true,
-            buffer_duration_hns: LOOPBACK_BUFFER_HNS,
+            buffer_duration_hns: SOURCE_BUFFER_HNS,
         };
         client.initialize_client(&format, Direction::Capture, mode, None)?;
         let event = client.set_get_eventhandle()?;
@@ -372,6 +391,9 @@ impl Drop for WindowsSink {
 /// AUDCLNT_E_DEVICE_IN_USE: a program uses it in exclusive mode.
 const DEVICE_IN_USE: wasapi::HRESULT = wasapi::HRESULT(0x8889_000A_u32 as i32);
 
+/// E_ACCESSDENIED: inputs fall under the privacy settings of the microphone.
+const ACCESS_DENIED: wasapi::HRESULT = wasapi::HRESULT(0x8007_0005_u32 as i32);
+
 fn device_error(error: WasapiError) -> DeviceError {
     const GONE: [wasapi::HRESULT; 3] = [
         AUDCLNT_E_DEVICE_INVALIDATED,
@@ -386,6 +408,10 @@ fn device_error(error: WasapiError) -> DeviceError {
         WasapiError::Windows(error) if error.code() == DEVICE_IN_USE => {
             DeviceError::Other("another program has this device to itself".to_string())
         }
+        WasapiError::Windows(error) if error.code() == ACCESS_DENIED => DeviceError::Other(
+            "Windows' privacy settings keep programs from the microphone and other inputs"
+                .to_string(),
+        ),
         error => DeviceError::Other(error.to_string()),
     }
 }
@@ -408,7 +434,7 @@ mod tests {
     #[test]
     fn listing_the_devices_does_not_fail_without_any() {
         // A build machine may have none, or no sound service at all.
-        if let Ok((devices, _)) = list_devices() {
+        if let Ok(DeviceLists { sinks: devices, .. }) = list_devices() {
             assert!(devices.iter().all(|device| !device.id.is_empty()));
         }
     }

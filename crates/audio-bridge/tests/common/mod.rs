@@ -15,13 +15,15 @@ const PERIOD: usize = 240;
 #[derive(Default)]
 pub struct World {
     pub devices: Vec<DeviceInfo>,
+    /// Those that bring sound in.
+    pub sources: Vec<DeviceInfo>,
     pub default: Option<String>,
     /// How often anything changed.
     pub changes: u64,
     pub refuses: bool,
     pub played: Vec<(String, Frame)>,
-    /// The device that other programs play a tone on, if any.
-    pub others_on: Option<String>,
+    /// The input that a tone comes in at, if any.
+    pub tone_at: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -141,10 +143,10 @@ pub fn wait_until(mut done: impl FnMut() -> bool) -> bool {
     false
 }
 
-/// The peak of the tone that other programs play.
+/// The peak of the tone that comes in.
 pub const TONE_PEAK: f32 = 0.25;
 
-/// What the devices play besides the synth: a tone, or nothing at all.
+/// An input, or all that the PC plays: a tone, or nothing at all.
 pub struct FakeSource {
     pc: Pc,
     origin: Origin,
@@ -155,6 +157,10 @@ pub struct FakeSource {
 
 impl Sources for Pc {
     type Source = FakeSource;
+
+    fn list_sources(&self) -> Result<Vec<DeviceInfo>, DeviceError> {
+        Ok(self.world().sources.clone())
+    }
 
     fn open_source(&self, origin: &Origin) -> Result<FakeSource, DeviceError> {
         if self.world().refuses {
@@ -184,12 +190,12 @@ impl Source for FakeSource {
         let plays = {
             let world = self.pc.world();
             match &self.origin {
-                Origin::Everything => world.others_on.is_some(),
+                Origin::Everything => world.tone_at.is_some(),
                 Origin::Device(from) => {
-                    if !world.devices.contains(from) {
+                    if !world.sources.contains(from) {
                         return Err(DeviceError::Gone);
                     }
-                    world.others_on.as_ref() == Some(&from.id)
+                    world.tone_at.as_ref() == Some(&from.id)
                 }
             }
         };

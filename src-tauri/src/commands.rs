@@ -1965,7 +1965,7 @@ pub async fn audio_status(app: AppHandle) -> Result<AudioUpdate, String> {
     blocking(app, |connection| connection.audio().update()).await
 }
 
-/// The devices that the synth can play on, or get its sound from.
+/// The devices that the synth can play on, and those that can go to it.
 #[tauri::command]
 pub async fn audio_devices(app: AppHandle) -> Result<DeviceList, String> {
     blocking(app, |connection| connection.audio().devices()).await?
@@ -1992,7 +1992,7 @@ pub fn audio_level(connection: State<'_, Connection>, db: f32) {
     connection.audio().set_level(db);
 }
 
-/// Turns the PC's sound to the synth on or off: what a device plays, or
+/// Turns the PC's sound to the synth on or off: what a device brings in, or
 /// without one everything except the editor.
 #[tauri::command]
 pub async fn audio_input(

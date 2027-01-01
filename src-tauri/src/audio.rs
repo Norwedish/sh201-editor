@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use audio_bridge::capturer::{self, Capturer, Origin};
-use audio_bridge::devices::{DeviceError, DeviceInfo};
+use audio_bridge::devices::{DeviceError, DeviceInfo, other_end};
 use audio_bridge::player::{Choice, Player, State};
 use audio_bridge::sound::{Input, InputView, Level, Output, Recorded, Sound, Synth, View};
 use serde::{Deserialize, Serialize};
@@ -71,7 +71,8 @@ pub enum ToSynth {
     Off,
     Starting,
     Sending,
-    /// The synth plays on this device, so its own sound would come back.
+    /// The synth plays on this device, the other end of the chosen cable, so
+    /// its own sound would come back.
     Blocked {
         device: String,
     },
@@ -242,9 +243,22 @@ impl From<DeviceView> for DeviceInfo {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceList {
-    pub devices: Vec<DeviceView>,
+    /// Those that play, for TO PC.
+    pub outputs: Vec<DeviceView>,
     /// Which one is Windows' default device now.
     pub default_id: Option<String>,
+    /// Those that bring sound in, for TO SYNTH.
+    pub inputs: Vec<InputDeviceView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputDeviceView {
+    #[serde(flatten)]
+    pub device: DeviceView,
+    /// The id of the output whose sound comes in here, as with a virtual
+    /// cable. The synth must not play there then.
+    pub other_end: Option<String>,
 }
 
 struct Shared {
@@ -313,17 +327,24 @@ impl Audio {
         AudioUpdate::of(self.shared.sound().view())
     }
 
-    /// The devices that the sound can play on, or be taken from.
+    /// The devices that the sound can play on, and those that bring it in.
     pub fn devices(&self) -> Result<DeviceList, String> {
-        let (devices, default_id) = if self.shared.emulated.load(Ordering::Relaxed) {
+        let (outputs, default_id, inputs) = if self.shared.emulated.load(Ordering::Relaxed) {
             let devices = EmulatedDevices::devices();
             let default_id = devices.first().map(|device| device.id.clone());
-            (devices, default_id)
+            (devices, default_id, EmulatedDevices::sources())
         } else {
             system_devices().map_err(|error| error.to_string())?
         };
         Ok(DeviceList {
-            devices: devices.into_iter().map(DeviceView::from).collect(),
+            inputs: inputs
+                .into_iter()
+                .map(|input| InputDeviceView {
+                    other_end: other_end(&input, &outputs).map(|end| end.id.clone()),
+                    device: input.into(),
+                })
+                .collect(),
+            outputs: outputs.into_iter().map(DeviceView::from).collect(),
             default_id,
         })
     }
@@ -336,7 +357,7 @@ impl Audio {
         self.shared.sound().set_output(Output { on, choice, spare });
     }
 
-    /// Turns the sound to the synth on or off: what `device` plays, or
+    /// Turns the sound to the synth on or off: what `device` brings in, or
     /// without one everything except the editor.
     pub fn set_input(&self, on: bool, device: Option<DeviceView>, spare_ms: u64) {
         let origin = device.map_or(Origin::Everything, |device| Origin::Device(device.into()));
@@ -381,14 +402,18 @@ fn is_news(last: Option<&AudioUpdate>, update: &AudioUpdate) -> bool {
     update.peaks != [0.0; 2] || update.input.peaks != [0.0; 2] || last != Some(update)
 }
 
+/// The outputs, the id of the default one, and the inputs.
+type SystemDevices = (Vec<DeviceInfo>, Option<String>, Vec<DeviceInfo>);
+
 #[cfg(windows)]
-fn system_devices() -> Result<(Vec<DeviceInfo>, Option<String>), DeviceError> {
-    audio_bridge::windows::list_devices()
+fn system_devices() -> Result<SystemDevices, DeviceError> {
+    let lists = audio_bridge::windows::list_devices()?;
+    Ok((lists.sinks, lists.default_id, lists.sources))
 }
 
 #[cfg(not(windows))]
-fn system_devices() -> Result<(Vec<DeviceInfo>, Option<String>), DeviceError> {
-    Ok((Vec::new(), None))
+fn system_devices() -> Result<SystemDevices, DeviceError> {
+    Ok((Vec::new(), None, Vec::new()))
 }
 
 /// The emulator's test tone, on emulated devices.
@@ -446,7 +471,7 @@ mod tests {
         let (audio, updates) = audio();
         wait_for(&updates, |update| update.support != Support::Ready);
         audio.attach(emulated_synth(), true);
-        let devices = audio.devices().unwrap().devices;
+        let devices = audio.devices().unwrap().outputs;
         audio.set_output(true, Some(devices[1].clone()), 5);
         let playback = Playback::Playing {
             device: devices[1].name.clone(),
@@ -469,9 +494,11 @@ mod tests {
         let (audio, updates) = audio();
         audio.attach(emulated_synth(), true);
         let list = audio.devices().unwrap();
-        let speakers = list.devices[0].clone();
-        assert_eq!(list.default_id.as_ref(), Some(&speakers.id));
-        audio.set_input(true, Some(speakers.clone()), 5);
+        assert_eq!(list.default_id.as_ref(), Some(&list.outputs[0].id));
+        assert_eq!(list.inputs[0].other_end, None);
+        let (cable, end) = (list.inputs[1].clone(), list.outputs[2].clone());
+        assert_eq!(cable.other_end.as_ref(), Some(&end.id));
+        audio.set_input(true, Some(cable.device), 5);
         wait_for(&updates, |update| {
             let input = &update.input;
             input.sending == ToSynth::Sending
@@ -480,9 +507,9 @@ mod tests {
                 && update.playback == Playback::Off
         });
         let blocked = ToSynth::Blocked {
-            device: speakers.name,
+            device: end.name.clone(),
         };
-        audio.set_output(true, None, 5);
+        audio.set_output(true, Some(end), 5);
         wait_for(&updates, |update| update.input.sending == blocked);
         audio.set_input(true, None, 5);
         wait_for(&updates, |update| update.input.sending == ToSynth::Sending);

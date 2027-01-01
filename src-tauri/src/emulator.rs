@@ -243,13 +243,21 @@ pub struct EmulatedDevices;
 
 impl EmulatedDevices {
     pub fn devices() -> Vec<DeviceInfo> {
-        ["Emulated speakers", "Emulated headphones"]
-            .map(|name| DeviceInfo {
-                id: name.to_string(),
-                name: name.to_string(),
-            })
-            .into()
+        named(["Emulated speakers", "Emulated headphones", "Emulated cable"])
     }
+
+    pub fn sources() -> Vec<DeviceInfo> {
+        named(["Emulated microphone", "Emulated cable"])
+    }
+}
+
+fn named<const N: usize>(names: [&str; N]) -> Vec<DeviceInfo> {
+    names
+        .map(|name| DeviceInfo {
+            id: name.to_string(),
+            name: name.to_string(),
+        })
+        .into()
 }
 
 impl Devices for EmulatedDevices {
@@ -307,6 +315,10 @@ impl Sink for EmulatedSink {
 impl Sources for EmulatedDevices {
     type Source = EmulatedSource;
 
+    fn list_sources(&self) -> Result<Vec<DeviceInfo>, DeviceError> {
+        Ok(Self::sources())
+    }
+
     fn open_source(&self, _origin: &Origin) -> Result<EmulatedSource, DeviceError> {
         Ok(EmulatedSource {
             next: Instant::now(),
@@ -315,7 +327,7 @@ impl Sources for EmulatedDevices {
     }
 }
 
-/// What the emulated PC plays: a tone of 440 Hz with its peak at -14 dBFS.
+/// What the emulated PC plays and its inputs bring: a tone of 440 Hz with its peak at -14 dBFS.
 pub struct EmulatedSource {
     next: Instant,
     frame: usize,

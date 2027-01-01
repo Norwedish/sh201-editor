@@ -53,14 +53,14 @@ describe("The AUDIO area against the emulator", () => {
 
   it("plays on the chosen device", async () => {
     const list = await $('#audio [aria-label="Play on"]');
-    await waitFor(async () => (await $$('#audio [aria-label="Play on"] option')).length === 3, "no devices in the list");
+    await waitFor(async () => (await $$('#audio [aria-label="Play on"] option')).length === 4, "no devices in the list");
     await list.selectByVisibleText("Emulated headphones");
     await waitFor(async () => /^Playing/.test(await text("#audio-status")), "it never played there");
     const stored = await browser.execute(() => JSON.parse(localStorage.getItem("sh201-editor.audio")));
     expect(stored.toPc).toMatchObject({ on: true, device: { name: "Emulated headphones" }, level: 0 });
   });
 
-  it("sends the PC's sound to the synth, but not that of the device the synth plays on", async () => {
+  it("sends the PC's sound to the synth, but not that of a cable the synth plays into", async () => {
     await (await $('#audio [aria-label="Sound to the synth"]')).click();
     await waitFor(async () => /^Playing, \d+ ms. To the synth, \d+ ms$/.test(await text("#audio-status")), "it never sent");
     await waitFor(async () => Math.abs((await loudness("#audio", "Sound from the PC")) + 14) <= 1, "its meter never moved");
@@ -69,16 +69,19 @@ describe("The AUDIO area against the emulator", () => {
         (selector) => [...document.querySelectorAll(selector)].map((option) => option.textContent),
         `#audio [aria-label="${list}"] option:disabled`,
       );
-    expect(await refused("Sound from")).toEqual(["Emulated headphones (the synth plays here)"]);
-    await (await $('#audio [aria-label="Sound from"]')).selectByVisibleText("Emulated speakers");
-    await waitFor(async () => (await refused("Play on")).length === 2, "the synth may play on its source");
+    const choose = async (list, label) => (await $(`#audio [aria-label="${list}"]`)).selectByVisibleText(label);
+    expect(await refused("Sound from")).toEqual([]);
+    await choose("Play on", "Emulated cable");
+    await waitFor(async () => (await refused("Sound from")).length === 1, "the synth may get its own sound");
+    expect(await refused("Sound from")).toEqual(["Emulated cable (the synth plays into it)"]);
     // Chosen while TO PC was off, and then turned on.
     await (await $('#audio [aria-label="Sound to the PC"]')).click();
-    await (await $('#audio [aria-label="Sound from"]')).selectByVisibleText("Emulated headphones");
+    await choose("Sound from", "Emulated cable");
     await (await $('#audio [aria-label="Sound to the PC"]')).click();
-    await waitFor(async () => (await text("#to-synth-status")).startsWith("The synth plays on Emulated headphones"), "it went on");
+    await waitFor(async () => (await text("#to-synth-status")).startsWith("The synth plays into this cable"), "it went on");
     await (await $('#audio [aria-label="Sound from"]')).selectByVisibleText("Everything except the editor");
-    await waitFor(async () => (await text("#to-synth-status")) === "", "the problem stayed");
+    // That may hold what is played on from the cable, which the editor cannot see.
+    await waitFor(async () => (await text("#to-synth-status")).startsWith("If Emulated cable plays the synth on"), "no warning came");
     await browser.saveScreenshot("e2e/screenshots/audio-area.png");
   });
 

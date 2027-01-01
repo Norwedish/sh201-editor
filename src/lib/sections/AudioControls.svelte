@@ -27,7 +27,7 @@
       level: "Level to the synth",
       from: "PC",
       meter: "Sound from the PC",
-      tip: "What the PC plays, before LEVEL. A patch with EXT IN as a wave sends it back, so then it is in a recording too.",
+      tip: "What goes to the synth, before LEVEL. A patch with EXT IN as a wave sends it back, so then it is in a recording too.",
     },
   };
   const texts = $derived(TEXTS[way]);

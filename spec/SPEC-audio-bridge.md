@@ -19,7 +19,7 @@ Users: SH-201 owners on Windows 11 with the synth connected over USB. On Linux t
 - **First release, 0.3.0:** both directions at once.
 - **DAW:** through a virtual cable or mixer such as Voicemeeter, and through an ASIO driver of our own. The driver is part of 0.3.0 too, and has its own spec: `spec/SPEC-daw-driver.md`.
 - **Latency:** as low as possible.
-- **PC sound to send:** a list of the PC's output devices, plus "everything except the editor".
+- **PC sound to send:** "everything except the editor", plus a list of the PC's input devices. At first this was a list of the output devices; the owner changed it on 2027-01-01, because a virtual mixer such as Voicemeeter gives its sound at its inputs.
 - **Starting:** off the first time. After that the editor remembers the choice, and starts the sound as soon as the synth is connected.
 - **Recording:** only the synth, as 24-bit WAV at 44.1 kHz, unconverted.
 - **Place:** a section of its own on the panel, in the panel's style.
@@ -77,7 +77,7 @@ A section on the panel with:
 
 ### PC → synth
 
-- **An output device:** the editor takes what that device plays (WASAPI loopback).
+- **An input device:** the editor takes what it brings in, from a microphone, a line input, or the end of a virtual cable or mixer.
 - **Everything except the editor:** Windows' process loopback, which leaves out the editor's own sound.
 - **The pace:** the editor sends as many samples as it receives from the synth, as Linux does. So the stream from the synth also runs when TO PC is off.
 - **Silence:** when nothing plays, the synth gets silence, not a stalled stream.
@@ -85,9 +85,9 @@ A section on the panel with:
 ### No feedback
 
 The synth's own sound must not go back to the synth:
-- The device that TO PC plays on cannot be chosen as the source of TO SYNTH, and the other way round. The list shows why.
-- When Windows' default device changes into the source, TO SYNTH stops and says so.
-- **A virtual mixer can still make a loop** that the editor cannot see: it plays the synth's sound again as a sound of its own, which "everything except the editor" then takes along. The editor warns when that source, or a sound card, is chosen while TO PC plays on a virtual device it recognises, and the guide explains it. It recognises them by name, and does not warn when the source is a virtual device too, as that holds only what programs play on it.
+- TO SYNTH cannot take its sound from a virtual cable that TO PC plays into, and the other way round. The list shows why. The names of the cable's two ends tell that they belong together.
+- When Windows' default device changes into the other end of the source, TO SYNTH stops and says so.
+- **A virtual mixer can still make a loop** that the editor cannot see: it plays the synth's sound again as a sound of its own, which "everything except the editor" then takes along. The same goes for what a mixer sends to its inputs. The editor warns when that source, or a virtual input, is chosen while TO PC plays on a virtual device it recognises by its name, and the guide explains it.
 
 ### Latency
 
@@ -152,7 +152,7 @@ As before, plus:
 
 - [ ] The trial answers the four questions, and the results are in `docs/hardware-findings.md`.
 - [ ] The synth plays on a chosen device of the PC for an hour without an audible dropout, with the editor in use.
-- [ ] PC sound plays from the synth's outputs for an hour without an audible dropout, from a device and from "everything except the editor".
+- [ ] PC sound plays from the synth's outputs for an hour without an audible dropout, from an input device and from "everything except the editor".
 - [ ] The latency from USB to the device is measured, and is at most 20 ms on a device with short periods.
 - [ ] A recording equals what the synth sent, sample for sample, tested with the emulator, and plays in a DAW.
 - [ ] A DAW records the synth through a virtual cable.

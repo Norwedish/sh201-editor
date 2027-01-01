@@ -10,10 +10,17 @@ export interface AudioDevice {
   name: string;
 }
 
-/** The devices to choose from, and which one is Windows' default now. */
+/** A device that brings sound in, for TO SYNTH. */
+export interface InputDevice extends AudioDevice {
+  /** The output whose sound comes in here, as with a virtual cable. */
+  otherEnd: string | null;
+}
+
+/** The devices to choose from, and which output is Windows' default now. */
 export interface DeviceList {
-  devices: AudioDevice[];
+  outputs: AudioDevice[];
   defaultId: string | null;
+  inputs: InputDevice[];
 }
 
 /** The two ways of the sound. */
@@ -32,7 +39,7 @@ export type Sending =
   | { state: "off" }
   | { state: "starting" }
   | { state: "sending" }
-  /** The synth plays on this device, so its own sound would come back. */
+  /** The synth plays on this device, the other end of the chosen cable, so its own sound would come back. */
   | { state: "blocked"; device: string }
   | { state: "missing"; device: string }
   | { state: "failed"; reason: string };
@@ -178,14 +185,17 @@ export interface DeviceOption {
  * chosen device that is not there last. Devices with the same name get a
  * number. What the other way uses cannot be chosen, and the list says why.
  */
-export function deviceOptions(way: Way, { devices, defaultId }: DeviceList, settings: AudioSettings): DeviceOption[] {
+export function deviceOptions(way: Way, list: DeviceList, settings: AudioSettings): DeviceOption[] {
+  const { outputs, defaultId, inputs } = list;
+  const devices = way === "toPc" ? outputs : inputs;
   const chosen = settings[way].device;
   const { toPc, toSynth } = settings;
-  // The device that must not be chosen here too.
-  const taken = way === "toPc" ? toSynth.on && toSynth.device?.id : toPc.on && (toPc.device?.id ?? defaultId);
-  const why = way === "toPc" ? "TO SYNTH takes its sound" : "the synth plays here";
-  const option = (device: AudioDevice | null, label: string, id: string | null): DeviceOption => {
-    const refused = Boolean(taken) && id === taken;
+  const otherEnd = (id: string | undefined) => inputs.find((input) => input.id === id)?.otherEnd;
+  // The output at the other end of a cable that the other way uses.
+  const taken = way === "toPc" ? toSynth.on && otherEnd(toSynth.device?.id) : toPc.on && (toPc.device?.id ?? defaultId);
+  const why = way === "toPc" ? "TO SYNTH takes its sound" : "the synth plays into it";
+  const option = (device: AudioDevice | null, label: string, output: string | null): DeviceOption => {
+    const refused = Boolean(taken) && output === taken;
     return { device, label: refused ? `${label} (${why})` : label, refused };
   };
   const options = [option(null, WITHOUT_DEVICE[way], way === "toPc" ? defaultId : null)];
@@ -193,7 +203,7 @@ export function deviceOptions(way: Way, { devices, defaultId }: DeviceList, sett
   for (const device of [...devices].sort((a, b) => a.name.localeCompare(b.name))) {
     const count = (seen.get(device.name) ?? 0) + 1;
     seen.set(device.name, count);
-    options.push(option(device, count === 1 ? device.name : `${device.name} (${count})`, device.id));
+    options.push(option(device, count === 1 ? device.name : `${device.name} (${count})`, way === "toPc" ? device.id : (otherEnd(device.id) ?? null)));
   }
   if (chosen && !devices.some((device) => device.id === chosen.id)) {
     options.push({ device: chosen, label: `${chosen.name} (not there)`, refused: false });
@@ -243,7 +253,7 @@ export function shortStatus(update: AudioUpdate): string {
   return ways.length > 0 ? `${ways.map(Math.round).join(" / ")} ms` : statusLine(update).text;
 }
 
-/** Devices that are a program, which may play what they get again. */
+/** Devices that are a program, such as a cable or a mixer. */
 const VIRTUAL = /virtual|voicemeeter|vb-audio|\bcable\b|sonar|wave link/i;
 
 /** What is wrong with the sound to the synth, or may go wrong; null when all is well. */
@@ -252,7 +262,7 @@ export function inputLine({ playback, input }: AudioUpdate, source: AudioDevice 
   switch (sending.state) {
     case "blocked":
       return {
-        text: `The synth plays on ${sending.device}, so its own sound would come back. Choose another source`,
+        text: `The synth plays into this cable, on ${sending.device}, so its own sound would come back. Choose another source`,
         problem: true,
       };
     case "missing":
@@ -260,8 +270,8 @@ export function inputLine({ playback, input }: AudioUpdate, source: AudioDevice 
     case "failed":
       return { text: `The PC's sound cannot be taken: ${sending.reason}. Trying again`, problem: true };
     case "sending":
-      // What a program gets does not hold what another one plays.
-      if (playback.state === "playing" && VIRTUAL.test(playback.device) && !(source && VIRTUAL.test(source.name))) {
+      // A microphone or a line input does not hold what a program plays.
+      if (playback.state === "playing" && VIRTUAL.test(playback.device) && (!source || VIRTUAL.test(source.name))) {
         return {
           text: `If ${playback.device} plays the synth on through the PC, that comes back to the synth`,
           problem: false,

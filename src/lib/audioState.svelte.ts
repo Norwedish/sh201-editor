@@ -56,7 +56,7 @@ export const audio = $state<{
 }>({
   update: NO_AUDIO,
   settings: load(),
-  list: { devices: [], defaultId: null },
+  list: { outputs: [], defaultId: null, inputs: [] },
   meters: { toPc: [MIN_DB, MIN_DB], toSynth: [MIN_DB, MIN_DB] },
   outOfView: false,
   error: "",
@@ -84,7 +84,7 @@ export function turnOn(way: Way, on: boolean) {
 }
 
 export function chooseDevice(way: Way, device: AudioDevice | null) {
-  audio.settings[way].device = device;
+  audio.settings[way].device = device && { id: device.id, name: device.name };
   save();
   send(way);
 }

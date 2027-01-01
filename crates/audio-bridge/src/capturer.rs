@@ -1,8 +1,9 @@
-//! Takes what the PC plays, on a thread of its own, for the synth. The
+//! Takes the PC's sound, on a thread of its own, for the synth: what an input
+//! brings, or everything that the PC plays. The
 //! stream's thread takes it from the [`Inlet`], at the synth's pace.
 //!
-//! The synth's own sound must not go back to it. So nothing is taken from the
-//! device that the synth plays on, also when that changes meanwhile.
+//! The synth's own sound must not go back to it. So nothing is taken from a
+//! virtual cable that the synth plays into, also when that changes meanwhile.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -12,7 +13,7 @@ use std::time::{Duration, Instant};
 use usb_audio::format::SAMPLE_RATE;
 
 use crate::Frame;
-use crate::devices::{DeviceError, DeviceInfo, Source, Sources};
+use crate::devices::{DeviceError, DeviceInfo, Source, Sources, other_end};
 use crate::follow::{Converter, Follower, Settings};
 use crate::player::Choice;
 use crate::ring::ring;
@@ -34,18 +35,8 @@ const DECAY: f32 = 0.97;
 pub enum Origin {
     /// Everything the PC plays, except this program's own sound.
     Everything,
-    /// What this device plays.
+    /// What this input brings.
     Device(DeviceInfo),
-}
-
-/// Whether sound of `origin` would hold the synth's own, which plays on
-/// `synth_on`. `default` is the id of Windows' default device.
-pub fn feeds_back(origin: &Origin, synth_on: Option<&Choice>, default: Option<&str>) -> bool {
-    match (origin, synth_on) {
-        (Origin::Everything, _) | (_, None) => false,
-        (Origin::Device(from), Some(Choice::Default)) => Some(from.id.as_str()) == default,
-        (Origin::Device(from), Some(Choice::Device(to))) => from.id == to.id,
-    }
 }
 
 /// Where the synth plays on the PC, for the thread that has to avoid it.
@@ -150,7 +141,8 @@ pub enum State {
     Starting,
     /// Also while the PC plays nothing.
     Sending,
-    /// The synth plays on this device, so its sound would come back.
+    /// The synth plays on this device, the other end of the source, so its
+    /// sound would come back.
     Blocked(String),
     /// The chosen device is not there.
     Missing(String),
@@ -244,20 +236,21 @@ impl Capturing {
         let Origin::Device(device) = &self.setup.origin else {
             return None;
         };
-        let failed = |error: DeviceError| State::Failed(error.to_string());
-        let default = match sources.default_id() {
-            Ok(default) => default,
-            Err(error) => return Some(failed(error)),
+        let obstacle = || -> Result<Option<State>, DeviceError> {
+            let sinks = sources.list()?;
+            let synth_on = match lock(&self.setup.synth_on.choice).clone() {
+                None => None,
+                Some(Choice::Default) => sources.default_id()?,
+                Some(Choice::Device(on)) => Some(on.id),
+            };
+            let end = other_end(device, &sinks).filter(|end| synth_on.as_ref() == Some(&end.id));
+            if let Some(end) = end {
+                return Ok(Some(State::Blocked(end.name.clone())));
+            }
+            let there = sources.list_sources()?.iter().any(|it| it.id == device.id);
+            Ok((!there).then(|| State::Missing(device.name.clone())))
         };
-        let synth_on = lock(&self.setup.synth_on.choice).clone();
-        if feeds_back(&self.setup.origin, synth_on.as_ref(), default.as_deref()) {
-            return Some(State::Blocked(device.name.clone()));
-        }
-        match sources.list() {
-            Ok(devices) if devices.iter().any(|there| there.id == device.id) => None,
-            Ok(_) => Some(State::Missing(device.name.clone())),
-            Err(error) => Some(failed(error)),
-        }
+        obstacle().unwrap_or_else(|error| Some(State::Failed(error.to_string())))
     }
 
     /// Takes the sound until it has to stop, something changed that is in the
@@ -335,35 +328,6 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn device(id: &str) -> DeviceInfo {
-        DeviceInfo {
-            id: id.to_string(),
-            name: id.to_string(),
-        }
-    }
-
-    #[test]
-    fn only_the_device_that_the_synth_plays_on_is_refused() {
-        let from = |id| Origin::Device(device(id));
-        let on = |id| Some(Choice::Device(device(id)));
-        let default = Some(Choice::Default);
-        // (source, where the synth plays, Windows' default, refused)
-        let pairs = [
-            (from("a"), on("a"), Some("b"), true),
-            (from("a"), on("b"), Some("a"), false),
-            (from("a"), default.clone(), Some("a"), true),
-            (from("a"), default.clone(), Some("b"), false),
-            (from("a"), default.clone(), None, false),
-            (from("a"), None, Some("a"), false),
-            (Origin::Everything, on("a"), Some("a"), false),
-            (Origin::Everything, default, Some("a"), false),
-        ];
-        for (origin, synth_on, default, refused) in pairs {
-            let found = feeds_back(&origin, synth_on.as_ref(), default);
-            assert_eq!(found, refused, "{origin:?} {synth_on:?} {default:?}");
-        }
-    }
 
     #[test]
     fn a_sound_that_is_cut_off_fades_without_a_click() {

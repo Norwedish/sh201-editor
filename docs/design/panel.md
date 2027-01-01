@@ -119,7 +119,7 @@ The owner's choice of 2026-12-31, from three mock-ups (Task 49). `spec/SPEC-audi
   - It shows only while the AUDIO area is out of view, so there is always exactly one of the two.
   - It lies over the page, so nothing on the panel moves when it appears.
   - It stays on one line: in a narrower window it leaves out the levels' numbers, and then the meters. Its status has only the latencies.
-- **The meter of TO PC,** labelled SYNTH, shows what the synth sends, before LEVEL, because a recording gets the same. That of TO SYNTH, labelled PC, shows what the PC plays, also before LEVEL.
+- **The meter of TO PC,** labelled SYNTH, shows what the synth sends, before LEVEL, because a recording gets the same. That of TO SYNTH, labelled PC, shows what goes to the synth, also before LEVEL.
 - **The level of TO SYNTH** starts at -12 dB the first time, because the PC's sound is often much louder than the synth's.
 - **The keyboard:** a control that gets the focus under the top bar or the strip is scrolled into view.
 - **Without sound:** where the AUDIO area is absent, as on Linux, the strip is too.
