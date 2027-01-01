@@ -537,4 +537,5 @@ The owner tried the editor's AUDIO area and strip on the synth:
 
 - **The owner heard** a clean sound, and approved the area and the strip as they are.
 - **The recording** of 88.5 s is a valid 24-bit, 44.1 kHz WAV file with sound in it, its peak at about -8 dBFS.
-- **Not reported:** how the recording sounds when played back, and whether the sound starts by itself after the editor is restarted. The smoke test covers a reconnection, with the emulator. Task 52 checks both.
+- **Played back,** the recording had no faults that the owner could hear.
+- **After a restart of the editor,** the sound starts by itself once the synth is connected.
