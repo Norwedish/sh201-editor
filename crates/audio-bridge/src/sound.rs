@@ -1,5 +1,6 @@
-//! The synth's sound as a whole: the stream over USB, the device it plays on
-//! and the recording, each started and stopped when it is wanted.
+//! The sound as a whole: the stream over USB, the device that the synth plays
+//! on, the PC's sound for the synth, and the recording. Each is started and
+//! stopped when it is wanted.
 //!
 //! [`Sound`] belongs to whoever controls it and is asked for its [`View`] a
 //! few times per second, which also lets it notice what ended by itself. The
@@ -15,10 +16,11 @@ use usb_audio::Running;
 use usb_audio::format::{FRAME_BYTES, MAX_PACKET, SAMPLE_RATE};
 
 use crate::Frame;
+use crate::capturer::{self, Capturer, Flow, Inlet, Origin, Outlet, SynthOn};
 use crate::player::{Choice, Player, Setup, State};
 use crate::recorder::{Progress, Recording, Tap};
 use crate::ring::{Reader, Writer, ring};
-use crate::samples::frames_from_bytes;
+use crate::samples::{frames_from_bytes, frames_to_bytes};
 
 /// The frames that can wait for the device: over a third of a second, so this
 /// never decides anything.
@@ -35,10 +37,21 @@ const MOST_IN_PACKET: usize = MAX_PACKET / FRAME_BYTES;
 /// [`usb_audio::Stream::step`].
 pub type OnPacket = Box<dyn FnMut(&[u8], &mut [u8]) + Send>;
 
-/// A connected synth: how to start its stream, and a player for its sound.
+/// A connected synth: how to start its stream, a player for its sound, and a
+/// capturer of the PC's.
 pub struct Synth {
     pub stream: Box<dyn Fn(OnPacket) -> io::Result<Running> + Send>,
     pub player: Box<dyn Fn(Setup, Reader) -> io::Result<Player> + Send>,
+    pub capturer: Box<dyn Fn(capturer::Setup) -> io::Result<Capturer> + Send>,
+}
+
+/// Whether the synth gets the PC's sound, and which.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Input {
+    pub on: bool,
+    pub origin: Origin,
+    /// How much sound waits at first: the last size that was stable.
+    pub spare: Duration,
 }
 
 /// Whether and where the synth plays on the PC.
@@ -50,10 +63,16 @@ pub struct Output {
     pub spare: Duration,
 }
 
-/// The volume on the PC, from 0 to 1. It can be set at any moment, without
-/// waiting for the [`Sound`] it belongs to.
+/// A volume, from 0 to 1. It can be set at any moment, without waiting for the
+/// [`Sound`] it belongs to.
 #[derive(Clone)]
 pub struct Level(Arc<AtomicU32>);
+
+impl Default for Level {
+    fn default() -> Self {
+        Self(Arc::new(AtomicU32::new(1f32.to_bits())))
+    }
+}
 
 impl Level {
     pub fn set(&self, level: f32) {
@@ -65,13 +84,37 @@ impl Level {
     }
 }
 
+/// A level that goes to where it is set without a click.
+struct Glide {
+    level: Level,
+    now: f32,
+}
+
+impl Glide {
+    fn new(level: Level) -> Self {
+        let now = level.get();
+        Self { level, now }
+    }
+
+    fn apply(&mut self, frames: &mut [Frame]) {
+        let wanted = self.level.get();
+        for frame in frames {
+            self.now += (wanted - self.now) * GLIDE;
+            if (wanted - self.now).abs() < 1e-4 {
+                self.now = wanted;
+            }
+            *frame = frame.map(|sample| sample * self.now);
+        }
+    }
+}
+
 /// The loudest samples since they were last asked for, left and right.
 #[derive(Default)]
 struct Peaks([AtomicU32; 2]);
 
 impl Peaks {
-    fn add(&self, frame: Frame) {
-        for (peak, sample) in self.0.iter().zip(frame) {
+    fn add(&self, frames: &[Frame]) {
+        for (peak, sample) in frames.iter().flat_map(|frame| self.0.iter().zip(frame)) {
             // The bits of positive numbers are in the numbers' order.
             peak.fetch_max(sample.abs().to_bits(), Ordering::Relaxed);
         }
@@ -122,6 +165,22 @@ pub struct View {
     /// The loudest samples since the last view, before the level.
     pub peaks: [f32; 2],
     pub recorded: Option<Recorded>,
+    pub input: InputView,
+}
+
+/// The way to the synth in a [`View`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct InputView {
+    pub on: bool,
+    /// What the capturer does. `None` while the synth gets no sound.
+    pub state: Option<capturer::State>,
+    /// Up to the packet for the synth, without the packets before it.
+    pub latency: Duration,
+    /// What to begin with the next time.
+    pub spare: Duration,
+    pub dropouts: u64,
+    /// The loudest samples since the last view, before the level.
+    pub peaks: [f32; 2],
 }
 
 /// The stream over USB while it runs.
@@ -131,6 +190,7 @@ struct Live {
     /// Has the sound while nothing plays it.
     reader: Option<Reader>,
     player: Option<Player>,
+    capturer: Option<Capturer>,
 }
 
 impl Live {
@@ -151,6 +211,12 @@ pub struct Sound {
     output: Output,
     level: Level,
     peaks: Arc<Peaks>,
+    input: Input,
+    input_level: Level,
+    input_peaks: Arc<Peaks>,
+    inlet: Arc<Inlet>,
+    /// Where the synth plays, so that its own sound does not go back to it.
+    synth_on: Arc<SynthOn>,
     /// Shared with the stream's thread, which never waits for it.
     tap: Arc<Mutex<Option<Tap>>>,
     synth: Option<Synth>,
@@ -170,8 +236,17 @@ impl Default for Sound {
                 choice: Choice::Default,
                 spare: Duration::from_millis(3),
             },
-            level: Level(Arc::new(AtomicU32::new(1f32.to_bits()))),
+            level: Level::default(),
             peaks: Arc::default(),
+            input: Input {
+                on: false,
+                origin: Origin::Everything,
+                spare: Duration::from_millis(3),
+            },
+            input_level: Level::default(),
+            input_peaks: Arc::default(),
+            inlet: Arc::default(),
+            synth_on: Arc::default(),
             tap: Arc::default(),
             synth: None,
             live: None,
@@ -186,6 +261,11 @@ impl Default for Sound {
 impl Sound {
     pub fn level(&self) -> Level {
         self.level.clone()
+    }
+
+    /// The level of the PC's sound to the synth.
+    pub fn input_level(&self) -> Level {
+        self.input_level.clone()
     }
 
     /// A synth is connected. If its sound is wanted, it starts.
@@ -210,6 +290,9 @@ impl Sound {
         }
         let elsewhere = output.choice != self.output.choice;
         self.output = output;
+        // Before it plays there.
+        self.synth_on
+            .set(self.output.on.then(|| self.output.choice.clone()));
         if (elsewhere || !self.output.on)
             && let Some(live) = &mut self.live
             && let Some(player) = live.player.take()
@@ -219,6 +302,20 @@ impl Sound {
                 // The player's thread failed and took the sound with it.
                 self.stop_stream("the sound to the PC stopped");
             }
+        }
+        self.follow_wishes();
+    }
+
+    pub fn set_input(&mut self, input: Input) {
+        if input == self.input {
+            return;
+        }
+        let other = input.origin != self.input.origin;
+        self.input = input;
+        if (other || !self.input.on)
+            && let Some(live) = &mut self.live
+        {
+            live.capturer = None;
         }
         self.follow_wishes();
     }
@@ -273,7 +370,9 @@ impl Sound {
         if let Some(status) = &status {
             self.output.spare = status.spare;
         }
+        let input = self.input_view();
         View {
+            input,
             attached: self.synth.is_some(),
             on: self.output.on,
             latency: status
@@ -291,6 +390,28 @@ impl Sound {
                 }
                 None => self.ended.clone(),
             },
+        }
+    }
+
+    fn input_view(&mut self) -> InputView {
+        let capturer = self.live.as_ref().and_then(|live| live.capturer.as_ref());
+        let status = capturer.map(Capturer::status);
+        let sending = status
+            .as_ref()
+            .filter(|status| status.state == capturer::State::Sending);
+        let flow = self.inlet.flow();
+        // Zero before the stream took anything.
+        let flows = sending.filter(|_| flow != Flow::default());
+        if flows.is_some() {
+            self.input.spare = flow.spare;
+        }
+        InputView {
+            on: self.input.on,
+            latency: flows.map_or(Duration::ZERO, |status| status.latency + flow.latency),
+            spare: self.input.spare,
+            dropouts: flow.dropouts,
+            peaks: self.input_peaks.take(),
+            state: status.map(|status| status.state),
         }
     }
 
@@ -315,9 +436,9 @@ impl Sound {
         }
     }
 
-    /// Has the stream and the player run exactly when they are wanted.
+    /// Has the stream and its two ends run exactly when they are wanted.
     fn follow_wishes(&mut self) {
-        let wanted = self.output.on || self.take.is_some();
+        let wanted = self.output.on || self.input.on || self.take.is_some();
         if !wanted {
             self.stop_stream("nobody wants it");
             self.failed = None;
@@ -333,6 +454,23 @@ impl Sound {
         let (Some(live), Some(synth)) = (&mut self.live, &self.synth) else {
             return;
         };
+        if self.input.on && live.capturer.is_none() {
+            let setup = capturer::Setup {
+                origin: self.input.origin.clone(),
+                epoch: live.epoch,
+                spare: self.input.spare,
+                synth_on: Arc::clone(&self.synth_on),
+                inlet: Arc::clone(&self.inlet),
+            };
+            match (synth.capturer)(setup) {
+                Ok(capturer) => live.capturer = Some(capturer),
+                Err(error) => {
+                    let reason = self.stop_stream(&error.to_string());
+                    self.fail(reason);
+                    return;
+                }
+            }
+        }
         if self.output.on
             && live.player.is_none()
             && let Some(reader) = live.reader.take()
@@ -365,6 +503,7 @@ impl Sound {
                     epoch,
                     reader: Some(reader),
                     player: None,
+                    capturer: None,
                 });
                 self.failed = None;
                 self.try_again = None;
@@ -375,37 +514,34 @@ impl Sound {
 
     /// What happens to every packet, on the stream's thread.
     fn on_packet(&self, mut writer: Writer, epoch: Instant) -> OnPacket {
-        let (level, peaks, tap) = (
-            self.level.clone(),
-            Arc::clone(&self.peaks),
-            Arc::clone(&self.tap),
-        );
-        let mut now = level.get();
-        Box::new(move |from, _| {
+        let (peaks, tap) = (Arc::clone(&self.peaks), Arc::clone(&self.tap));
+        let mut level = Glide::new(self.level.clone());
+        let mut outlet = Outlet::new(Arc::clone(&self.inlet));
+        let input_peaks = Arc::clone(&self.input_peaks);
+        let mut input_level = Glide::new(self.input_level.clone());
+        Box::new(move |from, to| {
             // Held elsewhere only while a recording starts or has ended.
             if let Ok(mut tap) = tap.try_lock()
                 && let Some(tap) = tap.as_mut()
             {
                 tap.record(from);
             }
-            let wanted = level.get();
-            let frames = frames_from_bytes(from).map(|frame| {
-                peaks.add(frame);
-                now += (wanted - now) * GLIDE;
-                if (wanted - now).abs() < 1e-4 {
-                    now = wanted;
-                }
-                frame.map(|sample| sample * now)
-            });
-            // Collected first: when the ring is full, because nothing plays,
-            // the meter still has to see every frame.
             let mut packet = [[0.0; 2]; MOST_IN_PACKET];
             let mut count = 0;
-            for (slot, frame) in packet.iter_mut().zip(frames) {
+            for (slot, frame) in packet.iter_mut().zip(frames_from_bytes(from)) {
                 *slot = frame;
                 count += 1;
             }
-            writer.write(packet[..count].iter().copied(), epoch.elapsed());
+            let frames = &mut packet[..count];
+            let now = epoch.elapsed();
+            peaks.add(frames);
+            level.apply(frames);
+            writer.write(frames.iter().copied(), now);
+
+            outlet.fill(frames, now);
+            input_peaks.add(frames);
+            input_level.apply(frames);
+            frames_to_bytes(frames, to);
         })
     }
 
@@ -416,6 +552,7 @@ impl Sound {
             return why.to_string();
         };
         drop(live.player);
+        drop(live.capturer);
         let lost = live.running.counters();
         let reason = match live.running.stop() {
             Ok(()) => why.to_string(),
@@ -423,6 +560,7 @@ impl Sound {
         };
         self.end_take(Some(&reason), lost.bad + lost.lost);
         self.peaks.take();
+        self.input_peaks.take();
         reason
     }
 

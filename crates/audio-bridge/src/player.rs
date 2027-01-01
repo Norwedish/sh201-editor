@@ -221,6 +221,7 @@ impl Playing {
         let settings = Settings {
             spare: self.spare(device),
             most: MOST_SPARE,
+            pauses: false,
         };
         let mut follower = Follower::new(reader, converter, settings);
         self.show(State::Playing(device.name.clone()));

@@ -9,6 +9,7 @@ const FROM: u32 = 44_100;
 const SETTINGS: Settings = Settings {
     spare: Duration::from_millis(3),
     most: Duration::from_millis(50),
+    pauses: false,
 };
 /// Everything but the sine, against the sine.
 const NOISE_LIMIT_DB: f64 = -95.0;
@@ -245,6 +246,30 @@ fn after_a_dropout_it_waits_a_step_longer_and_goes_on() {
     assert!((1..=3).contains(&more.as_millis()), "{more:?} more");
     let end = &sound[sound.len() - 9600..];
     check_sine(end, 1000.0, 48_000, 50.0, "after the dropout");
+}
+
+#[test]
+fn a_pause_is_no_dropout_but_a_short_gap_is() {
+    let mut simulation = Simulation::new(48_000, 480, 0.0, 0.0);
+    let settings = Settings {
+        pauses: true,
+        ..SETTINGS
+    };
+    (simulation.writer, simulation.follower) =
+        bridge(FROM, 48_000, settings).expect("both rates are fine");
+    for (quiet, dropouts) in [(1.0, 0), (0.04, 1), (1.0, 1)] {
+        simulation.run(2.0);
+        simulation.quiet_until = simulation.time() + quiet;
+        let sound = simulation.run(quiet + 1.0);
+        assert!(largest_step(&sound) < 0.07, "{quiet} s");
+        let counters = simulation.follower.counters();
+        assert_eq!(
+            (counters.dropouts, counters.skips),
+            (dropouts, 0),
+            "{quiet} s"
+        );
+    }
+    assert_eq!(simulation.follower.spare(), Duration::from_millis(5));
 }
 
 #[test]

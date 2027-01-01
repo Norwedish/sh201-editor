@@ -8,30 +8,36 @@ use std::time::Duration;
 use usb_audio::ProAudio;
 use wasapi::{
     AUDCLNT_E_DEVICE_INVALIDATED, AUDCLNT_E_RESOURCES_INVALIDATED, AUDCLNT_E_SERVICE_NOT_RUNNING,
-    AudioClient, AudioRenderClient, Device, DeviceEnumerator, DeviceEventCallbacks,
-    DeviceEventRegistration, Direction, Handle, Role, SampleType, StreamMode, TimingMode,
-    WasapiError, WaveFormat,
+    AudioCaptureClient, AudioClient, AudioRenderClient, Device, DeviceEnumerator,
+    DeviceEventCallbacks, DeviceEventRegistration, Direction, Handle, Role, SampleType, StreamMode,
+    TimingMode, WasapiError, WaveFormat,
 };
 
 use crate::Frame;
-use crate::devices::{DeviceError, DeviceInfo, Sink, Sinks};
+use crate::capturer::Origin;
+use crate::devices::{DeviceError, DeviceInfo, Devices, Sink, Sinks, Source, Sources};
 
 /// A device that asks for no sound for this long does not work. Its period is
 /// about 10 ms at most.
 const NO_EVENT_MS: u32 = 2000;
+/// How long a source waits for sound before it looks around.
+const NOTHING_PLAYS_MS: u32 = 20;
+/// The room for sound that was not taken yet: 100 ms, in hundreds of
+/// nanoseconds. It costs no latency.
+const LOOPBACK_BUFFER_HNS: i64 = 1_000_000;
 /// ERROR_NOT_FOUND as an HRESULT: there is no default device.
 const NOT_FOUND: i32 = 0x8007_0490_u32 as i32;
 
 /// The devices that play. It belongs to the thread that made it, which has
 /// "Pro Audio" priority as long as this lives.
-pub struct WindowsSinks {
+pub struct WindowsDevices {
     enumerator: DeviceEnumerator,
     changed: Arc<AtomicBool>,
     _notifications: DeviceEventRegistration,
     _priority: ProAudio,
 }
 
-impl WindowsSinks {
+impl WindowsDevices {
     pub fn new() -> Result<Self, DeviceError> {
         start_com()?;
         let priority = ProAudio::start().map_err(|error| DeviceError::Other(error.to_string()))?;
@@ -91,9 +97,7 @@ fn list(enumerator: &DeviceEnumerator) -> Result<Vec<DeviceInfo>, DeviceError> {
         .collect())
 }
 
-impl Sinks for WindowsSinks {
-    type Sink = WindowsSink;
-
+impl Devices for WindowsDevices {
     fn list(&self) -> Result<Vec<DeviceInfo>, DeviceError> {
         list(&self.enumerator)
     }
@@ -109,10 +113,126 @@ impl Sinks for WindowsSinks {
     fn changed(&self) -> bool {
         self.changed.swap(false, Ordering::Relaxed)
     }
+}
+
+impl Sinks for WindowsDevices {
+    type Sink = WindowsSink;
 
     fn open(&self, id: &str) -> Result<WindowsSink, DeviceError> {
         let device = self.enumerator.get_device(id).map_err(device_error)?;
         WindowsSink::open(&device).map_err(device_error)
+    }
+}
+
+impl Sources for WindowsDevices {
+    type Source = WindowsSource;
+
+    fn open_source(&self, origin: &Origin) -> Result<WindowsSource, DeviceError> {
+        let opened = match origin {
+            Origin::Everything => WindowsSource::everything_else(),
+            Origin::Device(device) => self
+                .enumerator
+                .get_device(&device.id)
+                .and_then(|device| WindowsSource::of_device(&device)),
+        };
+        opened.map_err(device_error)
+    }
+}
+
+/// What the PC plays, through WASAPI's loopback.
+pub struct WindowsSource {
+    client: AudioClient,
+    capture: AudioCaptureClient,
+    event: Handle,
+    rate: u32,
+    bytes: Vec<u8>,
+    frames: Vec<Frame>,
+    /// The most frames that came at once.
+    largest: usize,
+}
+
+impl WindowsSource {
+    /// Everything except what this program and those it started play.
+    fn everything_else() -> Result<Self, WasapiError> {
+        let client =
+            AudioClient::new_application_loopback_client(std::process::id(), false).join()?;
+        Self::open(client, usb_audio::format::SAMPLE_RATE)
+    }
+
+    fn of_device(device: &Device) -> Result<Self, WasapiError> {
+        let client = device.get_iaudioclient()?;
+        let rate = client.get_mixformat()?.get_samplespersec();
+        Self::open(client, rate)
+    }
+
+    fn open(mut client: AudioClient, rate: u32) -> Result<Self, WasapiError> {
+        // Windows mixes more speakers than two down.
+        let format = WaveFormat::new(32, 32, SampleType::Float, rate as usize, 2, None);
+        let mode = StreamMode::EventsShared {
+            autoconvert: true,
+            buffer_duration_hns: LOOPBACK_BUFFER_HNS,
+        };
+        client.initialize_client(&format, Direction::Capture, mode, None)?;
+        let event = client.set_get_eventhandle()?;
+        let capture = client.get_audiocaptureclient()?;
+        client.start_stream()?;
+        Ok(Self {
+            client,
+            capture,
+            event,
+            rate,
+            bytes: Vec::new(),
+            frames: Vec::new(),
+            largest: 0,
+        })
+    }
+
+    fn read(&mut self, take: &mut dyn FnMut(&[Frame])) -> Result<(), WasapiError> {
+        while let Some(count @ 1..) = self.capture.get_next_packet_size()? {
+            let count = count as usize;
+            self.bytes.resize(count * size_of::<Frame>(), 0);
+            let (count, _) = self.capture.read_from_device(&mut self.bytes)?;
+            let count = count as usize;
+            self.largest = self.largest.max(count);
+            let samples = self.bytes.as_chunks::<4>().0.as_chunks::<2>().0;
+            self.frames.clear();
+            let frames = samples.iter().take(count);
+            self.frames
+                .extend(frames.map(|frame| frame.map(f32::from_le_bytes)));
+            take(&self.frames);
+        }
+        Ok(())
+    }
+}
+
+impl Source for WindowsSource {
+    fn rate(&self) -> u32 {
+        self.rate
+    }
+
+    fn latency(&self) -> Duration {
+        // Until anything came, Windows' usual period.
+        let frames = if self.largest == 0 {
+            self.rate as usize / 100
+        } else {
+            self.largest
+        };
+        Duration::from_secs_f64(frames as f64 / 2.0 / f64::from(self.rate))
+    }
+
+    fn next(&mut self, take: &mut dyn FnMut(&[Frame])) -> Result<(), DeviceError> {
+        match self.event.wait_for_event(NOTHING_PLAYS_MS) {
+            // Asked also without an event, to notice a device that is gone.
+            Ok(()) | Err(WasapiError::EventTimeout) => self.read(take).map_err(device_error),
+            Err(error) => Err(device_error(error)),
+        }
+    }
+}
+
+impl Drop for WindowsSource {
+    fn drop(&mut self) {
+        // Fails when the device is gone.
+        let _ = self.client.stop_stream();
     }
 }
 
@@ -243,6 +363,9 @@ impl Drop for WindowsSink {
     }
 }
 
+/// AUDCLNT_E_DEVICE_IN_USE: a program uses it in exclusive mode.
+const DEVICE_IN_USE: wasapi::HRESULT = wasapi::HRESULT(0x8889_000A_u32 as i32);
+
 fn device_error(error: WasapiError) -> DeviceError {
     const GONE: [wasapi::HRESULT; 3] = [
         AUDCLNT_E_DEVICE_INVALIDATED,
@@ -253,6 +376,9 @@ fn device_error(error: WasapiError) -> DeviceError {
         WasapiError::Windows(error) if GONE.contains(&error.code()) => DeviceError::Gone,
         WasapiError::EventTimeout => {
             DeviceError::Other("the sound device asks for no sound".to_string())
+        }
+        WasapiError::Windows(error) if error.code() == DEVICE_IN_USE => {
+            DeviceError::Other("another program has this device to itself".to_string())
         }
         error => DeviceError::Other(error.to_string()),
     }
@@ -266,6 +392,9 @@ mod tests {
     fn a_device_that_is_gone_is_told_apart_from_other_failures() {
         let gone = wasapi::WindowsError::from(AUDCLNT_E_DEVICE_INVALIDATED);
         assert_eq!(device_error(gone.into()), DeviceError::Gone);
+        let taken = wasapi::WindowsError::from(DEVICE_IN_USE);
+        let told = device_error(taken.into()).to_string();
+        assert!(told.contains("another program"), "{told}");
         let other = device_error(WasapiError::UnsupportedFormat);
         assert!(matches!(other, DeviceError::Other(_)));
     }

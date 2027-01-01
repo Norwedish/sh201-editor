@@ -7,9 +7,11 @@
 //! - [`player`]: the synth's sound to one of them.
 //! - [`sound`]: the stream, the player and the recording as a whole.
 //! - `windows` (Windows): the real devices, through WASAPI.
+//! - [`capturer`]: what the PC plays, for the synth.
 //! - [`recorder`]: the synth's sound to WAV files.
 //! - [`samples`]: the SH-201's 24-bit samples to the converter's and back.
 
+pub mod capturer;
 pub mod devices;
 pub mod follow;
 pub mod player;

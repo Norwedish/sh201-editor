@@ -40,6 +40,8 @@ const MOST_STRETCH: f64 = 0.002;
 
 /// How much the waiting sound grows after a dropout.
 const STEP: Duration = Duration::from_millis(2);
+/// Without sound for longer than this, it is a pause, if there can be any.
+const PAUSE: Duration = Duration::from_millis(100);
 /// How much too much may wait before the rest is left out.
 const EXCESS: Duration = Duration::from_millis(20);
 /// Frames over which the sound fades in or out around a dropout.
@@ -63,6 +65,9 @@ pub struct Settings {
     pub spare: Duration,
     /// Dropouts let it grow up to this.
     pub most: Duration,
+    /// Whether the other side may bring nothing for a while, as when nothing
+    /// plays. That is no dropout.
+    pub pauses: bool,
 }
 
 /// What went wrong so far.
@@ -131,6 +136,9 @@ pub struct Follower {
     to: f64,
     spare: Duration,
     most: Duration,
+    pauses: bool,
+    /// Since when nothing was left, until it is known whether that is a pause.
+    dry_since: Option<Duration>,
     /// False until enough waits, at the start and after a dropout.
     playing: bool,
     /// The most frames that ever arrived at once.
@@ -157,6 +165,8 @@ impl Follower {
             to,
             spare: settings.spare.min(settings.most),
             most: settings.most,
+            pauses: settings.pauses,
+            dry_since: None,
             playing: false,
             largest_write: 0,
             off: 0.0,
@@ -197,6 +207,12 @@ impl Follower {
     }
 
     fn fill_part(&mut self, out: &mut [Frame], now: Duration) {
+        if !self.reader.is_empty()
+            && let Some(since) = self.dry_since.take()
+            && now.saturating_sub(since) < PAUSE
+        {
+            self.dropped_out();
+        }
         let mut waiting = self.waiting_frames(now);
         let goal = self.spare.as_secs_f64() * self.from + self.largest_write as f64;
         if !self.playing {
@@ -226,14 +242,22 @@ impl Follower {
             let sound = (count + POINTS / 2) as f64 * self.to / self.from;
             fade_out(out, sound as usize);
             self.playing = false;
-            self.counters.dropouts += 1;
-            self.spare = (self.spare + STEP).min(self.most);
+            if self.pauses {
+                self.dry_since = Some(now);
+            } else {
+                self.dropped_out();
+            }
         } else if excess > EXCESS.as_secs_f64() * self.from {
             let end = out.len();
             fade_out(out, end);
             self.playing = false;
             self.counters.skips += 1;
         }
+    }
+
+    fn dropped_out(&mut self) {
+        self.counters.dropouts += 1;
+        self.spare = (self.spare + STEP).min(self.most);
     }
 
     /// The frames that wait, with the part of the next ones that the other

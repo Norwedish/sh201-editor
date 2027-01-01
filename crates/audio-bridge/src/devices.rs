@@ -4,6 +4,7 @@ use std::fmt;
 use std::time::Duration;
 
 use crate::Frame;
+use crate::capturer::Origin;
 
 /// A device that is plugged in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,9 +36,7 @@ impl fmt::Display for DeviceError {
 impl std::error::Error for DeviceError {}
 
 /// The devices that play.
-pub trait Sinks {
-    type Sink: Sink;
-
+pub trait Devices {
     fn list(&self) -> Result<Vec<DeviceInfo>, DeviceError>;
 
     /// The id of the device Windows plays on, if there is any.
@@ -46,8 +45,33 @@ pub trait Sinks {
     /// Whether devices or the default changed since this was last asked. It
     /// must not take long, as a stream asks it all the time.
     fn changed(&self) -> bool;
+}
+
+/// Devices to play on.
+pub trait Sinks: Devices {
+    type Sink: Sink;
 
     fn open(&self, id: &str) -> Result<Self::Sink, DeviceError>;
+}
+
+/// Devices to take the sound of that they play.
+pub trait Sources: Devices {
+    type Source: Source;
+
+    fn open_source(&self, origin: &Origin) -> Result<Self::Source, DeviceError>;
+}
+
+/// What the PC plays, as it plays it.
+pub trait Source {
+    /// Frames per second.
+    fn rate(&self) -> u32;
+
+    /// How long a frame waits before it is given, on average.
+    fn latency(&self) -> Duration;
+
+    /// Waits for sound and gives it to `take`. When nothing plays there may
+    /// be none: then it returns after a moment.
+    fn next(&mut self, take: &mut dyn FnMut(&[Frame])) -> Result<(), DeviceError>;
 }
 
 /// An open device that plays.

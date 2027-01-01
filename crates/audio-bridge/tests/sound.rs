@@ -1,23 +1,26 @@
 //! The sound as a whole, with the emulator's tone and simulated devices.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use audio_bridge::capturer::{self, Capturer, Origin};
 use audio_bridge::player::{Choice, Player, State};
-use audio_bridge::sound::{Output, Sound, Synth, View};
+use audio_bridge::samples::frames_from_bytes;
+use audio_bridge::sound::{Input, Output, Sound, Synth, View};
 use sh201_emulator::sound::{EmulatedSound, tone_frame};
 use usb_audio::{AudioError, Received, Running, SoundPipe};
 
 mod common;
-use common::{Pc, device, wait_until};
+use common::{Pc, TONE_PEAK, device, id, wait_until};
 
 /// The emulator's sound over a cable that can be cut.
 struct Cable {
     sound: EmulatedSound,
     cut: Arc<AtomicBool>,
+    heard: Arc<Mutex<Vec<u8>>>,
 }
 
 impl SoundPipe for Cable {
@@ -37,6 +40,7 @@ impl SoundPipe for Cable {
     }
 
     fn send(&mut self, packet: &[u8], go_on: bool) -> Result<(), AudioError> {
+        self.heard.lock().expect("no thread failed").extend(packet);
         self.sound.send(packet, go_on)
     }
 
@@ -58,6 +62,8 @@ struct Bench {
     spoil: Arc<AtomicUsize>,
     /// How often a stream was started.
     streams: Arc<AtomicUsize>,
+    /// What the synth got.
+    heard: Arc<Mutex<Vec<u8>>>,
 }
 
 impl Bench {
@@ -69,20 +75,38 @@ impl Bench {
     }
 
     fn synth(&self) -> Synth {
-        let (bench, pc) = (self.clone(), self.pc.clone());
+        let (bench, pc, sources) = (self.clone(), self.pc.clone(), self.pc.clone());
         Synth {
             stream: Box::new(move |on_packet| {
                 bench.streams.fetch_add(1, Ordering::Relaxed);
                 let mut sound = EmulatedSound::in_real_time(0);
                 sound.spoil(bench.spoil.swap(0, Ordering::Relaxed) as u32);
-                let cut = Arc::clone(&bench.cut);
-                Running::start(4, move || Ok(Cable { sound, cut }), on_packet)
+                let (cut, heard) = (Arc::clone(&bench.cut), Arc::clone(&bench.heard));
+                Running::start(4, move || Ok(Cable { sound, cut, heard }), on_packet)
             }),
             player: Box::new(move |setup, reader| {
                 let pc = pc.clone();
                 Player::start(setup, reader, move || Ok(pc))
             }),
+            capturer: Box::new(move |setup| {
+                let pc = sources.clone();
+                Capturer::start(setup, move || Ok(pc))
+            }),
         }
+    }
+
+    /// The loudest sample the synth gets in the next 200 ms.
+    fn synth_hears(&self) -> f32 {
+        self.heard.lock().expect("no thread failed").clear();
+        thread::sleep(Duration::from_millis(200));
+        let heard = self.heard.lock().expect("no thread failed");
+        assert!(heard.len() > 150 * 264, "the stream to the synth runs");
+        let samples = frames_from_bytes(&heard).flatten();
+        samples.fold(0.0, |peak, sample| peak.max(sample.abs()))
+    }
+
+    fn others_play_on(&self, name: Option<&str>) {
+        self.pc.change(|world| world.others_on = name.map(id));
     }
 
     fn streams(&self) -> usize {
@@ -281,4 +305,136 @@ fn a_folder_that_cannot_be_written_to_leaves_nothing_running() {
     let view = sound.view();
     assert_eq!((view.recorded, view.failed), (None, None));
     std::fs::remove_file(&folder.0).expect("the file");
+}
+
+fn input(on: bool, origin: Origin) -> Input {
+    Input {
+        on,
+        origin,
+        spare: Duration::from_millis(30),
+    }
+}
+
+fn from(name: &str) -> Origin {
+    Origin::Device(device(name))
+}
+
+fn input_is(state: capturer::State) -> impl Fn(&View) -> bool {
+    move |view| view.input.state.as_ref() == Some(&state)
+}
+
+fn near(level: f32, wanted: f32) -> bool {
+    (level - wanted).abs() < 0.01 * wanted.max(0.01)
+}
+
+#[test]
+fn the_synth_gets_the_pcs_sound_and_silence_when_nothing_plays() {
+    let bench = Bench::new();
+    let mut sound = Sound::default();
+    sound.attach(bench.synth());
+    sound.set_input(input(true, Origin::Everything));
+    wait_for(&mut sound, input_is(capturer::State::Sending));
+    assert_eq!(bench.synth_hears(), 0.0, "nothing plays yet");
+    for name in ["Speakers", "Cable"] {
+        bench.others_play_on(Some(name));
+        thread::sleep(Duration::from_millis(200));
+        assert!(near(bench.synth_hears(), TONE_PEAK));
+        let view = sound.view();
+        assert!(near(view.input.peaks[0], TONE_PEAK));
+        assert!(view.input.latency > Duration::from_millis(5));
+        bench.others_play_on(None);
+        thread::sleep(Duration::from_millis(200));
+        assert_eq!(bench.synth_hears(), 0.0);
+    }
+    let view = sound.view();
+    assert_eq!(view.input.dropouts, 0, "a pause is no dropout");
+    assert_eq!(view.input.spare, Duration::from_millis(30));
+    assert_eq!(view.state, None, "the synth itself does not play");
+    sound.set_input(input(false, Origin::Everything));
+    assert_eq!(sound.view().input.state, None);
+}
+
+#[test]
+fn the_level_to_the_synth_leaves_its_meter_alone() {
+    let bench = Bench::new();
+    bench.others_play_on(Some("Speakers"));
+    let mut sound = Sound::default();
+    sound.input_level().set(0.5);
+    sound.set_input(input(true, from("Speakers")));
+    sound.attach(bench.synth());
+    wait_for(&mut sound, |view| near(view.input.peaks[0], TONE_PEAK));
+    thread::sleep(Duration::from_millis(100));
+    assert!(near(bench.synth_hears(), TONE_PEAK / 2.0));
+}
+
+#[test]
+fn a_device_gives_only_its_own_sound_and_can_go_and_come() {
+    let bench = Bench::new();
+    bench.others_play_on(Some("Speakers"));
+    let mut sound = Sound::default();
+    sound.attach(bench.synth());
+    sound.set_input(input(true, from("Cable")));
+    wait_for(&mut sound, input_is(capturer::State::Sending));
+    assert_eq!(bench.synth_hears(), 0.0);
+    bench
+        .pc
+        .change(|world| world.devices.retain(|there| *there != device("Cable")));
+    wait_for(
+        &mut sound,
+        input_is(capturer::State::Missing("Cable".to_string())),
+    );
+    assert_eq!(bench.synth_hears(), 0.0, "no other device takes its place");
+    bench.others_play_on(Some("Cable"));
+    bench.pc.change(|world| world.devices.push(device("Cable")));
+    wait_for(&mut sound, |view| near(view.input.peaks[0], TONE_PEAK));
+}
+
+#[test]
+fn the_synths_own_sound_never_goes_back_to_it() {
+    let bench = Bench::new();
+    bench.others_play_on(Some("Speakers"));
+    let blocked = || input_is(capturer::State::Blocked("Speakers".to_string()));
+    let sends = |view: &View| near(view.input.peaks[0], TONE_PEAK);
+    let mut sound = Sound::default();
+    sound.attach(bench.synth());
+    sound.set_input(input(true, from("Speakers")));
+    wait_for(&mut sound, sends);
+
+    // The synth starts to play on the source, as Windows' default device.
+    sound.set_output(output(true, Choice::Default));
+    wait_for(&mut sound, blocked());
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!(bench.synth_hears(), 0.0);
+    // Another default device, and back again.
+    bench.pc.change(|world| world.default = Some(id("Cable")));
+    wait_for(&mut sound, sends);
+    bench
+        .pc
+        .change(|world| world.default = Some(id("Speakers")));
+    wait_for(&mut sound, blocked());
+    // By choice.
+    sound.set_output(output(true, Choice::Device(device("Cable"))));
+    wait_for(&mut sound, sends);
+    sound.set_output(output(true, Choice::Device(device("Speakers"))));
+    wait_for(&mut sound, blocked());
+    // The synth plays all the while, and everything else still goes to it.
+    wait_for(&mut sound, plays_on("Speakers"));
+    sound.set_input(input(true, Origin::Everything));
+    wait_for(&mut sound, sends);
+}
+
+#[test]
+fn a_source_that_refuses_is_tried_again() {
+    let bench = Bench::new();
+    bench.others_play_on(Some("Speakers"));
+    bench.pc.change(|world| world.refuses = true);
+    let mut sound = Sound::default();
+    sound.attach(bench.synth());
+    sound.set_input(input(true, Origin::Everything));
+    wait_for(
+        &mut sound,
+        input_is(capturer::State::Failed("in use".to_string())),
+    );
+    bench.pc.change(|world| world.refuses = false);
+    wait_for(&mut sound, |view| near(view.input.peaks[0], TONE_PEAK));
 }
